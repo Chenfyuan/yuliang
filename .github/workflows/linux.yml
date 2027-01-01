@@ -1,0 +1,60 @@
+name: linux
+
+# 约定见 docs/发版.md：平时只在自己的代码变了时跑；发版时由 release.yml 调用
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+    paths: &paths
+      - desktop/**
+      - ui/**
+      - shared/**
+      - docs/sync-example.json
+      - gradle/**
+      - gradlew
+      - gradle.properties
+      - "*.gradle.kts"
+      - .github/workflows/linux.yml
+  pull_request:
+    paths: *paths
+
+concurrency:
+  group: linux-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # 仓库里的分支推送时已经跑过，PR 只管从 fork 来的
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    # deb 依赖的系统库跟着打包的系统走，所以写死版本，不用 latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - name: 读版本号
+        run: echo "YUANQUE_VERSION=$(cat VERSION)" >> "$GITHUB_ENV"
+      - name: 测试
+        run: ./gradlew :shared:jvmTest :desktop:test
+      - name: 打包
+        run: |
+          ./gradlew :desktop:packageDeb :desktop:portableJar
+          mkdir -p out
+          cp desktop/build/compose/binaries/main/deb/*.deb "out/yuanque-linux-x64-$YUANQUE_VERSION.deb"
+          cp desktop/build/portable/*.jar "out/yuanque-linux-x64-$YUANQUE_VERSION.jar"
+          ls -l out
+      - name: 装上、打开、卸掉
+        timeout-minutes: 8
+        run: .github/checks/linux.sh "out/yuanque-linux-x64-$YUANQUE_VERSION.deb" "out/yuanque-linux-x64-$YUANQUE_VERSION.jar" "$YUANQUE_VERSION"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: shots-linux, path: shots, if-no-files-found: ignore, overwrite: true }
+      - uses: actions/upload-artifact@v7
+        with: { path: "out/*.deb", archive: false, overwrite: true, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        with: { path: "out/*.jar", archive: false, overwrite: true, if-no-files-found: error }

@@ -1,12 +1,17 @@
 name: windows
 
+# 约定见 docs/发版.md：平时只在自己的代码变了时跑；发版时由 release.yml 调用
 on:
+  workflow_call:
   workflow_dispatch:
   push:
-    paths: ["windows/**", ".github/workflows/windows.yml"]
+    branches: ["**"]
+    paths: &paths ["windows/**", "docs/sync-example.json", ".github/workflows/windows.yml"]
+  pull_request:
+    paths: *paths
 
 concurrency:
-  group: windows-${{ github.ref }}
+  group: windows-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -18,6 +23,8 @@ defaults:
 
 jobs:
   test:
+    # 仓库里的分支推送时已经跑过，PR 只管从 fork 来的
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -43,6 +50,7 @@ jobs:
       - run: dotnet test windows/Yuanque.Core.Tests
 
   build:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
     strategy:
       fail-fast: false
       matrix:
@@ -60,8 +68,15 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
+      - name: 读版本号
+        run: |
+          "YUANQUE_VERSION=$((Get-Content VERSION -Raw).Trim())" >> $env:GITHUB_ENV
       - name: 发布
-        run: dotnet publish windows/Yuanque -c Release -r win-${{ matrix.arch }} -p:Platform=${{ matrix.arch }} -o windows/dist/${{ matrix.arch }}
+        run: |
+          dotnet publish windows/Yuanque -c Release -r win-${{ matrix.arch }} -p:Platform=${{ matrix.arch }} "-p:Version=$env:YUANQUE_VERSION" -o windows/dist/${{ matrix.arch }}
+          if ($LASTEXITCODE) { exit 1 }
+          $built = (Get-Item windows/dist/${{ matrix.arch }}/Yuanque.exe).VersionInfo.ProductVersion.Split('+')[0]
+          if ($built -ne $env:YUANQUE_VERSION) { throw "程序里的版本号是 $built，VERSION 里是 $env:YUANQUE_VERSION" }
       - name: 看看发布了什么
         run: |
           $files = Get-ChildItem windows/dist/${{ matrix.arch }} -Recurse -File
@@ -83,7 +98,7 @@ jobs:
           curl.exe -fsSL https://raw.githubusercontent.com/jrsoftware/issrc/is-6_7_1/Files/Languages/Unofficial/ChineseSimplified.isl -o windows/ChineseSimplified.isl
           if ((Get-FileHash windows/ChineseSimplified.isl).Hash -ne '7D544B9BB1D142CFA11F2E5D3CC8ABE2E55F8E066C5124E3772675AA236E1278') { throw '语言文件和预期的不一样' }
           $iscc = (Get-Command iscc -ErrorAction Ignore).Source ?? 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
-          & $iscc /Qp /DArch=${{ matrix.arch }} windows/installer.iss
+          & $iscc /Qp /DArch=${{ matrix.arch }} "/DVersion=$env:YUANQUE_VERSION" windows/installer.iss
           if ($LASTEXITCODE) { exit 1 }
           Get-ChildItem windows/dist/*.exe | Format-Table Name, Length
       # 已经发出去的 1.0.1 叫“余量”，文件夹、程序名和快捷方式都不一样，要拿真的那一版来试
@@ -111,6 +126,7 @@ jobs:
       # 不压缩，在运行页面上点一下就能直接下载 exe
       - uses: actions/upload-artifact@v7
         with:
-          path: windows/dist/*.exe
+          path: windows/dist/yuanque-windows-*.exe
           archive: false
+          overwrite: true
           if-no-files-found: error
