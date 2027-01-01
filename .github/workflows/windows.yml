@@ -76,6 +76,25 @@ jobs:
           & $iscc /Qp /DArch=${{ matrix.arch }} windows/installer.iss
           if ($LASTEXITCODE) { exit 1 }
           Get-ChildItem windows/dist/*.exe | Format-Table Name, Length
+      - name: 装一遍，打开，再卸掉
+        timeout-minutes: 4
+        run: |
+          $dir = "$env:LOCALAPPDATA\Programs\Yuliang"; $link = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\余量.lnk"
+          Start-Process (Get-ChildItem windows/dist/*-setup.exe).FullName '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          if (-not (Test-Path "$dir\Yuliang.exe") -or -not (Test-Path $link)) { throw '没装上' }
+          Invoke-Item $link
+          $end = (Get-Date).AddSeconds(30)
+          while (-not (Get-Process Yuliang -ErrorAction Ignore | Where-Object MainWindowTitle -eq '余量')) { if ((Get-Date) -gt $end) { throw '从开始菜单打不开' }; Start-Sleep 1 }
+          '装好了，从开始菜单能打开'
+          # 开着的时候再装一遍，就是升级的样子
+          Start-Process (Get-ChildItem windows/dist/*-setup.exe).FullName '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          if (Get-Process Yuliang -ErrorAction Ignore) { throw '升级时没有退出旧的' }
+          Invoke-Item $link; Start-Sleep 4
+          Start-Process "$dir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          $end = (Get-Date).AddSeconds(30)
+          while (Test-Path "$dir\Yuliang.exe") { if ((Get-Date) -gt $end) { throw '没卸干净' }; Start-Sleep 1 }
+          if (Get-Process Yuliang -ErrorAction Ignore) { throw '卸载后还在运行' }
+          '升级和卸载都正常'
       # 不压缩，在运行页面上点一下就能直接下载 exe
       - uses: actions/upload-artifact@v7
         with:
