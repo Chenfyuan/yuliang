@@ -51,6 +51,8 @@ jobs:
         run: |
           chmod +x server-for-apple/bin/yuanque-server
           source apple/Tools/server.sh server-for-apple
+          # 官方的 Claude Code 终端版，用来测没登录时的样子
+          curl -fsSL https://claude.ai/install.sh | bash > /dev/null && export YUANQUE_TEST_CLAUDE=1
           swift test --package-path apple/Core
       - name: mac
         if: always()

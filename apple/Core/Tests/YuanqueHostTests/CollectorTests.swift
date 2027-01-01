@@ -131,3 +131,15 @@ import Testing
         #expect(spends.map(\.tokens) == [275])
     }
 }
+
+/// 真的官方 Claude Code，在没登录的机器上。自动测试里才装了它。
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["YUANQUE_TEST_CLAUDE"] == "1")) struct RealClaudeTests {
+    @Test func signedOut() async throws {
+        let bench = Bench()
+        let account = Account(.claudeCode, folder: bench.url.appending(path: "claude").path), official = Official(data: bench.data)
+        let program = try #require(await official.program(account))
+        #expect(program.file.hasSuffix("/claude"))
+        #expect(await official.ask(account, plan: nil).trouble == .signedOut)
+        #expect(await official.isSignedIn(account) == false)
+    }
+}
