@@ -110,7 +110,7 @@ final class PhoneTests: XCTestCase {
                 app.tabBars.buttons["设置"].tap()
                 app.buttons.matching(NSPredicate(format: "label CONTAINS '更新' OR label CONTAINS '同步'")).firstMatch.tap()
                 app.buttons["断开"].firstMatch.tap()
-                app.buttons["断开"].allElementsBoundByIndex.last?.tap()
+                app.buttons.matching(identifier: "断开").allElementsBoundByIndex.last?.tap()
             }
             XCTAssert(app.buttons["扫二维码"].waitForExistence(timeout: 10))
             app.buttons["扫二维码"].tap()
