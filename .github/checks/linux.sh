@@ -19,10 +19,19 @@ install() {
 if command -v apt-get > /dev/null; then install xvfb xdotool imagemagick procps; else install xorg-x11-server-Xvfb xdotool ImageMagick procps-ng java-latest-openjdk; fi
 export HOME; HOME=$(mktemp -d)
 export YUANQUE_SAMPLE=1 DISPLAY=:99
+# “同步到手机”先设成打开，顺便看手机连不连得上
+mkdir -p "$HOME/.yuanque"
+echo '{"phones": true, "language": "SYSTEM", "welcomed": true}' > "$HOME/.yuanque/config.json"
 Xvfb :99 -screen 0 1400x1000x24 > /dev/null 2>&1 &
 screen=$!
 trap 'kill $screen 2>/dev/null || true' EXIT
 sleep 2
+
+answers() (
+  exec 3<> /dev/tcp/127.0.0.1/8787
+  printf 'GET /healthz HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n' >&3
+  timeout 10 grep -q ok <&3
+)
 
 # 名字 命令…：打开后要在 40 秒内出现窗口，再等几秒还活着才算数
 open() {
@@ -39,6 +48,7 @@ open() {
         kill -0 $pid || { cat "shots/$shot.log"; echo "::error::$shot 打开几秒后退出了"; return 1; }
         echo "$shot：窗口“$(xdotool getwindowname "$w")”，${WIDTH}x${HEIGHT}"
         import -window root "shots/$shot.png"
+        answers || { cat "shots/$shot.log"; echo "::error::$shot 打开了“同步到手机”，手机却连不上"; return 1; }
         kill $pid; wait $pid 2>/dev/null || true
         return 0
       fi

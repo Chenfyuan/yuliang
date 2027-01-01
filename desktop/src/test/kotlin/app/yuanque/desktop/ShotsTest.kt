@@ -18,8 +18,11 @@ import app.yuanque.desktop.host.Fix
 import app.yuanque.desktop.host.FixKind
 import app.yuanque.desktop.host.Home
 import app.yuanque.desktop.host.Link
+import app.yuanque.desktop.host.Lan
 import app.yuanque.desktop.host.LocalAccount
+import app.yuanque.desktop.host.Phone
 import app.yuanque.desktop.host.Problem
+import app.yuanque.desktop.host.Serving
 import app.yuanque.desktop.ui.Board
 import app.yuanque.desktop.ui.Chassis
 import app.yuanque.desktop.ui.Chrome
@@ -139,6 +142,21 @@ class ShotsTest {
         Ledger(listOf(Line(Account(Provider.CODEX), listOf("CODEX"), "Plus", null, null)), SampleData.history(now).filter { it.provider == Provider.CODEX }, emptyList(), emptyList()),
         links = mapOf("CODEX" to Link(okAt = now), "CLAUDE_CODE" to Link(Problem.SIGNED_OUT, fix = Fix(FixKind.LOGIN, Provider.CLAUDE_CODE, "claude auth login")), "GROK" to Link(Problem.MISSING), "COPILOT" to Link(Problem.MISSING), "KIRO" to Link(Problem.MISSING)),
     )
+
+    /** 配对码是真的去要的，网卡用假的。 */
+    @Test fun phones() {
+        Lan.found = { listOf(Lan.Card("wlan0", listOf("192.168.1.5"), true, 0)) }
+        kotlinx.coroutines.runBlocking { engine.servePhones(true) }
+        try {
+            val on = sample.copy(config = sample.config.copy(phones = true))
+            val some = Serving(8787, listOf(Phone("a", "我的手机", "android", "", now - 2.minutes), Phone("b", "iPhone", "ios", "", now - 30.hours)))
+            page("08-phones", on.copy(serving = some), height = 960) { sheet = Sheet.Phones }
+            page("08-phones-none", on.copy(serving = Serving(8787))) { sheet = Sheet.Phones }
+            page("08-phones-narrow", on.copy(serving = Serving(8787)), 420, 900) { sheet = Sheet.Phones }
+            page("08-phones-off", sample) { sheet = Sheet.Phones }
+            page("08-phones-remove", on) { sheet = Sheet.Unpair(some.phones[0]) }
+        } finally { engine.close(); Lan.found = { emptyList() } }
+    }
 
     @Test fun everyPage() {
         page("01-overview", sample)

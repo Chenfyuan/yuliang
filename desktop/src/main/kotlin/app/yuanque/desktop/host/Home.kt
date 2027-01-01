@@ -64,6 +64,8 @@ data class Config(
     /** 快用完时不提醒的账户。 */
     @Serializable(EachAccount::class) val muted: List<Account> = emptyList(),
     val server: String = "",
+    /** 开着“同步到手机”，让局域网里配对过的手机来读。 */
+    val phones: Boolean = false,
     /** 在别的设备上显示的电脑名，空的用主机名。 */
     val device: String = "",
     val alerts: Boolean = true,
