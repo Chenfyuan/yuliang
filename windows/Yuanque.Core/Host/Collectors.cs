@@ -54,25 +54,37 @@ public sealed class ClaudeCli(Wsl wsl, Home home)
     /// <summary>套餐不会天天变，开着的时候问一次就够。</summary>
     private string? _plan;
 
+    /// <summary>--safe-mode 不加载你的 hooks、插件和 MCP，--no-session-persistence 不留会话记录。</summary>
+    private static ProcessStartInfo Usage(Launch program, params string[] more) =>
+        program.With(["-p", "/usage", "--output-format", "stream-json", "--verbose", "--safe-mode", "--no-session-persistence", .. more]);
+
     public async Task<Answer> Ask()
     {
         // 桌面 App 也叫 claude.exe，不能误把它打开
         if ((Commands.Find("claude", "WindowsApps", "AnthropicClaude") ?? await wsl.Find("claude")) is not { } program)
             return Answer.Fail("没找到官方的终端版", missing: true, Fix.InstallClaude);
-        // --safe-mode 不加载你的 hooks、插件和 MCP，--no-session-persistence 不留会话记录
-        // CC Switch 之类把别家的地址写在用户设置里。这里只问订阅额度，所以不读用户设置，切走了也照样问得到
-        var ask = program.With("-p", "/usage", "--output-format", "stream-json", "--verbose", "--safe-mode", "--no-session-persistence", "--setting-sources", "local");
-        foreach (var name in Overrides) ask.Environment.Remove(name);
-        ask.WorkingDirectory = home.Dir;
-        if (await Commands.Run(ask, TimeSpan.FromSeconds(60)) is not { } result)
-            return Answer.Fail("Claude Code 没有回应");
-        if (ClaudeUsage.Parse(result.Out, DateTimeOffset.UtcNow) is { } readings)
+        // CC Switch 之类把别家的地址写在用户设置里。这里只问订阅额度，所以先不读用户设置，切走了也照样问得到
+        var alone = Usage(program, "--setting-sources", "local");
+        foreach (var name in Overrides) alone.Environment.Remove(name);
+        alone.WorkingDirectory = home.Dir;
+        var result = await Commands.Run(alone, TimeSpan.FromSeconds(60));
+        var readings = ClaudeUsage.Parse(result?.Out ?? "", DateTimeOffset.UtcNow);
+        var said = result?.Out + result?.Err;
+        if (readings is not { Count: > 0 })
         {
-            if (readings.Count == 0) return Answer.Fail("Claude Code 暂时查不到套餐用量，过几分钟会再试");
+            // 这样问不出来，就照它平时的设置再问一次
+            result = await Commands.Run(Usage(program), TimeSpan.FromSeconds(60)) ?? result;
+            said += result?.Out + result?.Err;
+            readings = ClaudeUsage.Parse(result?.Out ?? "", DateTimeOffset.UtcNow) ?? readings;
+        }
+        if (result is null) return Answer.Fail("Claude Code 没有回应");
+        if (readings is { Count: 0 }) return Answer.Fail("Claude Code 暂时查不到套餐用量，过几分钟会再试");
+        if (readings is not null)
+        {
             _plan ??= Plans.OfClaude((await Commands.Run(program.With("auth", "status"), TimeSpan.FromSeconds(30)))?.Out ?? "") ?? "";
             return new(readings, Plan: _plan == "" ? null : _plan);
         }
-        if (ClaudeUsage.IsTooOld(result.Out + result.Err)) return Answer.Fail("Claude Code 的版本太旧", fix: Fix.UpdateClaude(program));
+        if (ClaudeUsage.IsTooOld(said)) return Answer.Fail("Claude Code 的版本太旧", fix: Fix.UpdateClaude(program));
         var status = await Commands.Run(program.With("auth", "status"), TimeSpan.FromSeconds(30));
         return ClaudeUsage.LoginOf(status?.Out ?? "") switch
         {

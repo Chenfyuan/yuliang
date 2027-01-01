@@ -126,7 +126,7 @@ function Test-Layout([IntPtr]$h, [string]$Name) {
     $c = $e.Current; $b = $c.BoundingRectangle
     if ($b.IsEmpty -or $c.IsOffscreen -or $b.Width -le 0) { continue }
     # 鼠标正好停在按钮上时冒出来的提示，不算布局
-    if ($b.Y -lt $r.T) { continue }
+    if ($b.Y -lt $r.T -or $c.Name -eq '刷新 (F5)') { continue }
     [pscustomobject]@{ Type = $c.ControlType.ProgrammaticName -replace 'ControlType.', ''; Name = $c.Name; X = [int]($b.X - $r.L); Y = [int]($b.Y - $r.T); W = [int]$b.Width; H = [int]$b.Height; Focus = $c.IsKeyboardFocusable }
   }
   "== 布局：$Name（$($r.Rt - $r.L) x $($r.B - $r.T)）"

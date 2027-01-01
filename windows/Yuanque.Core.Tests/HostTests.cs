@@ -247,6 +247,18 @@ public sealed class HostTests : IDisposable
         finally { Environment.SetEnvironmentVariable("PATH", path); Environment.SetEnvironmentVariable("ANTHROPIC_BASE_URL", null); }
     }
 
+    /// <summary>隔开用户设置问不出来时，照平时的样子再问一次。</summary>
+    [Fact]
+    public async Task AsksAgainWithTheUsersSettings()
+    {
+        const string report = "usage_report: {rate_limits: {limits: [{kind: 'session', group: 'session', percent: 39, resets_at: '2099-01-01T10:00:00Z'}]}}";
+        var bin = FakeCommand("claude", "if (process.argv.includes('--setting-sources')) process.exit(1);\n" + FakeClaude.Replace(" --setting-sources local", "").Replace("LOGIN", "'claude.ai'").Replace("VERSION", "2.1.358").Replace("REPORT", report));
+        var path = Environment.GetEnvironmentVariable("PATH");
+        Environment.SetEnvironmentVariable("PATH", bin + Path.PathSeparator + path);
+        try { Assert.Equal(39, Assert.Single((await new ClaudeCli(new Wsl(), _home).Ask()).Readings).UsedPercent); }
+        finally { Environment.SetEnvironmentVariable("PATH", path); }
+    }
+
     /// <summary>拿真的官方程序试：没登录时要认得出来。只在设了环境变量时跑，用单独的空目录，不碰谁的登录。</summary>
     [Fact]
     public async Task WorksWithTheRealClaudeCode()
