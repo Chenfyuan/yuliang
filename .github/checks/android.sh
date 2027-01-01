@@ -19,12 +19,21 @@ echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sud
 sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
 
 image="system-images;android-35;google_apis;x86_64"
-yes 2>/dev/null | sdkmanager --install emulator platform-tools "$image" > /dev/null || true
-echo no | avdmanager create avd -n check -k "$image" -d pixel_7 --force > /dev/null
+yes 2>/dev/null | sdkmanager --install emulator platform-tools "$image" > shots/sdk.log 2>&1 || true
+[ -d "$sdk/${image//;//}" ] && [ -x "$sdk/emulator/emulator" ] || { tail -30 shots/sdk.log; echo "::error::模拟器没装上"; exit 1; }
+# 两个工具默认的存放位置不一定一样，写死一个
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+echo no | avdmanager create avd -n check -k "$image" -d pixel_7 --force
 emulator -avd check -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > shots/emulator.log 2>&1 &
 trap 'adb emu kill > /dev/null 2>&1 || true' EXIT
-timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' \
-  || { tail -20 shots/emulator.log; echo "::error::模拟器没起来"; exit 1; }
+for n in $(seq 150); do
+  kill -0 $! 2>/dev/null || { cat shots/emulator.log; echo "::error::模拟器一开就退出了"; exit 1; }
+  [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+  [ "$n" -lt 150 ] || { tail -30 shots/emulator.log; echo "::error::五分钟了模拟器还没起来"; exit 1; }
+  sleep 2
+done
+echo "模拟器起来了"
 
 adb install "$apk"
 adb logcat -c
