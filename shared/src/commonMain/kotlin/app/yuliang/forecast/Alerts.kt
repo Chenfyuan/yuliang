@@ -4,8 +4,6 @@ import app.yuliang.model.Account
 import app.yuliang.model.Provider
 import app.yuliang.model.Reading
 import app.yuliang.model.WindowKind
-import app.yuliang.words.Wording
-import kotlinx.datetime.TimeZone
 import kotlinx.serialization.Serializable
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -77,10 +75,4 @@ object AlertEngine {
         val new = window.resetsAt ?: return old <= now || left > 20
         return old <= now || new - old > 10.minutes
     }
-}
-
-object Alerts {
-    /** 通知的标题和正文，只有中文。安卓换成 [Wording.alert] 以后删掉。 */
-    fun text(alert: Alert, overview: Overview, now: Instant, zone: TimeZone = TimeZone.currentSystemDefault()): Pair<String, String> =
-        Wording.ZH.alert(alert, overview, now, zone).let { it.title to it.text }
 }

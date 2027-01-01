@@ -55,7 +55,6 @@ class WordingTest {
         val spans = listOf(0.minutes, 48.minutes, 86.minutes, 2.hours, 1.days, 77.hours)
         assertEquals(listOf("不到 1 分钟", "48 分钟", "1 小时 26 分", "2 小时", "1 天", "3 天"), spans.map(zh::duration))
         assertEquals(listOf("less than 1 min", "48 min", "1 h 26 min", "2 h", "1 day", "3 days"), spans.map(en::duration))
-        assertEquals("1:06", Format.shortDuration(66.minutes))
         val times = listOf(NOW + 86.minutes, NOW + 10.hours, NOW + 72.hours, Instant.parse("2027-02-01T00:00:00Z"))
         assertEquals(listOf("15:46", "明天 00:20", "周一 14:20", "2 月 1 日"), times.map { zh.whenAt(it, NOW, sg) })
         assertEquals(listOf("15:46 重置", "明天 00:20 重置", "周一 14:20 重置", "2 月 1 日重置"), times.map { zh.resets(it, NOW, sg) })

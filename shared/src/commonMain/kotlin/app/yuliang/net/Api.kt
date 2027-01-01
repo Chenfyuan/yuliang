@@ -36,42 +36,28 @@ fun yuliangHttp(base: HttpClient): HttpClient = base.config {
 
 enum class AddressProblem { NOT_AN_ADDRESS, PUBLIC_HTTP }
 
-/** [message] 只有中文，要按语言写用 [status] 和 [Wording.serverStatus]。 */
-class ApiException(val status: Int, message: String) : Exception(message)
+/** 对方回了，但不是成功。要告诉用户时用 [Wording.serverStatus]。 */
+class ApiException(val status: Int) : Exception("HTTP $status")
 
-/** 自己的后端。 */
-class YuliangApi(private val http: HttpClient, address: String, private val token: String) {
-    private val base = address.trim().trimEnd('/')
+/** 自己的后端的地址能不能用。 */
+object YuliangApi {
+    /** 令牌不能明文走公网：公网地址必须是 https，局域网和 Tailscale 可以用 http。返回 null 表示可用。 */
+    fun check(address: String): AddressProblem? {
+        val url = runCatching { Url(address.trim()) }.getOrNull()
+        if (url == null || url.host.isBlank() || !Regex("^https?://.+", RegexOption.IGNORE_CASE).matches(address.trim())) return AddressProblem.NOT_AN_ADDRESS
+        if (url.protocol.name == "https") return null
+        return if (isPrivate(url.host)) null else AddressProblem.PUBLIC_HTTP
+    }
 
-    suspend fun push(readings: List<Reading>): Int =
-        http.post("$base/v1/readings") { bearerAuth(token); contentType(ContentType.Application.Json); setBody(PushRequest(readings)) }
-            .orFail().body<PushResponse>().accepted
-
-    suspend fun readings(since: Instant? = null): List<Reading> =
-        http.get("$base/v1/readings") { bearerAuth(token); since?.let { parameter("since", it.toString()) } }.orFail().bodyAsText().let { wireJson.decodeFromString(EachReading, it) }
-
-    companion object {
-        /** 只有中文，安卓换成 [check] 以后删掉。在那之前说法不变，它的测试要用。 */
-        fun problemWith(address: String): String? = check(address)?.let { if (it == AddressProblem.PUBLIC_HTTP) "公网地址要用 https，不然令牌会明文传输" else "地址要以 https:// 开头" }
-
-        /** 令牌不能明文走公网：公网地址必须是 https，局域网和 Tailscale 可以用 http。返回 null 表示可用。 */
-        fun check(address: String): AddressProblem? {
-            val url = runCatching { Url(address.trim()) }.getOrNull()
-            if (url == null || url.host.isBlank() || !Regex("^https?://.+", RegexOption.IGNORE_CASE).matches(address.trim())) return AddressProblem.NOT_AN_ADDRESS
-            if (url.protocol.name == "https") return null
-            return if (isPrivate(url.host)) null else AddressProblem.PUBLIC_HTTP
-        }
-
-        private fun isPrivate(host: String): Boolean {
-            if (host == "localhost" || host.endsWith(".ts.net") || host.endsWith(".local")) return true
-            val p = host.split('.').map { it.toIntOrNull() ?: return false }
-            if (p.size != 4 || p.any { it !in 0..255 }) return false
-            return p[0] == 10 || p[0] == 127 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && p[1] in 16..31) || (p[0] == 100 && p[1] in 64..127)
-        }
+    private fun isPrivate(host: String): Boolean {
+        if (host == "localhost" || host.endsWith(".ts.net") || host.endsWith(".local")) return true
+        val p = host.split('.').map { it.toIntOrNull() ?: return false }
+        if (p.size != 4 || p.any { it !in 0..255 }) return false
+        return p[0] == 10 || p[0] == 127 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && p[1] in 16..31) || (p[0] == 100 && p[1] in 64..127)
     }
 }
 
-private fun HttpResponse.orFail(): HttpResponse = apply { if (!status.isSuccess()) throw ApiException(status.value, when (status.value) { 401, 403 -> "令牌不对，或者已经被吊销"; 404 -> "这个地址上没有圆缺后端"; else -> "后端返回 ${status.value}" }) }
+private fun HttpResponse.orFail(): HttpResponse = apply { if (!status.isSuccess()) throw ApiException(status.value) }
 
 /** 同步格式 v2，见 docs/同步.md。端可能是自己搭的后端，也可能是开着“同步到手机”的电脑。没有 v2 的旧后端回 404。 */
 class SyncApi(private val http: HttpClient, address: String, private val token: String) {
@@ -129,9 +115,6 @@ class BalanceApi(private val http: HttpClient) {
 
     private suspend fun fetch(url: String, key: String): String {
         val response = http.get(url) { bearerAuth(key) }
-        if (!response.status.isSuccess()) {
-            throw ApiException(response.status.value, if (response.status.value == 401) "Key 不对" else "返回 ${response.status.value}")
-        }
-        return response.bodyAsText()
+        return response.orFail().bodyAsText()
     }
 }

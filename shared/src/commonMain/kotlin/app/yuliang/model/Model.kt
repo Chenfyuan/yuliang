@@ -38,14 +38,14 @@ data class Account(val provider: Provider, val name: String? = null) {
     }
 }
 
-/** [label] 只有中文，要按语言写用 [app.yuliang.words.Wording.window]。 */
+/** 额度的窗口。叫什么见 [app.yuliang.words.Wording.window]。 */
 @Serializable
-enum class WindowKind(val label: String, val length: Duration?) {
-    FIVE_HOUR("5 小时", 5.hours),
-    WEEK("每周", 7.days),
+enum class WindowKind(val length: Duration?) {
+    FIVE_HOUR(5.hours),
+    WEEK(7.days),
     /** 自然月长度不固定，平均速度按 30 天估。 */
-    MONTH("本月", 30.days),
-    BALANCE("余额", null),
+    MONTH(30.days),
+    BALANCE(null),
 }
 
 @Serializable
