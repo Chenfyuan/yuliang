@@ -40,9 +40,9 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
-          # 带上自己这份流程，缓存才不会和别的平台混在一起
+          # 带上自己这份流程，缓存才不会和别的平台混在一起。不算 *.gradle.kts：
+          # 依赖的版本都在 libs.versions.toml 里，改构建脚本不用全部重新下载
           cache-dependency-path: |
-            **/*.gradle.kts
             gradle/libs.versions.toml
             gradle/wrapper/gradle-wrapper.properties
             .github/workflows/server.yml
