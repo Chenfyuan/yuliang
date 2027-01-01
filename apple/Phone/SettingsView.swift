@@ -21,7 +21,7 @@ struct SettingsView: View {
                 } label: { Line(symbol: "globe", title: L("语言")) }
                 NavigationLink(value: Desk.Page.widgets) { Line(symbol: "square.grid.2x2", title: L("小组件")) }
             }
-            Section(L("连接")) {
+            Section(L("电脑和后端")) {
                 ForEach(desk.store.state.config.ends) { end in
                     NavigationLink(value: Desk.Page.end(end.id)) { Line(symbol: end.os == "server" ? "cloud" : "laptopcomputer", title: end.name.isEmpty ? L("你自己的后端") : end.name, note: status(end)) }
                 }

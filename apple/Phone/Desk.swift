@@ -131,7 +131,8 @@ import YuanqueCore
     // MARK: 小组件
 
     private func updateWidgets(_ next: Board) {
-        guard widgetShows.map({ $0.tools != next.tools || $0.balances != next.balances || $0.isSample != next.isSample || next.now.timeIntervalSince($0.now) > 15 * .minute }) ?? true else { return }
+        // 正在看示例时，桌面上不显示编的数字
+        guard !next.isSample, widgetShows.map({ $0.tools != next.tools || $0.balances != next.balances || next.now.timeIntervalSince($0.now) > 15 * .minute }) ?? true else { return }
         widgetShows = next
         try? store.folder.write(WidgetFile.name, Wire.encode(state.snapshot(.now)))
         WidgetCenter.shared.reloadAllTimelines()
