@@ -3,6 +3,7 @@ import AppKit
 import Vision
 
 var bad = 0
+if CommandLine.arguments.count < 2 { print("::error::一张截图都没有"); bad += 1 }
 for path in CommandLine.arguments.dropFirst() {
     guard let image = NSImage(contentsOfFile: path)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { print("::error::打不开 \(path)"); bad += 1; continue }
     let request = VNRecognizeTextRequest()

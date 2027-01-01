@@ -35,7 +35,7 @@ run() { # 方案 目的地
 
 has() { # 哪个 App 里的版本号对不对
     local got
-    got=$(defaults read "$1/$2" CFBundleShortVersionString)
+    got=$(plutil -extract CFBundleShortVersionString raw -o - "$1/$2")
     [ "$got" = "$version" ] || { echo "::error::$1 里的版本号是 $got，VERSION 里是 $version"; exit 1; }
 }
 
