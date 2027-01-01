@@ -20,7 +20,19 @@ import java.nio.file.attribute.PosixFilePermissions
 /** 打包时从根目录的 VERSION 放进来。 */
 val APP_VERSION: String = Home::class.java.getResource("/VERSION")?.readText()?.trim() ?: "0"
 
-enum class Look(val label: String) { SYSTEM("跟随系统"), LIGHT("浅色"), DARK("深色") }
+enum class Shade { SYSTEM, LIGHT, DARK }
+
+/** 界面用哪种语言。 */
+enum class Tongue { SYSTEM, ZH, EN }
+
+/** 填 Key 就能查的，别的靠官方程序。 */
+val Provider.keyed: Boolean get() = !metered || this == Provider.MINIMAX
+
+/** 没找到官方办法分开几个账号的，只做一个账户。 */
+val Provider.single: Boolean get() = this == Provider.KIRO || this == Provider.GROK || this == Provider.COPILOT
+
+/** 国内版和国际版的 Key 不通用，要用户自己选。 */
+val Provider.regional: Boolean get() = this == Provider.MINIMAX || this == Provider.MOONSHOT || this == Provider.SILICONFLOW
 
 /** 这台电脑上跟踪的一个账户。[id] 以后不变，见 docs/同步.md。 */
 @Serializable
@@ -57,7 +69,8 @@ data class Config(
     val alerts: Boolean = true,
     /** 用完过的额度重置后说一声。 */
     val back: Boolean = true,
-    val look: Look = Look.SYSTEM,
+    val look: Shade = Shade.SYSTEM,
+    val language: Tongue = Tongue.SYSTEM,
     /** 关掉窗口后已经说过一次“还在后台运行”。 */
     val toldBackground: Boolean = false,
     /** 看过第一次打开的那一页了。 */

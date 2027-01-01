@@ -33,7 +33,7 @@ class Look(
     val accent: Color, val caution: Color, val critical: Color,
     val control: Color, val track: Color, val divider: Color, val select: Color, val hover: Color,
     val banner: Color, val popover: Color, val edge: Color,
-    /** 图表上给每个账户的颜色，按先后取。 */
+    /** 图表上给每个账户的颜色，和 Windows 版一样。 */
     val lines: List<Color>,
 ) {
     /** 主按钮和打开的开关，深浅两套一样。 */
@@ -47,13 +47,13 @@ class Look(
             false, Color(0xFFFAFAFB), Color(0xFFEBEBED), Color.White, Color(0x12000006), Color(0xCC000006), Color(0x94000006), Color(0x66000006),
             Color(0xFF0461BE), Color(0xFF905400), Color(0xFFC30000), Color(0x14000006), Color(0x33000006), Color(0x12000006), Color(0x14000006), Color(0x0A000006),
             Color(0xFFFFF4CE), Color.White, Color(0x1F000000),
-            listOf(Color(0xFF257DE0), Color(0xFFF47230), Color(0xFF2BA287), Color(0xFF9A5FD0), Color(0xFFC99A1A), Color(0xFFD9558F)),
+            listOf(Color(0xFF257DE0), Color(0xFFF47230), Color(0xFF9159D9), Color(0xFF1C9C72)),
         )
         val DARK = Look(
             true, Color(0xFF222226), Color(0xFF2E2E32), Color(0xFF343438), Color(0x08FFFFFF), Color.White, Color(0x99FFFFFF), Color(0x66FFFFFF),
             Color(0xFF81D0FF), Color(0xFFFFC252), Color(0xFFFF938C), Color(0x1AFFFFFF), Color(0x40FFFFFF), Color(0x1AFFFFFF), Color(0x1AFFFFFF), Color(0x0FFFFFFF),
             Color(0xFF433519), Color(0xFF36363A), Color(0x1FFFFFFF),
-            listOf(Color(0xFF338CED), Color(0xFFE76624), Color(0xFF26A086), Color(0xFF9D6BD6), Color(0xFFB98D1B), Color(0xFFD25A8D)),
+            listOf(Color(0xFF338CED), Color(0xFFE76624), Color(0xFFA06BE6), Color(0xFF1E9E72)),
         )
     }
 }

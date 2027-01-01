@@ -15,6 +15,7 @@ import app.yuliang.model.Format
 import app.yuliang.model.Provider
 import app.yuliang.model.Trouble
 import app.yuliang.model.WindowKind
+import app.yuliang.words.Language
 import app.yuliang.words.W
 import app.yuliang.words.Wording
 import kotlin.time.Instant
@@ -101,7 +102,7 @@ class Board(
             val link = state.link(account)
             val tool = everything.tool(account)
             val balances = everything.balances.filter { it.owner == account }
-            val lost = state.troubleOf(account, now) != null
+            val lost = state.troubleOf(account) != null
             val quotas = tool?.windows.orEmpty().map { quota(it, lost, now, words) }
             val tight = tool?.tightest
             val seen = tool?.observedAt ?: balances.maxOfOrNull { it.observedAt }
@@ -138,7 +139,7 @@ class Board(
             val here = state.local(account)
             val link = state.link(account)
             val line = state.ledger.line(account)
-            val why = state.troubleOf(account, now) ?: Trouble.FAILED
+            val why = state.troubleOf(account) ?: Trouble.FAILED
             val seen = everything.tool(account)?.observedAt ?: now
             val mine = here != null && link?.problem != null
             return TroubleView(
@@ -150,6 +151,9 @@ class Board(
         }
     }
 }
+
+/** 单独一行的话要放进句子中间：英文第一个字母改回小写。 */
+fun Wording.inside(text: String): String = if (language == Language.EN) text.replaceFirstChar { it.lowercase() } else text
 
 /** 这台电脑上为什么问不到，比同步出去的原因细一点。 */
 fun Wording.say(problem: Problem, account: Account): String {

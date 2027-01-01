@@ -22,6 +22,7 @@ import app.yuliang.net.YuliangApi
 import app.yuliang.net.wireJson
 import app.yuliang.parse.ClaudeUsage
 import app.yuliang.parse.Region
+import app.yuliang.words.Wording
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -70,18 +71,16 @@ data class AppState(
     fun overview(now: Instant): Overview = overview(now, config.hidden.toSet())
 
     private fun overview(now: Instant, hidden: Set<Account>) =
-        Overview.from(ledger.readings.filter { it.owner !in hidden }, now, ledger.order) { account -> troubleOf(account, now) != null }
+        Overview.from(ledger.readings.filter { it.owner !in hidden }, now, ledger.order) { troubleOf(it) != null }
 
-    /**
-     * 现在读不到的原因。这台电脑自己的，读数旧了而且问不到才算；用别的供应商时一问就知道，不用等它变旧。
-     * Codex 没有命令、只能看日志时，平时不用它就不会有新读数，那不算出错。
-     */
-    fun troubleOf(account: Account, now: Instant): Trouble? {
-        val own = local(account) ?: return ledger.line(account)?.trouble
-        return troubleOf(links[own.id], ledger.readings.filter { it.owner == account }.maxOfOrNull { it.observedAt }, now)
-    }
+    /** 现在读不到的原因。几台电脑都在看的，有一台读得到就没有。 */
+    fun troubleOf(account: Account): Trouble? = ledger.line(account)?.trouble
 
     companion object {
+        /**
+         * 这台电脑自己的，读数旧了而且问不到才算；用别的供应商时一问就知道，不用等它变旧。
+         * Codex 没有命令、只能看日志时，平时不用它就不会有新读数，那不算出错。
+         */
         fun troubleOf(link: Link?, seen: Instant?, now: Instant): Trouble? = link?.problem?.takeIf {
             it != Problem.LOGS_ONLY && it != Problem.NO_LIMIT && (it == Problem.SWITCHED || (seen != null && now - seen > Reading.STALE_AFTER))
         }?.trouble
@@ -179,6 +178,13 @@ class Engine(
             _state.update { it.copy(config = after) }
             home.saveConfig(after)
         }
+    }
+
+    /** 接入或者断开 Claude Code 的终端状态栏。它的设置文件是坏的时返回 false。 */
+    fun connectLine(on: Boolean, wording: Wording): Boolean {
+        val done = try { if (on) claudeSetup.connect(wording) else claudeSetup.disconnect(); true } catch (_: ClaudeSetup.Broken) { false }
+        _state.update { it.copy(setup = claudeSetup.state(), heard = claudeSetup.heard) }
+        return done
     }
 
     // ---- 账户 ----
