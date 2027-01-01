@@ -19,11 +19,6 @@ public enum Format {
         return minutes >= 1 && minutes < 120 ? L("\(minutes) 分钟") : minutes < 24 * 60 && minutes > 0 ? L("\(minutes / 60) 小时") : duration(seconds)
     }
 
-    /// 到那一刻会发生什么。
-    public enum Event: Sendable {
-        case reset, runsOut, usable
-    }
-
     /// 将来的时刻。当天只写时刻，明天写“明天 09:00”，一周内写“周一 09:00”，更远只写日子“2 月 1 日”。
     static func when(_ at: Date, now: Date, zone: TimeZone) -> String {
         let day = Day(zone)
@@ -68,11 +63,12 @@ public enum Format {
     public static func percent(_ left: Double) -> Int { left > 0 && left < 1 ? 1 : Int((left + 1e-6).rounded(.down)) }
 
     public static func money(_ amount: Double, _ unit: String) -> String {
-        let body = decimals((amount * 100 + 0.5).rounded(.down) / 100, 2)
+        let cents = (amount * 100 + 0.5).rounded(.down)
+        let sign = cents < 0 ? "-" : "", body = decimals(abs(cents) / 100, 2)
         return switch unit {
-        case "USD": "$" + body
-        case "CNY": "¥" + body
-        default: "\(body) \(unit)"
+        case "USD": sign + "$" + body
+        case "CNY": sign + "¥" + body
+        default: "\(sign)\(body) \(unit)"
         }
     }
 

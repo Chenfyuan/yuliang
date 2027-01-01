@@ -54,7 +54,7 @@ private struct GeneralTab: View {
 private struct SyncTab: View {
     @Environment(Desk.self) private var desk
     @State private var address = ""
-    @State private var token = ""
+    @State private var code = ""
     @State private var problem: String?
     @State private var busy = false
     @State private var link: PairLink?
@@ -91,26 +91,28 @@ private struct SyncTab: View {
     private var connect: some View {
         Section {
             TextField(L("地址"), text: $address, prompt: Text("https://quota.example.com"))
-            SecureField(L("令牌"), text: $token)
+            TextField(L("配对码"), text: $code, prompt: Text("K7QMR2XW9D")).monospaced()
             HStack {
                 if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Color.caution).fixedSize(horizontal: false, vertical: true) }
                 Spacer()
                 if busy { ProgressView().controlSize(.small) }
-                Button(L("连接并保存"), action: save).disabled(address.isEmpty || token.isEmpty || busy)
+                Button(L("连接"), action: save).disabled(address.isEmpty || code.isEmpty || busy)
             }
         } header: { Text(L("自己的后端")) } footer: {
-            Text(L("可选。填上你自己搭的后端，手机和其他电脑就能看到同一份额度。只传数字、时间、套餐名和你起的名字，不传 Key 和对话。")).fixedSize(horizontal: false, vertical: true)
+            Text(L("可选。在你自己搭的后端上运行 yuanque-server pair computer，把它打印的配对码填在这里，手机和其他电脑就能看到同一份额度。只传数字、时间、套餐名和你起的名字，不传 Key 和对话。")).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func save() {
-        let checked = Address.check(address)
-        guard let url = checked.url else { return problem = checked.problem }
-        busy = true
-        Task {
-            problem = await desk.store.connect(End(name: "", addresses: [url]), token.trimmingCharacters(in: .whitespacesAndNewlines))
-            busy = false
-            if problem == nil { (address, token) = ("", "") }
+        switch PairLink.typed(address: address, code: code) {
+        case let .failure(error): problem = error.message
+        case let .success(link):
+            busy = true
+            Task {
+                problem = await desk.store.pair(link, name: desk.store.device?.name ?? "Mac", os: "mac")
+                busy = false
+                if problem == nil { (address, code) = ("", "") }
+            }
         }
     }
 }

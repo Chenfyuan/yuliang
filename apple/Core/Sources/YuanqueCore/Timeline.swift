@@ -70,7 +70,7 @@ public struct Ahead: Equatable, Sendable {
             at = gap.to
         }
         if at < end { stretches.append(Stretch(from: place(at), to: 1, kind: .free)) }
-        return Lane(account: tool.account, stretches: stretches, spoken: tool.account.title + (Language.isChinese ? "：" : ": ") + (spoken.isEmpty ? L("接下来 6 小时都能用") : spoken.joined(separator: Language.isChinese ? "，" : ", ")))
+        return Lane(account: tool.account, stretches: stretches, spoken: L("\(tool.account.title)：\(spoken.isEmpty ? L("接下来 6 小时都能用") : spoken.joined(separator: Language.isChinese ? "，" : ", "))"))
     }
 
     /// 每两小时一个刻度，紧挨着“现在”的不写。

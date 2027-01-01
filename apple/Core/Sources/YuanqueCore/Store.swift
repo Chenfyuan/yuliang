@@ -278,10 +278,14 @@ public struct EndStatus: Equatable, Sendable {
         var problem = L("连不上")
         for address in link.addresses {
             do {
-                let token = try await SyncApi(http, address: address, token: nil).claim(code: link.code, name: name, os: os)
+                let got = try await SyncApi(http, address: address, token: nil).claim(code: link.code, name: name, os: os)
+                // 电脑要把额度推过去，拿手机的码换来的只能看
+                if device != nil, !got.canPush { return L("这个码是给手机用的，电脑要用 yuanque-server pair computer 打印的码") }
                 // 通的那个放最前面
-                return await connect(End(name: link.name, addresses: [address] + link.addresses.filter { $0 != address }), token)
-            } catch let error as ApiError { return error.message } catch { problem = Http.explain(error) }
+                return await connect(End(name: link.name, addresses: [address] + link.addresses.filter { $0 != address }), got.token)
+            } catch let error as ApiError {
+                return device != nil && error.status == 410 ? L("这个码过期了，在后端上换一个新的") : error.message
+            } catch { problem = Http.explain(error) }
         }
         return problem
     }
@@ -313,7 +317,7 @@ public struct EndStatus: Equatable, Sendable {
 
     /// 要一个配对码，给手机扫。
     public func invite(_ id: String) async throws -> PairLink {
-        guard let end = state.config.ends.first(where: { $0.id == id }), let token = secrets.read(end.secret) else { throw ApiError(0, L("令牌丢了，重新连一次")) }
+        guard let end = state.config.ends.first(where: { $0.id == id }), let token = secrets.read(end.secret) else { throw ApiError(0, L("和后端断开了，要重新配对")) }
         let (code, _) = try await reach(end, token) { try await $0.pair() }
         return PairLink(code: code.code, name: end.name, addresses: end.addresses)
     }
@@ -321,7 +325,7 @@ public struct EndStatus: Equatable, Sendable {
     private func sync(_ id: String) async {
         guard let end = state.config.ends.first(where: { $0.id == id }) else { return }
         guard let token = secrets.read(end.secret) else {
-            ends[id] = EndStatus(okAt: ends[id]?.okAt, problem: L("令牌丢了，重新连一次"))
+            ends[id] = EndStatus(okAt: ends[id]?.okAt, problem: L("和后端断开了，要重新配对"))
             return
         }
         do {

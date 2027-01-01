@@ -42,14 +42,14 @@ import Testing
             return (Data(#"{"code":"K7QMR2XW9D","expiresAt":"2027-01-01T00:10:00Z"}"#.utf8), 200)
         }
         let address = URL(string: "http://192.168.1.5:8787")!
-        let token = try await SyncApi(http, address: address, token: nil).claim(code: "K7QMR2XW9D", name: "我的手机", os: "ios")
+        let token = try await SyncApi(http, address: address, token: nil).claim(code: "K7QMR2XW9D", name: "我的手机", os: "ios").token
         let api = SyncApi(http, address: address, token: token)
         let state = try await api.state(after: nil)
         #expect(state.readings.count == 8)
         #expect(try await api.state(after: state.cursor).readings.isEmpty)
         #expect(SyncState(Data("{}".utf8)) == nil)
         #expect(try await api.pair().code == "K7QMR2XW9D")
-        await #expect(throws: ApiError(401, "令牌不对，或者已经被吊销")) { _ = try await SyncApi(http, address: address, token: "x").state(after: nil) }
+        await #expect(throws: ApiError(401, "和后端断开了，要重新配对")) { _ = try await SyncApi(http, address: address, token: "x").state(after: nil) }
         await #expect(throws: ApiError(410, "这个码过期了，在电脑上换一个新的")) { _ = try await SyncApi(http, address: address, token: nil).claim(code: "2222222222", name: "", os: "ios") }
     }
 

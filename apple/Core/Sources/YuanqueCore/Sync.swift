@@ -138,25 +138,23 @@ public struct SyncApi: Sendable {
         return code
     }
 
-    /// 用配对码换这台手机自己的令牌。令牌只出现这一次。
-    public func claim(code: String, name: String, os: String) async throws -> String {
+    /// 用配对码换这台设备自己的令牌。令牌只出现这一次。给手机用的码只能拿数据，不能推。
+    public func claim(code: String, name: String, os: String) async throws -> (token: String, canPush: Bool) {
         struct Claim: Encodable { let code: String, name: String, os: String }
-        struct Token: Decodable { let token: String }
+        struct Token: Decodable { let token: String, `for`: String? }
         let data = try await call("POST", base.appending(path: "v2/pair/claim"), Wire.encode(Claim(code: code, name: name, os: os)))
-        guard let token = Wire.decode(Token.self, from: data)?.token, !token.isEmpty else { throw ApiError(0, L("返回的内容认不出来")) }
-        return token
+        guard let got = Wire.decode(Token.self, from: data), !got.token.isEmpty else { throw ApiError(0, L("返回的内容认不出来")) }
+        return (got.token, got.for == "computer")
     }
 
     private func call(_ method: String, _ url: URL, _ body: Data? = nil) async throws -> Data {
         let (data, status) = try await http(method, url, token: token, body: body)
         if (200 ..< 300).contains(status) { return data }
         let message = switch status {
-        case 401: L("令牌不对，或者已经被吊销")
-        case 403: L("这个令牌没有权限")
-        case 404: L("这个地址上没有圆缺，或者它的版本太旧")
+        case 401: L("和后端断开了，要重新配对")
+        case 404: L("这个地址上没有圆缺后端，或者它太旧了")
         case 410: L("这个码过期了，在电脑上换一个新的")
-        case 413: L("内容太大")
-        default: L("返回 \(status)")
+        default: L("后端出错了（\(status)）")
         }
         throw ApiError(status, message)
     }
@@ -177,6 +175,15 @@ public struct PairLink: Equatable, Sendable {
         let addresses = items.filter { $0.name == "at" }.compactMap { Address.check($0.value ?? "").url }
         guard !addresses.isEmpty else { return nil }
         self.init(code: code.uppercased(), name: items.first { $0.name == "name" }?.value ?? "", addresses: addresses)
+    }
+
+    /// 手填的地址和码。码里的空格和短横不算，大小写都行。
+    public static func typed(address: String, code: String) -> Result<PairLink, ApiError> {
+        let code = code.uppercased().filter { !$0.isWhitespace && $0 != "-" }
+        return switch Address.check(address) {
+        case let .bad(problem): .failure(ApiError(0, problem))
+        case let .ok(url): isCode(code) ? .success(PairLink(code: code, name: "", addresses: [url])) : .failure(ApiError(0, L("配对码是 10 位，没有 0、1、I、O")))
+        }
     }
 
     /// 10 位，不含容易看错的 0、1、I、O。
@@ -206,8 +213,8 @@ public enum Address {
         var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         while text.hasSuffix("/") { text.removeLast() }
         guard let parts = URLComponents(string: text), let scheme = parts.scheme?.lowercased(), ["http", "https"].contains(scheme), let host = parts.host, !host.isEmpty,
-              parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil, let url = parts.url else { return .bad(L("地址要以 https:// 开头")) }
-        return scheme == "https" || isPrivate(host) ? .ok(url) : .bad(L("公网地址要用 https，不然令牌会明文传输"))
+              parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil, let url = parts.url else { return .bad(L("地址不对，要写成 https://example.com 这样")) }
+        return scheme == "https" || isPrivate(host) ? .ok(url) : .bad(L("外网的地址要用 https，不然传的内容别人看得到"))
     }
 
     static func isPrivate(_ host: String) -> Bool {

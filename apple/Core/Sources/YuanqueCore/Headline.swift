@@ -32,6 +32,9 @@ public struct Headline: Equatable, Sendable {
                 self = .init(left.map { L("先用 \(name)，\(quota)还剩 \($0)%") } ?? first, lines: [first] + (left.map { [L("\(quota)还剩 \($0)%")] } ?? []), L("\(lost) 的额度暂时问不到。"), advice.tool)
             } else if tools.allSatisfy({ $0.windows.allSatisfy(\.idle) }) {
                 self = .init(L("额度是满的"), L("还没开始用。用起来以后，这里会告诉你几点用完。"), advice.tool)
+            } else if let tight, tight.idle {
+                // 别的工具在用，只是看的这个还没开始计时
+                self = .init(L("额度够用"), L("\(name) 的\(inline)是满的，用了才计时。"), advice.tool)
             } else if let tight, tight.forecast.outlook == .unknown {
                 if let left, left <= 20 {
                     self = .init(L("\(name) 还剩 \(left)%"), lines: [name, L("还剩 \(left)%")], L("再用一会儿，就能估出几点用完。"), advice.tool)

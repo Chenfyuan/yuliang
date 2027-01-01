@@ -113,11 +113,16 @@ struct MenuPanel: View {
 }
 
 private struct HoverStyle: ButtonStyle {
-    @State private var hovered = false
+    private struct Hovering: View {
+        let configuration: Configuration
+        @State private var hovered = false
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.background(Color.primary.opacity(configuration.isPressed ? 0.1 : hovered ? 0.05 : 0)).onHover { hovered = $0 }
+        var body: some View {
+            configuration.label.background(Color.primary.opacity(configuration.isPressed ? 0.1 : hovered ? 0.05 : 0)).onHover { hovered = $0 }
+        }
     }
+
+    func makeBody(configuration: Configuration) -> some View { Hovering(configuration: configuration) }
 }
 
 private struct MenuRow: View {
