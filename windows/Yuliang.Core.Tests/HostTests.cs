@@ -274,6 +274,8 @@ public sealed class HostTests : IDisposable
             await Until(() => engine.State.Claude == ClaudeState.Ready, "找到 Claude Code");
             Assert.Null(await engine.ConnectClaude(true));
             Assert.Equal(ClaudeState.Connected, engine.State.Claude);
+            // 提醒里要说得出换哪个，所以先等 Codex 的读数到了
+            await Until(() => engine.State.Readings.Any(r => r.Provider == Provider.Codex), "Codex 的读数");
             await StatusLine(Shells().Last(), input: """{"rate_limits":{"five_hour":{"used_percentage":96,"resets_at":RESET}}}""".Replace("RESET", reset.ToString()));
             await Until(() => engine.State.Readings.Select(r => r.Provider).Distinct().Count() == 4, "四个来源都有读数，现在是 " + string.Join("、", engine.State.Links));
             Assert.Equal("公网地址要用 https，不然令牌会明文传输", await engine.SaveServer("http://q.example.com", "x"));
