@@ -1,5 +1,7 @@
 package app.yuanque
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -38,6 +40,8 @@ class PreviewActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(null)
         asked.value = intent
+        // --es pin One|Ahead|All：请桌面放一个小组件
+        intent.getStringExtra("pin")?.let { getSystemService(AppWidgetManager::class.java).requestPinAppWidget(ComponentName(this, "app.yuanque.widget.${it}Receiver"), null, null) }
         setContent {
             val intent = asked.value ?: return@setContent
             val dark = intent.getBooleanExtra("dark", false)
