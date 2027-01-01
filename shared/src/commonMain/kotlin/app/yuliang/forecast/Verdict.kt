@@ -40,6 +40,8 @@ data class Verdict(
     /** [about] 最先卡住你的那个额度，和它还剩百分之几。 */
     val window: WindowKind? = null,
     val left: Int? = null,
+    /** 说的那个额度是满的，用了才开始计时。 */
+    val idle: Boolean = false,
     /** [about] 够用，但别的工具里有快用完的。 */
     val othersShort: Boolean = false,
     /** 现在问不到的账户。 */
@@ -51,7 +53,7 @@ data class Verdict(
             val lost = overview.unreadable
             val about = a.current ?: return Verdict(if (lost.isEmpty()) VerdictKind.EMPTY else VerdictKind.UNREADABLE, lost = lost)
             val tight = overview.tool(about)?.tightest
-            val base = Verdict(VerdictKind.ENOUGH, about, window = tight?.kind, left = tight?.leftPercent?.let(Format::percent), lost = lost)
+            val base = Verdict(VerdictKind.ENOUGH, about, window = tight?.kind, left = tight?.leftPercent?.let(Format::percent), idle = tight?.idle == true, lost = lost)
             if (a.kind != AdviceKind.FINE) {
                 val out = a.runsOutAt?.takeIf { it > now }
                 return base.copy(

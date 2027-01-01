@@ -194,10 +194,7 @@ class Wording private constructor(val language: Language) {
     }
 
     /** 占多少，到一成为止：四成、half、60%。 */
-    fun share(share: Double): String {
-        val n = (share * 10).roundToInt().coerceIn(1, 10)
-        return if (zh) when (n) { 10 -> "几乎全部"; 5 -> "一半"; else -> "一二三四五六七八九"[n - 1] + "成" } else when (n) { 10 -> "almost all"; 5 -> "half"; else -> "${n * 10}%" }
-    }
+    fun share(share: Double): String = mid(W.USAGE_TENTHS).split('|')[(share * 10).roundToInt().coerceIn(1, 10) - 1]
 
     fun percent(left: Double?): String = left?.let { "${Format.percent(it)}%" } ?: get(W.QUOTA_UNKNOWN)
 
@@ -233,10 +230,10 @@ class Wording private constructor(val language: Language) {
             VerdictKind.INSTEAD -> say(if (known) get(W.HEADLINE_USE_FIRST_TITLE, *facts) else get(W.HEADLINE_USE_FIRST_TITLE_SHORT, name), get(W.HEADLINE_USE_FIRST_DETAIL, names))
             VerdictKind.FULL -> say(get(W.HEADLINE_FULL_TITLE), get(W.HEADLINE_FULL_DETAIL))
             VerdictKind.UNSURE_LOW -> say(get(W.HEADLINE_LOW_TITLE, *facts), get(W.HEADLINE_LOW_DETAIL), "${v.left}%")
-            VerdictKind.UNSURE -> say(get(W.HEADLINE_FINE_TITLE), if (known) get(W.HEADLINE_UNKNOWN_DETAIL, *facts) else get(W.HEADLINE_LOW_DETAIL))
+            VerdictKind.UNSURE -> say(get(W.HEADLINE_FINE_TITLE), if (v.idle) get(W.HEADLINE_IDLE_DETAIL, *facts) else if (known) get(W.HEADLINE_UNKNOWN_DETAIL, *facts) else get(W.HEADLINE_LOW_DETAIL))
             VerdictKind.ENOUGH -> say(
                 if (v.othersShort) get(W.HEADLINE_FINE_TITLE_ONE, name) else get(W.HEADLINE_FINE_TITLE),
-                if (known) get(W.HEADLINE_FINE_DETAIL, *facts) else get(W.HEADLINE_FINE_DETAIL_SHORT),
+                if (v.idle) get(W.HEADLINE_IDLE_DETAIL, *facts) else if (known) get(W.HEADLINE_FINE_DETAIL, *facts) else get(W.HEADLINE_FINE_DETAIL_SHORT),
             )
         }
     }
@@ -323,11 +320,11 @@ class Wording private constructor(val language: Language) {
         Trouble.FAILED -> W.TROUBLE_THERE_FAILED
     }, "name" to title(account), "provider" to name(account.provider), "computer" to computer)
 
-    fun addressProblem(problem: AddressProblem): String = get(if (problem == AddressProblem.PUBLIC_HTTP) W.SERVER_ADDRESS_PUBLIC else W.SERVER_ADDRESS_NOT_ONE)
+    fun addressProblem(problem: AddressProblem): String = get(if (problem == AddressProblem.PUBLIC_HTTP) W.SERVER_ADDRESS_PUBLIC else W.SERVER_ADDRESS_INVALID)
 
     /** 端回了出错的状态码。按状态码说自己的话，不显示返回的文字。 */
     fun serverStatus(status: Int): String = when (status) {
-        401, 403 -> get(W.SERVER_ERROR_TOKEN)
+        401, 403 -> get(W.SERVER_ERROR_DISCONNECTED)
         404 -> get(W.SERVER_ERROR_NOT_FOUND)
         else -> get(W.SERVER_ERROR_STATUS, "status" to status)
     }
@@ -338,7 +335,7 @@ class Wording private constructor(val language: Language) {
         val parts = lane.gaps.flatMap { gap ->
             listOfNotNull(gap.from?.let { midRunsOut(it, now, zone) }, gap.to?.let { mid(W.USABLE_AGAIN, "when" to whenAt(it, now, zone)) } ?: mid(W.TIMELINE_NOT_BACK))
         }.ifEmpty { listOf(mid(W.TIMELINE_ALL_FREE)) }
-        return title(lane.owner) + (if (zh) "：" else ": ") + clauses(*parts.toTypedArray())
+        return get(W.TIMELINE_SPOKEN, "name" to title(lane.owner), "what" to clauses(*parts.toTypedArray()))
     }
 
     fun tick(tick: Tick): String = if (tick.byDay) day(tick.time.date) else Format.hourMinute(tick.time)
