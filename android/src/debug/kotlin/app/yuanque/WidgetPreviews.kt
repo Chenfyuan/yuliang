@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.widget.FrameLayout
-import android.widget.RemoteViews
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,7 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -28,10 +27,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.glance.GlanceId
-import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.compose
-import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
+import androidx.glance.appwidget.GlanceRemoteViews
 import app.yuanque.data.Snapshot
 import app.yuanque.live.Notices
 import app.yuanque.view.Maker
@@ -46,6 +43,7 @@ import app.yuliang.forecast.Alert
 import app.yuliang.forecast.AlertEngine
 import app.yuliang.model.WindowKind
 import app.yuliang.words.Wording
+import kotlinx.coroutines.runBlocking
 
 /** 不用真的放到桌面，就把三种小组件按各个大小画在一页上。--es shot many --ei face 1 --ez small true */
 @Composable
@@ -94,14 +92,13 @@ fun NotePreviews(intent: Intent, dark: Boolean, say: Wording) = key(intent) {
     }
 }
 
+@OptIn(ExperimentalGlanceRemoteViewsApi::class)
 @Composable
 private fun Show(widget: Widget, context: Context, width: Int, height: Int, glimpse: () -> Glimpse) {
-    val views = produceState<RemoteViews?>(null) {
+    // 当场画完，预览工具不等后台的活
+    val views = remember {
         val g = glimpse()
-        val stand = object : GlanceAppWidget() {
-            override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent { Frame(g) { widget.Example(g) } }
-        }
-        value = stand.compose(context, size = DpSize(width.dp, height.dp))
-    }.value ?: return
+        runBlocking { GlanceRemoteViews().compose(context, DpSize(width.dp, height.dp)) { Frame(g) { widget.Example(g) } }.remoteViews }
+    }
     AndroidView({ FrameLayout(context).apply { addView(views.apply(context, this)) } }, Modifier.size(width.dp, height.dp))
 }
