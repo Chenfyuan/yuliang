@@ -32,7 +32,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
-        with: { distribution: temurin, java-version: 21, cache: gradle }
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+          # 和 server.yml 一样：只看依赖的版本，改构建脚本不用全部重新下载
+          cache-dependency-path: |
+            gradle/libs.versions.toml
+            gradle/wrapper/gradle-wrapper.properties
+            .github/workflows/apple.yml
       - run: python3 apple/words.py
       - run: ./gradlew :server:installDist -q
       - uses: actions/upload-artifact@v7
