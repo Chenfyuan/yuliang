@@ -40,6 +40,10 @@ public static class W {
   public static int Resize(int w, int h) { var m = new DM(); m.size = (short)Marshal.SizeOf(typeof(DM)); EnumDisplaySettingsW(null, -1, ref m); m.w = w; m.h = h; m.fields = 0x180000; return ChangeDisplaySettingsW(ref m, 0); }
 }
 '@
+# 示例固定在 19:10：下一个刻度 20:00 离“现在”50 分钟，宽窗口写得下，窄窗口会和“现在”挤在一起
+$env:YUANQUE_CLOCK = '19:10'
+# 第一次让手机连时 Windows 会弹窗问，检查的时候先放行
+New-NetFirewallRule -DisplayName 'Yuanque check' -Direction Inbound -Program (Resolve-Path $Exe).Path -Action Allow -ErrorAction Ignore | Out-Null
 [void][W]::SetProcessDPIAware(); [void][W]::SetThreadDpiAwarenessContext(-4)
 "分辨率调整：$([W]::Resize(1920, 1080))，现在 $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
 $Shots = (New-Item -ItemType Directory -Force $Shots).FullName
@@ -217,12 +221,61 @@ function Test-English([IntPtr]$h, [string]$Name, [switch]$Dialog) {
   # 弹窗盖在页面上，底下的字还在，位置重叠是正常的
   if (-not $Dialog) { Test-Layout $h $Name }
 }
+# 一点一点往下滚，直到这句话来到窗口中间
+function Scroll-To([IntPtr]$h, [string]$Text) {
+  $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
+  $c = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::IsScrollPatternAvailableProperty, $true)
+  foreach ($e in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $c)) {
+    $s = $e.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern)
+    if (-not $s.Current.VerticallyScrollable) { continue }
+    foreach ($percent in 0..20) {
+      $s.SetScrollPercent(-1, 5 * $percent); Start-Sleep -Milliseconds 250
+      $t = Find-Element $h $Text $Types::Text
+      if ($t -and -not $t.Current.IsOffscreen -and $t.Current.BoundingRectangle.Y -lt 560) { return }
+    }
+  }
+}
 # 宽一遍，窄一遍
-function Test-Both([IntPtr]$h, [string]$Name) {
+function Test-Both([IntPtr]$h, [string]$Name, [string]$To) {
+  if ($To) { Scroll-To $h $To }
   Test-English $h $Name
   [void][W]::SetWindowPos($h, 0, 200, 80, 440, 860, 4); Start-Sleep -Milliseconds 500
+  if ($To) { Scroll-To $h $To }
   Test-English $h "$Name-窄"
   [void][W]::SetWindowPos($h, 0, 200, 80, 1100, 760, 4); Start-Sleep -Milliseconds 500
+}
+# 时间轴上“20:00”这个刻度：宽窗口要有，窄窗口要让开
+function Test-Tick([IntPtr]$h, [bool]$Want, [string]$Name) {
+  $tick = Find-Element $h '20:00' $Types::Text
+  $seen = $null -ne $tick -and -not $tick.Current.IsOffscreen
+  "$Name 的 20:00：$(if ($seen) { '写着' } else { '没写' })"
+  if ($seen -ne $Want) { Bad "$Name：20:00 这个刻度$(if ($Want) { '该写没写' } else { '该让开' })" }
+}
+# 设置里能展开的那种卡片
+function Expand-Card([IntPtr]$h, [string]$Name) {
+  $pattern = [System.Windows.Automation.ExpandCollapsePattern]::Pattern
+  $card = Wait-For {
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
+    $c = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::IsExpandCollapsePatternAvailableProperty, $true)
+    $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $c) | Where-Object { $_.Current.Name -like "$Name*" } | Select-Object -First 1
+  } "能展开的 $Name"
+  $card.GetCurrentPattern($pattern).Expand()
+  Start-Sleep -Milliseconds 700
+}
+# 开关。能展开的卡片自己也叫这个名字，所以要挑能开关的那个
+function Find-Toggle([IntPtr]$h, [string]$Name) {
+  $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
+  $c = [System.Windows.Automation.AndCondition]::new(
+    [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::IsTogglePatternAvailableProperty, $true),
+    [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $Name))
+  $found = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
+  if ($found) { $found.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern) }
+}
+# 像手机那样去拿数据，返回状态码和内容
+function Ask-Endpoint([string]$Method, [string]$Path, [string]$Token, $Body) {
+  $more = if ($Body) { @{ Body = ($Body | ConvertTo-Json); ContentType = 'application/json' } } else { @{} }
+  $r = Invoke-WebRequest "http://127.0.0.1:$port$Path" -Method $Method -Headers ($Token ? @{ Authorization = "Bearer $Token" } : @{}) @more -SkipHttpErrorCheck -TimeoutSec 10
+  [pscustomobject]@{ Status = [int]$r.StatusCode; Body = ("$($r.Content)".StartsWith('{') ? ($r.Content | ConvertFrom-Json) : $null) }
 }
 function Choose([IntPtr]$h, [string]$Box, [string]$Item) {
   $c = Wait-For { Find-Element $h $Box $Types::ComboBox } "$Box 下拉框"
@@ -246,6 +299,10 @@ if ($system -notlike 'zh*') {
   Press $h 'Try it with sample data'
   [void](Wait-For { (Show-Texts $h) -match 'This is sample data' } '英文的示例数据')
   Test-Both $h 'en2-示例-概览'
+  Test-Tick $h $true '英文，宽窗口'
+  [void][W]::SetWindowPos($h, 0, 200, 80, 440, 860, 4); Start-Sleep -Milliseconds 500
+  Test-Tick $h $false '英文，窄窗口'
+  [void][W]::SetWindowPos($h, 0, 200, 80, 1100, 760, 4); Start-Sleep -Milliseconds 500
   foreach ($n in 'Claude Code', 'Kiro', 'OpenRouter') { Select-Account $h $n; Test-Both $h "en3-示例-$n" }
   Select-Page $h 'Usage'
   foreach ($n in '30 days', 'Today', '7 days') {
@@ -311,6 +368,12 @@ Press $h '先用示例数据看看'
 [void](Wait-For { (Show-Texts $h) -match '还能用 .+ 这是示例数据' } '示例数据')
 Save-Window $h 'S1-示例-概览'
 Test-Layout $h '示例概览'
+Test-Tick $h $true '宽窗口'
+[void][W]::SetWindowPos($h, 0, 200, 80, 440, 860, 4); Start-Sleep -Milliseconds 500
+Test-Tick $h $false '窄窗口'
+Save-Window $h 'S1b-示例-概览-窄'
+Test-Layout $h '示例概览，窄窗口'
+[void][W]::SetWindowPos($h, 0, 200, 80, 1100, 760, 4); Start-Sleep -Milliseconds 500
 Select-Account $h 'Claude Code'
 Save-Window $h 'S2-示例-账户'
 Test-Layout $h '示例账户'
@@ -522,6 +585,47 @@ if ((Get-ItemProperty $run).Yuanque -ne "`"$Exe`" --hidden") { throw '开机启�
 $flip.Toggle(); Start-Sleep -Milliseconds 500
 if ((Get-ItemProperty $run).PSObject.Properties.Name -contains 'Yuanque') { throw '关掉开机启动后还在' }
 
+# ---- 同步到手机：打开、扫码、来拿数据、断开 ----
+Test-Layout $h '设置，还没打开同步'
+(Wait-For { Find-Toggle $h '同步到手机' } '同步到手机的开关').Toggle()
+$code = Wait-For { (Show-Texts $h) -split ' \| ' | Where-Object { $_ -cmatch '^[A-HJ-NP-Z2-9]{10}$' } | Select-Object -First 1 } '配对码'
+$addresses = (Show-Texts $h) -split ' \| ' | Where-Object { $_ -match 'http://.+:(\d+)' } | Select-Object -First 1
+$port = [regex]::Match($addresses, ':(\d+)').Groups[1].Value
+"配对码 $($code.Length) 位，地址 $($addresses -replace '\s+', ' ')，端口 $port"
+Start-Sleep -Milliseconds 800
+Save-Window $h 'P1-同步到手机'
+Test-Layout $h '同步到手机，等着扫码'
+# 拿截图去扫，确认屏幕上画出来的真的认得出
+python -c 'import cv2, numpy, sys; print(cv2.QRCodeDetectorAruco().detectAndDecode(cv2.imdecode(numpy.fromfile(sys.argv[1], numpy.uint8), 1))[0])' "$Shots\P1-同步到手机.png" 2>$null | Set-Variable scanned
+if ($LASTEXITCODE) { '这台机器上没有扫码的工具，跳过' }
+elseif (-not $scanned) { Bad '屏幕上的二维码没扫出来，多半没完全露出来' }
+elseif ($scanned -notlike "yuanque://pair?v=2&code=$code&name=*%3A$port") { Bad "屏幕上的二维码扫出来是 $scanned" }
+else { "扫出来了：$($scanned -replace $code, '……')" }
+if ((Ask-Endpoint GET '/v2/state').Status -ne 401) { throw '没配对也能拿到数据' }
+$claimed = Ask-Endpoint POST '/v2/pair/claim' $null @{ code = $code; name = 'Pixel 9'; os = 'android' }
+if ($claimed.Status -ne 200) { throw "配对没成：$($claimed.Status)" }
+if ((Ask-Endpoint POST '/v2/pair/claim' $null @{ code = $code; name = 'x'; os = 'ios' }).Status -ne 410) { throw '配对码用过了还能再用' }
+[void](Wait-For { Find-Element $h '断开“Pixel 9”' $Types::Button } '连上的手机')
+$got = Ask-Endpoint GET '/v2/state' $claimed.Body.token
+"手机拿到 $($got.Body.accounts.Count) 个账户、$($got.Body.readings.Count) 条读数、$($got.Body.usage.Count) 个钟头的用量，来自 $($got.Body.os)"
+if (-not $got.Body.accounts -or -not $got.Body.readings) { throw '手机没拿到额度' }
+Start-Sleep -Milliseconds 500
+Save-Window $h 'P2-连上了一部手机'
+Test-Layout $h '同步到手机，连上了一部手机'
+Press $h '连一部手机'
+[void](Wait-For { (Show-Texts $h) -match '用手机上的圆缺扫这个码' } '再连一部的二维码')
+[void][W]::SetWindowPos($h, 0, 200, 80, 440, 860, 4); Start-Sleep -Milliseconds 700
+Scroll-To $h '用手机上的圆缺扫这个码'
+Save-Window $h 'P3-同步到手机-窄'
+Test-Layout $h '同步到手机，窄窗口'
+[void][W]::SetWindowPos($h, 0, 200, 80, 1100, 760, 4); Start-Sleep -Milliseconds 700
+Press $h '断开“Pixel 9”'
+[void](Wait-For { (Show-Texts $h) -match '断开“Pixel 9”？' } '断开前问一句')
+Save-Window $h 'P4-断开手机'
+Press $h '断开'
+[void](Wait-For { -not (Find-Element $h '断开“Pixel 9”' $Types::Button) } '手机断开')
+if ((Ask-Endpoint GET '/v2/state' $claimed.Body.token).Status -ne 401) { throw '断开后还能拿到数据' }
+
 # ---- 深色、宽窗口、窄窗口 ----
 $box = Wait-For { Find-Element $h '主题' $Types::ComboBox } '主题下拉框'
 $box.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
@@ -660,6 +764,13 @@ $app = Get-Process Yuanque | Where-Object Id -ne $old | Select-Object -First 1
 [void](Wait-For { Find-Element $h 'Open data folder' $Types::Button } '重新打开后还在设置页')
 Choose $h 'Theme' 'Light'
 Test-Both $h 'en6-设置'
+# 重新打开后还开着，端口也没变
+if ((Ask-Endpoint GET '/healthz').Status -ne 200) { throw '重新打开后没有接着听' }
+Expand-Card $h 'Sync to phone'
+[void](Wait-For { (Show-Texts $h) -match 'Scan this with Yuanque on your phone' } '英文的二维码')
+Test-Both $h 'en6b-同步到手机' 'Scan this with Yuanque on your phone'
+(Wait-For { Find-Toggle $h 'Sync to phone' } '英文的开关').Toggle()
+[void](Wait-For { try { [void](Ask-Endpoint GET '/healthz') } catch { $true } } '关掉后不再听')
 Select-Page $h 'Overview'
 [void](Wait-For { (Show-Texts $h) -match 'Claude Code: .+ left|Claude Code is out' } '英文的结论')
 Test-Both $h 'en7-概览'

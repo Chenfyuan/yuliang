@@ -83,6 +83,10 @@ jobs:
           "{0} 个文件，{1:N0} MB" -f $files.Count, (($files | Measure-Object Length -Sum).Sum / 1MB)
           $files | Sort-Object Length -Descending | Select-Object -First 15 Name, Length | Format-Table
           $files | Where-Object Extension -in .pri, .xbf, .png, .ico | Select-Object FullName, Length | Format-Table -Wrap
+      - name: 装一个能扫二维码的工具，没有就跳过那一项
+        run: |
+          python -m pip install -q --disable-pip-version-check opencv-python-headless
+          exit 0
       - name: 实际运行并截图
         timeout-minutes: 15
         run: windows/check.ps1 -Exe windows/dist/${{ matrix.arch }}/Yuanque.exe -Shots shots
@@ -114,9 +118,22 @@ jobs:
           $iscc = (Get-Command iscc -ErrorAction Ignore).Source ?? 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
           & $iscc /Qp /DArch=${{ matrix.arch }} /DQuick old/windows/installer.iss
           if ($LASTEXITCODE) { exit 1 }
-      - name: 从余量 1.0.1 升级，打开，再卸掉
-        timeout-minutes: 5
-        run: windows/upgrade.ps1 -Old (Get-ChildItem old/windows/dist/*-setup.exe).FullName -New (Get-ChildItem windows/dist/*-setup.exe).FullName -Shots shots-upgrade
+      # 2.0.0 是第一个叫圆缺的，已经有人在用
+      - uses: actions/checkout@v7
+        with:
+          ref: e406bfe72583878001bd2d9ca79f0362abcc4193
+          path: last
+      - name: 做一个 2.0.0 的安装包，用来检查升级
+        run: |
+          dotnet publish last/windows/Yuanque -c Release -r win-${{ matrix.arch }} -p:Platform=${{ matrix.arch }} -p:PublishReadyToRun=false -o last/windows/dist/${{ matrix.arch }}
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item windows/ChineseSimplified.isl last/windows/
+          $iscc = (Get-Command iscc -ErrorAction Ignore).Source ?? 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          & $iscc /Qp /DArch=${{ matrix.arch }} /DQuick last/windows/installer.iss
+          if ($LASTEXITCODE) { exit 1 }
+      - name: 从余量 1.0.1 和圆缺 2.0.0 升级，打开，再卸掉
+        timeout-minutes: 6
+        run: windows/upgrade.ps1 -Old (Get-ChildItem old/windows/dist/*-setup.exe).FullName -Last (Get-ChildItem last/windows/dist/*-setup.exe).FullName -New (Get-ChildItem windows/dist/*-setup.exe).FullName -Shots shots-upgrade
       - uses: actions/upload-artifact@v7
         if: always()
         with:

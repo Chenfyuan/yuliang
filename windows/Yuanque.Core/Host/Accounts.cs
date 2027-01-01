@@ -39,7 +39,9 @@ public static class Accounts
         // 这台电脑上没有，或者说不出什么，就看别的电脑怎么说
         if (link is null or { Missing: true } && others.Count > 0)
         {
-            var best = others.FirstOrDefault(d => d.Trouble is null) ?? others[0];
+            // 读得到的优先，套餐名跟着最近有读数的那台走
+            var latest = state.Readings.Where(r => r.Account is not null).ToLookup(r => r.Account!, r => r.ObservedAt);
+            var best = others.OrderBy(d => d.Trouble is not null).ThenByDescending(d => latest[d.Id].DefaultIfEmpty().Max()).First();
             link = new(best.Trouble is { } why ? Say(why, who, best.From) : null, Why: best.Trouble, Plan: best.Plan);
         }
         return new(who, here, everything.Tools.FirstOrDefault(t => t.Who == who), everything.Balances.Where(b => b.Who == who).ToList(), link, everything.Unreadable.Contains(who), others);

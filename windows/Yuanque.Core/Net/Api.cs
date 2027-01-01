@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -67,12 +68,14 @@ public sealed class YuanqueApi(HttpClient http, string address, string token)
     }
 
     /// <summary>给手机连后端用的配对码。</summary>
-    public async Task<string> Pair()
+    public async Task<PairCode> Pair()
     {
         using var request = Http.Request(HttpMethod.Post, $"{_base}/v2/pair", token);
         using var response = await http.SendAsync(request);
         Check(response);
-        return Json.Object(await response.Content.ReadAsStringAsync()).Str("code") ?? throw new JsonException(Words.Say("net.unreadable"));
+        var said = Json.Object(await response.Content.ReadAsStringAsync());
+        if (said.Str("code") is not { } code) throw new JsonException(Words.Say("net.unreadable"));
+        return new(code, DateTimeOffset.TryParse(said.Str("expiresAt"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var until) ? until : DateTimeOffset.UtcNow.AddMinutes(10));
     }
 
     private static void Check(HttpResponseMessage response)
@@ -93,7 +96,7 @@ public sealed class YuanqueApi(HttpClient http, string address, string token)
         return url.Scheme == "https" || IsPrivate(url.Host) ? null : Words.Say("server.address.public");
     }
 
-    private static bool IsPrivate(string host)
+    internal static bool IsPrivate(string host)
     {
         if (host == "localhost" || host.EndsWith(".ts.net", StringComparison.OrdinalIgnoreCase) || host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)) return true;
         if (!IPAddress.TryParse(host, out var ip) || ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) return false;

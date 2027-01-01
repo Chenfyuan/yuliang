@@ -75,7 +75,7 @@ public sealed record AppState(Config Config)
 public sealed class Engine : IDisposable
 {
     public const string Server = "server";
-    private const string Claude = "claude", Codex = "codex", Others = "others", Keys = "keys", SyncFile = "sync.json";
+    private const string Claude = "claude", Codex = "codex", Others = "others", Keys = "keys", Nearby = "nearby", SyncFile = "sync.json";
 
     private readonly Home _home;
     private readonly HttpClient _http;
@@ -101,6 +101,9 @@ public sealed class Engine : IDisposable
     private readonly UsageLog _usage;
     private readonly List<RanOut> _ranOut;
     private readonly Dictionary<(string Account, DateTimeOffset Hour), long> _sentUsage = [];
+    private readonly Endpoint _endpoint;
+    private Share _share = new();
+    private Invite? _invite;
     private AlertMemory _alerts;
     private AppState _state;
     private Synced _synced;
@@ -114,6 +117,9 @@ public sealed class Engine : IDisposable
     {
         (_home, _http, _notify, _wsl) = (home, http, notify, wsl ?? new Wsl());
         Secrets = new(home);
+        Phones = new(home);
+        Phones.Changed += () => Changed?.Invoke();
+        _endpoint = new(Serve);
         _claudeSetup = claudeSetup ?? new(home);
         _claude = new(home);
         _cli = new(_wsl, home);
@@ -152,6 +158,8 @@ public sealed class Engine : IDisposable
 
     public Secrets Secrets { get; }
 
+    public Phones Phones { get; }
+
     public AppState State => Volatile.Read(ref _state);
 
     /// <summary>在后台线程上触发。</summary>
@@ -184,6 +192,11 @@ public sealed class Engine : IDisposable
             // Claude Code 干活时每几秒就有新读数，攒一攒再推
             await Task.Delay(TimeSpan.FromSeconds(10), _stop.Token);
         }, Server);
+        Listen();
+        Every(TimeSpan.FromMinutes(10), async () =>
+        {
+            if (_endpoint.Port != 0) _share.Use(await Hours());
+        }, Nearby);
         Every(TimeSpan.FromHours(6), () => Do(() =>
         {
             lock (_gate)
@@ -235,7 +248,11 @@ public sealed class Engine : IDisposable
         foreach (var name in new[] { Claude, Codex, Others }) Wake(name);
     }
 
-    public void Dispose() => _stop.Cancel();
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _endpoint.Dispose();
+    }
 
     /// <summary>马上全部再查一次。</summary>
     public void Refresh()
@@ -379,6 +396,7 @@ public sealed class Engine : IDisposable
             Configure(c => c with { Server = "" });
             Update(s => s with { Links = s.Links.Remove(Server) });
             Adopt(new());
+            Listen();
             return null;
         }
         if (YuanqueApi.ProblemWith(address) is { } problem) return problem;
@@ -401,8 +419,90 @@ public sealed class Engine : IDisposable
             _sentAccounts = "";
         }
         Adopt(new());
+        Listen();
         Wake(Server);
         return null;
+    }
+
+    /// <summary>打开或关掉“同步到手机”。</summary>
+    public void SharePhones(bool on)
+    {
+        Configure(c => c with { Phones = on });
+        Listen();
+    }
+
+    /// <summary>该听的时候才听：打开了，而且没有自己的后端。关掉马上停。</summary>
+    private void Listen()
+    {
+        var wanted = State.Config is { Phones: true, Server: "" };
+        lock (_gate) _invite = null;
+        Phones.ForgetCode();
+        if (wanted == (_endpoint.Port != 0)) return;
+        if (!wanted) { _endpoint.Stop(); return; }
+        _share = new();
+        _endpoint.Start(State.Config.Port);
+        if (_endpoint.Port != State.Config.Port) Configure(c => c with { Port = _endpoint.Port });
+        Wake(Nearby);
+    }
+
+    /// <summary>正等着手机来扫的那一份，用掉或者过期了是 null。</summary>
+    public Invite? Inviting
+    {
+        get
+        {
+            lock (_gate)
+            {
+                // 后端给的码用没用掉这边不知道，只看时间
+                if (_invite is { } invite && !(State.Config.Server != "" ? invite.Pair.Until > DateTimeOffset.UtcNow : Phones.IsWaiting(invite.Pair))) _invite = null;
+                return _invite;
+            }
+        }
+    }
+
+    /// <summary>要一个新的码给手机扫。返回错误说明，null 表示可以扫了。</summary>
+    public async Task<string?> Invite()
+    {
+        if (State.Config.Server is { Length: > 0 } server)
+        {
+            if (Secrets.Get(Secrets.Server) is not { } token) return Words.Say("server.error.disconnected");
+            try
+            {
+                var code = await new YuanqueApi(_http, server, token).Pair();
+                lock (_gate) _invite = new(code, [server]);
+            }
+            catch (Exception e) when (IsNetwork(e)) { return Http.Explain(e); }
+        }
+        else
+        {
+            if (_endpoint.Port == 0) return null;
+            var addresses = Endpoint.Addresses(_endpoint.Port, Computer.Name);
+            lock (_gate) _invite = new(Phones.NewCode(), addresses);
+        }
+        Changed?.Invoke();
+        return null;
+    }
+
+    /// <summary>手机来问的时候怎么答，照 docs/同步.md。</summary>
+    private Said Serve(Asked asked)
+    {
+        switch (asked.Method, asked.Path)
+        {
+            case ("GET", "/healthz"):
+                return new(200, "ok");
+            case ("POST", "/v2/pair/claim"):
+                var said = Json.Object(asked.Body);
+                string? Text(string name) => said.Str(name) is { } text && string.Concat(text.Where(c => !char.IsControl(c))).Trim() is { Length: > 0 } clean ? clean[..Math.Min(clean.Length, 60)] : null;
+                if (Text("code") is not { } code || Text("name") is not { } phone) return new(400);
+                return Phones.Claim(code, phone, Text("os") ?? "") is { } token ? new(200, JsonSerializer.Serialize(new { token, @for = "phone" }, Json.Wire)) : new(410);
+        }
+        if (!Phones.Knows(asked.Token)) return new(401);
+        return (asked.Method, asked.Path) switch
+        {
+            ("GET", "/v2/state") => new(200, Wire.Write(_share.State(asked.After, Computer, Mine(), State.Readings, State.RanOut))),
+            // 手机只能看
+            ("POST", "/v2/push" or "/v2/pair") => new(403),
+            _ => new(404),
+        };
     }
 
     private async Task LookForClaude()
@@ -493,9 +593,14 @@ public sealed class Engine : IDisposable
     {
         if (DateTimeOffset.UtcNow - _usageAt < TimeSpan.FromMinutes(10)) return [];
         _usageAt = DateTimeOffset.UtcNow;
+        return (await Hours()).Where(u => _sentUsage.GetValueOrDefault((u.Account, u.Hour)) != u.Tokens).ToList();
+    }
+
+    /// <summary>这台电脑上每个账户每个钟头用了多少。</summary>
+    private async Task<List<HourUse>> Hours()
+    {
         var ids = State.Config.Accounts.ToLookup(a => a.Who, a => a.Id);
-        return (await _usage.Read(DateTimeOffset.UtcNow, State.Config.Accounts, _stop.Token)).Where(s => ids.Contains(s.Who)).Select(s => new HourUse(ids[s.Who].First(), s.Hour, s.Tokens))
-            .Where(u => _sentUsage.GetValueOrDefault((u.Account, u.Hour)) != u.Tokens).ToList();
+        return (await _usage.Read(DateTimeOffset.UtcNow, State.Config.Accounts, _stop.Token)).Where(s => ids.Contains(s.Who)).Select(s => new HourUse(ids[s.Who].First(), s.Hour, s.Tokens)).ToList();
     }
 
     private void Take(string id, Answer answer)
@@ -523,6 +628,7 @@ public sealed class Engine : IDisposable
             var fresh = readings.Select(r => r with { Account = id }).Where(_history.Add).ToList();
             if (fresh.Count == 0) return;
             _home.Append("history.jsonl", Lines(fresh));
+            if (_endpoint.Port != 0) _share.Add(fresh);
             if (!fromServer && State.Config.Server != "")
             {
                 _outbox.AddRange(fresh);

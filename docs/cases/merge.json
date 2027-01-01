@@ -1,0 +1,181 @@
+{
+ "about": "手机从端拿到的一份，合成界面上的账户。unreadable 是数字旧了、要写明是什么时候的；note 是还没有数字时写的原因，有数字时详情页用同一句话说原因。left 是每个额度还剩百分之几。",
+ "cases": [
+  {
+   "name": "sync-example.json 那一份，认不出的跳过",
+   "now": "2027-01-01T08:38:00Z",
+   "state": "../sync-example.json",
+   "expect": [
+    {"account": "CLAUDE_CODE", "plan": "Max", "from": ["书房电脑"], "left": {"FIVE_HOUR": 22, "WEEK": 61}, "tokens": 184320},
+    {"account": "CLAUDE_CODE/公司", "plan": "Team", "from": ["书房电脑", "公司的 Mac"], "left": {"FIVE_HOUR": 87.5}, "tokens": 10000},
+    {
+     "account": "CODEX",
+     "plan": "Plus",
+     "trouble": "SIGNED_OUT",
+     "unreadable": true,
+     "from": ["书房电脑"],
+     "left": {"WEEK": 64},
+     "tokens": 70211,
+     "note": {"zh": "Codex 要在“书房电脑”上重新登录。", "en": "Sign in to Codex again on “书房电脑”."}
+    },
+    {
+     "account": "KIRO",
+     "trouble": "FAILED",
+     "unreadable": true,
+     "from": ["书房电脑"],
+     "left": {"MONTH": 41},
+     "note": {"zh": "“书房电脑”暂时读不到 Kiro。", "en": "“书房电脑” can't read Kiro right now."}
+    },
+    {"account": "OPENROUTER", "from": ["书房电脑"], "balance": [[12.4, "USD"]]}
+   ]
+  },
+  {
+   "name": "两台电脑同一个账户，以最新的为准，套餐名跟着它走",
+   "now": "2027-01-15T06:20:00Z",
+   "state": {
+    "name": "书房电脑",
+    "os": "windows",
+    "cursor": "1",
+    "devices": [],
+    "accounts": [{"id": "a", "provider": "CLAUDE_CODE", "plan": "Pro", "from": "书房电脑"}, {"id": "b", "provider": "CLAUDE_CODE", "plan": "Max", "from": "公司的 Mac"}],
+    "readings": [
+     {"account": "a", "window": "FIVE_HOUR", "observedAt": "2027-01-15T06:00:00Z", "source": "OFFICIAL_API", "usedPercent": 30, "resetsAt": "2027-01-15T08:00:00Z"},
+     {"account": "b", "window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "source": "OFFICIAL_API", "usedPercent": 34, "resetsAt": "2027-01-15T08:00:00Z"},
+     {"account": "a", "window": "FIVE_HOUR", "observedAt": "2027-01-15T06:10:00Z", "source": "OFFICIAL_API", "usedPercent": 32, "resetsAt": "2027-01-15T08:00:00Z"}
+    ],
+    "usage": [],
+    "ranOut": []
+   },
+   "expect": [{"account": "CLAUDE_CODE", "plan": "Max", "from": ["书房电脑", "公司的 Mac"], "left": {"FIVE_HOUR": 66}}]
+  },
+  {
+   "name": "一台读得到就行，不说另一台的原因",
+   "now": "2027-01-15T06:20:00Z",
+   "state": {
+    "name": "书房电脑",
+    "os": "windows",
+    "cursor": "1",
+    "devices": [],
+    "accounts": [{"id": "a", "provider": "CLAUDE_CODE", "trouble": "SIGNED_OUT", "from": "书房电脑"}, {"id": "b", "provider": "CLAUDE_CODE", "plan": "Max", "from": "公司的 Mac"}],
+    "readings": [
+     {"account": "a", "window": "FIVE_HOUR", "observedAt": "2027-01-15T05:20:00Z", "source": "OFFICIAL_API", "usedPercent": 30, "resetsAt": "2027-01-15T08:00:00Z"},
+     {"account": "b", "window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "source": "OFFICIAL_API", "usedPercent": 34, "resetsAt": "2027-01-15T08:00:00Z"}
+    ],
+    "usage": [],
+    "ranOut": []
+   },
+   "expect": [{"account": "CLAUDE_CODE", "plan": "Max", "from": ["书房电脑", "公司的 Mac"], "left": {"FIVE_HOUR": 66}}]
+  },
+  {
+   "name": "只在一台上改了名，就分成两个",
+   "now": "2027-01-15T06:20:00Z",
+   "state": {
+    "name": "书房电脑",
+    "os": "windows",
+    "cursor": "1",
+    "devices": [],
+    "accounts": [{"id": "a", "provider": "CLAUDE_CODE", "name": "工作", "from": "书房电脑"}, {"id": "b", "provider": "CLAUDE_CODE", "name": "公司", "from": "公司的 Mac"}],
+    "readings": [
+     {"account": "a", "window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "source": "OFFICIAL_API", "usedPercent": 30, "resetsAt": "2027-01-15T08:00:00Z"},
+     {"account": "b", "window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "source": "OFFICIAL_API", "usedPercent": 34, "resetsAt": "2027-01-15T08:00:00Z"}
+    ],
+    "usage": [],
+    "ranOut": []
+   },
+   "expect": [{"account": "CLAUDE_CODE/工作", "from": ["书房电脑"], "left": {"FIVE_HOUR": 70}}, {"account": "CLAUDE_CODE/公司", "from": ["公司的 Mac"], "left": {"FIVE_HOUR": 66}}]
+  },
+  {
+   "name": "刚读不到，数字还新，照常显示",
+   "now": "2027-01-15T06:20:00Z",
+   "state": {
+    "name": "书房电脑",
+    "os": "windows",
+    "cursor": "1",
+    "devices": [],
+    "accounts": [{"id": "a", "provider": "CODEX", "trouble": "FAILED", "from": "书房电脑"}],
+    "readings": [{"account": "a", "window": "FIVE_HOUR", "observedAt": "2027-01-15T06:00:00Z", "source": "OFFICIAL_API", "usedPercent": 30, "resetsAt": "2027-01-15T08:00:00Z"}],
+    "usage": [],
+    "ranOut": []
+   },
+   "expect": [
+    {
+     "account": "CODEX",
+     "trouble": "FAILED",
+     "from": ["书房电脑"],
+     "left": {"FIVE_HOUR": 70},
+     "note": {"zh": "“书房电脑”暂时读不到 Codex。", "en": "“书房电脑” can't read Codex right now."}
+    }
+   ]
+  },
+  {
+   "name": "读不到而且数字旧了，不拿来算该换哪个",
+   "now": "2027-01-15T06:20:00Z",
+   "state": {
+    "name": "书房电脑",
+    "os": "windows",
+    "cursor": "1",
+    "devices": [],
+    "accounts": [{"id": "a", "provider": "CODEX", "trouble": "SIGNED_OUT", "from": "书房电脑"}, {"id": "b", "provider": "CLAUDE_CODE", "from": "书房电脑"}],
+    "readings": [
+     {"account": "a", "window": "FIVE_HOUR", "observedAt": "2027-01-15T05:35:00Z", "source": "OFFICIAL_API", "usedPercent": 30, "resetsAt": "2027-01-15T08:00:00Z"},
+     {"account": "b", "window": "FIVE_HOUR", "observedAt": "2027-01-15T06:18:00Z", "source": "OFFICIAL_API", "usedPercent": 50, "resetsAt": "2027-01-15T08:00:00Z"}
+    ],
+    "usage": [],
+    "ranOut": []
+   },
+   "expect": [
+    {"account": "CLAUDE_CODE", "from": ["书房电脑"], "left": {"FIVE_HOUR": 50}},
+    {
+     "account": "CODEX",
+     "trouble": "SIGNED_OUT",
+     "unreadable": true,
+     "from": ["书房电脑"],
+     "left": {"FIVE_HOUR": 70},
+     "note": {"zh": "Codex 要在“书房电脑”上重新登录。", "en": "Sign in to Codex again on “书房电脑”."}
+    }
+   ]
+  },
+  {
+   "name": "换了别家的供应商，马上就算读不到",
+   "now": "2027-01-15T06:20:00Z",
+   "state": {
+    "name": "书房电脑",
+    "os": "windows",
+    "cursor": "1",
+    "devices": [],
+    "accounts": [{"id": "a", "provider": "CLAUDE_CODE", "trouble": "OTHER_PROVIDER", "from": "书房电脑"}],
+    "readings": [{"account": "a", "window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "source": "OFFICIAL_API", "usedPercent": 30, "resetsAt": "2027-01-15T08:00:00Z"}],
+    "usage": [],
+    "ranOut": []
+   },
+   "expect": [
+    {
+     "account": "CLAUDE_CODE",
+     "trouble": "OTHER_PROVIDER",
+     "unreadable": true,
+     "from": ["书房电脑"],
+     "left": {"FIVE_HOUR": 70},
+     "note": {"zh": "“书房电脑”上的 Claude Code 正在用其他供应商。", "en": "Claude Code on “书房电脑” is using another provider."}
+    }
+   ]
+  },
+  {
+   "name": "从来没读到过，只有原因",
+   "now": "2027-01-15T06:20:00Z",
+   "state": {
+    "name": "书房电脑",
+    "os": "windows",
+    "cursor": "1",
+    "devices": [],
+    "accounts": [{"id": "a", "provider": "MINIMAX", "trouble": "BAD_KEY", "from": "书房电脑"}, {"id": "b", "provider": "GROK", "trouble": "SOMETHING_NEW", "from": "公司的 Mac"}],
+    "readings": [],
+    "usage": [],
+    "ranOut": []
+   },
+   "expect": [
+    {"account": "GROK", "trouble": "FAILED", "from": ["公司的 Mac"], "note": {"zh": "“公司的 Mac”暂时读不到 Grok。", "en": "“公司的 Mac” can't read Grok right now."}},
+    {"account": "MINIMAX", "trouble": "BAD_KEY", "from": ["书房电脑"], "note": {"zh": "MiniMax 要在“书房电脑”上换一个 Key。", "en": "MiniMax needs a new key on “书房电脑”."}}
+   ]
+  }
+ ]
+}

@@ -1,5 +1,6 @@
-# 先装真的余量 1.0.1，用一会儿，再装圆缺：设置、历史和开机启动要接过来，旧的程序要撤干净。
-param([Parameter(Mandatory)][string]$Old, [Parameter(Mandatory)][string]$New, [string]$Shots = 'shots-upgrade')
+# 先装真的旧版，用一会儿，再装新的：设置、历史、Key 和开机启动要接过来，旧的程序要撤干净。
+# Old 是余量 1.0.1，Last 是圆缺 2.0.0，都是已经发出去的。
+param([Parameter(Mandatory)][string]$Old, [Parameter(Mandatory)][string]$Last, [Parameter(Mandatory)][string]$New, [string]$Shots = 'shots-upgrade')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
 $Shots = (New-Item -ItemType Directory -Force $Shots).FullName
@@ -70,6 +71,38 @@ Start-Process "$programs\Yuanque\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -
 if (Get-Process Yuanque -ErrorAction Ignore) { throw '卸载后还在运行' }
 if ((Get-ItemProperty $run).PSObject.Properties.Name -contains 'Yuanque') { throw '卸载后开机启动还在' }
 if (-not (Test-Path "$data\config.json")) { throw '卸载不该删掉用户的历史和设置' }
+
+Rename-Item $data "$data.old"
+
+# ---- 圆缺 2.0.0：每个工具只有一个账户，Key 按服务的名字存，只有中文 ----
+$data = "$HOME\.yuanque"
+Install $Last
+"先装的是 $((Get-ItemProperty $app).DisplayName) $((Get-ItemProperty $app).DisplayVersion)"
+[void](New-Item -ItemType Directory -Force $data)
+'{"alerts":false,"kiro":false,"deepSeek":false,"muted":["CODEX"]}' | Set-Content "$data\config.json"
+'{"welcomed":true}' | Set-Content "$data\window.json"
+Set-Content "$data\history.jsonl" $line
+ConvertTo-SecureString 'sk-or-not-a-real-key' -AsPlainText -Force | ConvertFrom-SecureString | Set-Content "$data\openrouter-key.dpapi"
+Invoke-Item "$menu\圆缺.lnk"
+$window = Wait-For { Window-Of 'Yuanque' '圆缺' } '2.0.0 的窗口'
+[void](Wait-For { (Texts-Of $window) -match '64%' } '2.0.0 里的历史')
+Save-Screen '4-圆缺 2.0.0'
+Install $New
+if (Get-Process Yuanque -ErrorAction Ignore) { throw '升级时没有退出 2.0.0' }
+$now = Get-ItemProperty $app; "升级后是 $($now.DisplayName) $($now.DisplayVersion)"
+if ($now.DisplayName -ne '圆缺') { throw '从只有中文的 2.0.0 升级，名字不该变成英文' }
+Invoke-Item "$menu\圆缺.lnk"
+$window = Wait-For { Window-Of 'Yuanque' '圆缺' } '升级后还是中文的窗口'
+[void](Wait-For { (Texts-Of $window) -match '64%' } '2.0.0 攒下的历史')
+$config = Get-Content "$data\config.json" -Raw | ConvertFrom-Json
+"升级后的账户：$(($config.accounts | ForEach-Object provider) -join '、')，不提醒的：$($config.muted | ConvertTo-Json -Compress)"
+$router = $config.accounts | Where-Object provider -eq 'OPENROUTER'
+if (-not $router -or -not (Test-Path "$data\key-$($router.id).dpapi") -or (Test-Path "$data\openrouter-key.dpapi")) { throw '2.0.0 里填的 Key 没有接过来' }
+if ($config.accounts.provider -contains 'KIRO' -or $config.accounts.provider -contains 'DEEPSEEK') { throw '2.0.0 里移除过的工具又回来了' }
+if ($config.accounts.provider -notcontains 'CODEX' -or $config.alerts -ne $false -or "$($config.muted | ConvertTo-Json)" -notmatch 'CODEX') { throw '2.0.0 的设置没有接过来' }
+Start-Sleep 1; Save-Screen '5-从 2.0.0 升级后'
+Start-Process "$programs\Yuanque\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+[void](Wait-For { -not (Test-Path "$programs\Yuanque\Yuanque.exe") } '从 2.0.0 升级的也卸干净')
 
 # ---- 没装过的电脑：系统是英文，安装包和界面都是英文 ----
 if ((Get-WinUserLanguageList)[0].LanguageTag -notlike 'zh*') {
