@@ -4,7 +4,7 @@
 
 <p align="center"><b>Know how long your AI coding quota will last.</b></p>
 
-<p align="center">Yuanque watches what you have left in Claude Code, Codex and Kiro,<br>works out when you'll run out, and tells you which one to switch to.</p>
+<p align="center">Yuanque watches what you have left in Claude Code, Codex and eight other tools and services,<br>works out when you'll run out, and tells you which one to switch to.</p>
 
 <p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
 
@@ -18,9 +18,6 @@
   <br><sub>“Claude Code: 1 h 2 min left. Runs out 17:40, resets 18:03. Use Codex in between.”<br>Design mockup of the Windows app with sample numbers. Real screenshots will replace it at the first public release.</sub>
 </p>
 
-> [!IMPORTANT]
-> The app's interface is in Simplified Chinese only for now.
-
 ## What it does
 
 Is 22% enough to get you through the afternoon? The percentage won't say. Yuanque does the math and gives you the answer: **Claude Code has 1 h 2 min left. It runs out at 17:40 and resets at 18:03, so use Codex in between.**
@@ -28,8 +25,9 @@ Is 22% enough to get you through the afternoon? The percentage won't say. Yuanqu
 - **Predicts when you'll run out.** The estimate follows your recent pace, so it moves closer when you work fast and further away when you stop. With too little data, it doesn't guess.
 - **Tells you what to switch to.** A timeline of the next six hours shows which tools are available and which will have a gap.
 - **Warns you in time.** You get one notification at about an hour left, one at 5%, and one when you're out. It also tells you when a quota you used up is back.
-- **Lives in the tray.** The icon is a ring that empties as you work and turns red at 5%. Click it to see every account.
+- **Lives in the tray or menu bar.** The icon is a ring that empties as you work and turns red at 5%. Click it to see every account.
 - **Shows where the tokens went.** Totals for today, 7 days or 30 days, your busiest hours, and how often you ran out. Covers Claude Code and Codex so far.
+- **Works on your phone too.** Turn on Sync to phone on your computer and scan the code with a phone on the same Wi-Fi. There's no account to create, and there are home screen widgets. To see it away from home, you can run your own server.
 - **Says so when it can't read something.** Old numbers are never passed off as new. You see when they were read, what went wrong, and what to click to fix it.
 
 <p align="center">
@@ -58,34 +56,41 @@ Is 22% enough to get you through the afternoon? The percentage won't say. Yuanqu
 | --- | --- | --- |
 | Claude Code | 5-hour and weekly limits | `/usage` in the official command-line version |
 | Codex | 5-hour and weekly limits | The official Codex CLI, plus session logs on your computer |
+| Grok | Weekly limit | `grok usage` in the official command-line version |
+| GitHub Copilot | Monthly limit | The official command-line version |
 | Kiro | Monthly limit | `/usage` in the official `kiro-cli` |
+| MiniMax | 5-hour and weekly limits | Official API, with the subscription key from your plan |
+| Kimi API | Balance | Official API, with your key |
+| SiliconFlow | Balance | Official API, with your key |
 | OpenRouter | Balance | Official API, with a key that has a credit limit set |
 | DeepSeek | Balance | Official API, with your key |
 
-Claude Code, Codex and Kiro also work from inside WSL, as long as that Linux is running.
+Claude Code, Codex, Grok, GitHub Copilot and Kiro also work from inside WSL, as long as that Linux is running.
 
-Claude Code and Codex have been tried with real accounts. Kiro, OpenRouter and DeepSeek haven't yet, so if one of them won't read, please [open an issue](../../issues).
+Claude Code and Codex have been tried with real accounts. The others haven't yet, so if one of them won't read, please [open an issue](../../issues).
 
-**In progress:** several accounts for the same tool, plus MiniMax, Grok, GitHub Copilot, the Kimi API and SiliconFlow.
+**Several accounts:** add Claude Code, Codex or any service that uses a key more than once, for work and personal say. Each account has its own quota, trend and alerts.
 
 ## Platforms
 
 | Platform | Status | Notes |
 | --- | --- | --- |
-| Windows | 2.0.0 is built, not publicly released yet | Windows 11, or Windows 10 version 2004 and later, x64 and ARM64 |
-| Mac | In development | Builds won't be signed by Apple at first |
+| Windows | Built, not publicly released yet | Windows 11, or Windows 10 version 2004 and later, x64 and ARM64 |
+| Mac | Built, not publicly released yet | macOS 14 and later, Apple silicon and Intel. The app isn't signed by Apple |
 | Linux | Built, not publicly released yet | A package for Ubuntu 22.04, Debian 12 and later, a jar for other distros, x64 |
-| Android | In development | |
-| iPhone | In development | Simulator builds first, so it can't be installed on a real iPhone yet |
+| Android | Built, not publicly released yet | Android 8 and later |
+| iPhone | Simulator build only, not publicly released yet | Runs in the simulator on a Mac. It can't be installed on a real iPhone yet |
 
-Each version follows its own platform's design guidelines. On Windows that means native WinUI 3, not a web page in a window.
+So far only the Windows app has been used on a real computer. The others have only run on GitHub's test machines, virtual machines and simulators, so if something looks off, please [open an issue](../../issues).
+
+Each version follows its own platform's design guidelines, and none of them is a web page in a window. Windows uses native WinUI 3, Mac and iPhone use SwiftUI, and Android uses Jetpack Compose.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/phones-dark.webp">
     <img src="docs/images/phones-light.webp" width="760" alt="Mockups of the iPhone home screen, the Android home screen and the iPhone widgets">
   </picture>
-  <br><sub>The iPhone and Android apps and widgets, still in development. Design mockups with sample numbers.</sub>
+  <br><sub>The iPhone and Android apps and widgets. Design mockups with sample numbers.</sub>
 </p>
 
 ## Download and install
@@ -100,24 +105,30 @@ Each version follows its own platform's design guidelines. On Windows that means
 | --- | --- |
 | Windows | `yuanque-windows-x64-VERSION-setup.exe` |
 | Windows on Snapdragon | `yuanque-windows-arm64-VERSION-setup.exe` |
+| Mac | `yuanque-mac-universal-VERSION.dmg` |
+| Ubuntu, Debian | `yuanque-linux-x64-VERSION.deb` |
+| Other Linux | `yuanque-linux-x64-VERSION.jar` |
+| Android | `yuanque-android-VERSION.apk` |
+| iPhone simulator | `yuanque-ios-simulator-VERSION.zip` |
 -->
 
 On Windows:
 
 1. Run the installer. It needs no administrator rights and no extra runtime.
 2. The installer isn't code-signed, so Windows may show “Windows protected your PC”. Click **More info**, then **Run anyway**.
-3. Open Yuanque. It finds the tools on your computer and gives you a button for any that still need a sign-in. To look around first, click **先用示例数据看看** (try it with sample data).
+3. Open Yuanque. It finds the tools on your computer and gives you a button for any that still need a sign-in. To look around first, click **Try it with sample data**.
 
-The [install guide](安装说明.md) covers uninstalling and running your own sync server. It's in Chinese.
+The [install guide](安装说明.md) covers the other platforms, uninstalling and running your own sync server. It's in Chinese.
 
 ## Data and privacy
 
 Yuanque has no sign-up, no analytics, no ads and no servers of ours.
 
-- **Signing in stays with the official tools.** Claude Code, Codex and Kiro report their own limits. Yuanque never sees your password and doesn't read the credentials they store.
+- **Signing in stays with the official tools.** Claude Code, Codex and the rest report their own limits. Yuanque never sees your password and doesn't read the credentials they store.
 - **Usage is counted on your computer.** Only times and token counts are taken from the session logs. Your conversations are neither kept nor uploaded.
-- **API keys are encrypted.** They're protected by Windows' own encryption, so only your Windows account can open them, and each key is sent only to the service it belongs to.
-- **It connects to very little.** OpenRouter and DeepSeek if you add a key, and your own sync server if you enter its address. That server receives usage numbers only. The official tools make their own connections as usual.
+- **API keys are kept by your system.** Windows encrypts them, Mac and iPhone put them in the keychain, and Android uses its Keystore. Linux uses your keyring, or a file only you can read if there isn't one. Each key is sent only to the service it belongs to.
+- **It connects to very little.** If you add a key, it calls that service's official API. If you enter the address of your own sync server, it connects there. The official tools make their own connections as usual.
+- **Phones and your server only get numbers.** That means usage, times, plan names, computer names and the names you gave, never keys or conversations. Sync to phone is off by default, and only phones that scanned your code can read from it. It uses your local network, and that link isn't encrypted.
 
 The [developer notes](docs/开发.md#数据从哪来) list exactly what is read and how often, in Chinese.
 
@@ -167,6 +178,8 @@ The percentages and reset times come from the tools themselves. The time you'll 
 
 ## What's new
 
+**Next version (not released yet):** New Mac and iPhone apps, and a full redesign on Linux and Android. You can add several accounts for one tool, there are five more services and an English interface, and your phone can scan a code to see your computer's quota.
+
 **2.0.0 (2027-01-02):** New name, a fully redesigned Windows app, a six-hour timeline, a usage page, and a page for each account.
 
 The [changelog](CHANGELOG.md) covers every version.
@@ -185,4 +198,4 @@ The [developer notes](docs/开发.md) explain the code layout, tests and the oth
 
 Yuanque is free to use and its source code is public. No license has been chosen yet. Until there is one, please open an issue and ask before you copy, modify or redistribute the code.
 
-Yuanque is an independent project. It isn't affiliated with or endorsed by Anthropic, OpenAI, Amazon, OpenRouter or DeepSeek. Product names are trademarks of their owners.
+Yuanque is an independent project. It isn't affiliated with or endorsed by any of the companies mentioned here. Product names are trademarks of their owners.

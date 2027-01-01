@@ -4,7 +4,7 @@
 
 <p align="center"><b>AI 코딩 도구를 앞으로 얼마나 더 쓸 수 있는지 한눈에.</b></p>
 
-<p align="center">Yuanque는 Claude Code, Codex, Kiro의 남은 한도를 지켜보다가<br>지금 속도라면 몇 시에 다 쓰는지, 그동안 무엇으로 바꾸면 되는지 알려 줍니다.</p>
+<p align="center">Yuanque는 Claude Code, Codex 등 도구와 서비스 10가지의 남은 한도를 지켜보다가<br>지금 속도라면 몇 시에 다 쓰는지, 그동안 무엇으로 바꾸면 되는지 알려 줍니다.</p>
 
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <b>한국어</b></p>
 
@@ -18,8 +18,8 @@
   <br><sub>“Claude Code 1시간 2분 남음. 17:40에 소진, 18:03에 초기화. 그동안은 Codex로.”<br>Windows 버전의 디자인 시안이며 숫자는 예시입니다. 첫 공개 버전이 나오면 실제 스크린샷으로 바꿉니다.</sub>
 </p>
 
-> [!IMPORTANT]
-> 앱 화면은 아직 중국어 간체만 지원합니다.
+> [!NOTE]
+> 앱 화면은 중국어 간체와 영어를 지원합니다. 한국어는 아직 지원하지 않습니다.
 
 ## 무엇을 해 주나요
 
@@ -28,8 +28,9 @@
 - **언제 다 쓰는지 예측합니다.** 최근 사용 속도로 계산합니다. 빨리 쓰면 앞당겨지고, 멈추면 뒤로 밀립니다. 데이터가 부족하면 억지로 추측하지 않습니다.
 - **다음에 쓸 도구를 알려 줍니다.** 앞으로 6시간 동안 어떤 도구를 쓸 수 있고 어디에 공백이 생기는지 타임라인 하나로 보여 줍니다.
 - **다 쓰기 전에 알림을 보냅니다.** 약 1시간 남았을 때, 5% 남았을 때, 다 썼을 때 한 번씩 알립니다. 다 쓴 한도가 돌아와도 알려 줍니다.
-- **평소에는 트레이에 있습니다.** 아이콘은 남은 만큼 채워진 고리이고, 5%가 되면 빨갛게 바뀝니다. 누르면 모든 계정이 보입니다.
+- **평소에는 트레이나 메뉴 막대에 있습니다.** 아이콘은 남은 만큼 채워진 고리이고, 5%가 되면 빨갛게 바뀝니다. 누르면 모든 계정이 보입니다.
 - **얼마나 썼는지도 보입니다.** 오늘, 7일, 30일 동안 쓴 토큰과 가장 바쁜 시간대, 한도를 다 쓴 횟수를 보여 줍니다. 지금은 Claude Code와 Codex만 집계합니다.
+- **휴대폰에서도 볼 수 있습니다.** 컴퓨터에서 ‘Sync to phone’을 켜고 같은 Wi-Fi에 연결된 휴대폰으로 코드를 스캔하면 됩니다. 가입은 필요 없고 홈 화면 위젯도 있습니다. 밖에서도 보고 싶다면 서버를 직접 운영할 수 있습니다.
 - **읽지 못하면 그대로 말합니다.** 오래된 숫자를 새것처럼 보여 주지 않습니다. 언제 읽은 숫자인지, 왜 못 읽었는지, 어디를 누르면 해결되는지 알려 줍니다.
 
 <p align="center">
@@ -58,34 +59,41 @@
 | --- | --- | --- |
 | Claude Code | 5시간 한도, 주간 한도 | 공식 명령줄 버전의 `/usage` |
 | Codex | 5시간 한도, 주간 한도 | 공식 Codex CLI와 컴퓨터에 있는 세션 로그 |
+| Grok | 주간 한도 | 공식 명령줄 버전의 `grok usage` |
+| GitHub Copilot | 월간 한도 | 공식 명령줄 버전 |
 | Kiro | 월간 한도 | 공식 `kiro-cli`의 `/usage` |
+| MiniMax | 5시간 한도, 주간 한도 | 공식 API. 요금제의 구독 키 필요 |
+| Kimi API | 잔액 | 공식 API. API 키 필요 |
+| SiliconFlow | 잔액 | 공식 API. API 키 필요 |
 | OpenRouter | 잔액 | 공식 API. 사용 한도를 설정한 API 키 필요 |
 | DeepSeek | 잔액 | 공식 API. API 키 필요 |
 
-WSL에 설치한 Claude Code, Codex, Kiro도 해당 Linux가 켜져 있으면 읽을 수 있습니다.
+WSL에 설치한 Claude Code, Codex, Grok, GitHub Copilot, Kiro도 해당 Linux가 켜져 있으면 읽을 수 있습니다.
 
-Claude Code와 Codex는 실제 계정으로 확인했습니다. Kiro, OpenRouter, DeepSeek은 아직이니, 읽히지 않으면 [이슈](../../issues)로 알려 주세요.
+Claude Code와 Codex는 실제 계정으로 확인했습니다. 나머지는 아직이니, 읽히지 않으면 [이슈](../../issues)로 알려 주세요.
 
-**개발 중:** 같은 도구에 여러 계정 연결하기, 그리고 MiniMax, Grok, GitHub Copilot, Kimi API, SiliconFlow 지원.
+**여러 계정:** Claude Code, Codex와 키를 쓰는 서비스에는 회사용과 개인용처럼 계정을 여러 개 추가할 수 있습니다. 한도, 추이, 알림은 계정마다 따로 계산합니다.
 
 ## 지원하는 플랫폼
 
 | 플랫폼 | 상태 | 참고 |
 | --- | --- | --- |
-| Windows | 2.0.0 완성, 아직 공개 전 | Windows 11 또는 Windows 10 버전 2004 이상, x64와 ARM64 |
-| Mac | 개발 중 | 당분간 Apple 서명 없이 제공 |
+| Windows | 완성, 아직 공개 전 | Windows 11 또는 Windows 10 버전 2004 이상, x64와 ARM64 |
+| Mac | 완성, 아직 공개 전 | macOS 14 이상, Apple Silicon과 Intel 모두 지원. Apple 서명 없음 |
 | Linux | 완성, 아직 공개 전 | Ubuntu 22.04, Debian 12 이상은 패키지, 다른 배포판은 jar, x64 |
-| Android | 개발 중 | |
-| iPhone | 개발 중 | 시뮬레이터용부터 만들고 있어 실제 기기에는 아직 설치할 수 없음 |
+| Android | 완성, 아직 공개 전 | Android 8 이상 |
+| iPhone | 시뮬레이터용만 완성, 아직 공개 전 | Mac의 시뮬레이터에서만 열 수 있고, 실제 기기에는 아직 설치할 수 없음 |
 
-플랫폼마다 그 플랫폼의 디자인 지침을 따릅니다. Windows 버전은 웹 페이지를 감싼 앱이 아니라 네이티브 WinUI 3 앱입니다.
+지금까지 실제 컴퓨터에서 써 본 것은 Windows 버전뿐입니다. 나머지는 GitHub의 테스트 장비, 가상 머신, 시뮬레이터에서만 실행해 보았습니다. 이상한 점이 있으면 [이슈](../../issues)로 알려 주세요.
+
+플랫폼마다 그 플랫폼의 디자인 지침을 따르며, 웹 페이지를 감싼 앱이 아닙니다. Windows 버전은 네이티브 WinUI 3, Mac과 iPhone 버전은 SwiftUI, Android 버전은 Jetpack Compose로 만들었습니다.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/phones-dark.webp">
     <img src="docs/images/phones-light.webp" width="760" alt="iPhone 홈 화면, Android 홈 화면, iPhone 위젯 디자인 시안">
   </picture>
-  <br><sub>개발 중인 iPhone, Android 앱과 위젯입니다. 디자인 시안이며 숫자는 예시입니다.</sub>
+  <br><sub>iPhone, Android 앱과 위젯입니다. 디자인 시안이며 숫자는 예시입니다.</sub>
 </p>
 
 ## 다운로드와 설치
@@ -100,24 +108,30 @@ Claude Code와 Codex는 실제 계정으로 확인했습니다. Kiro, OpenRouter
 | --- | --- |
 | Windows | `yuanque-windows-x64-버전-setup.exe` |
 | Windows(Snapdragon) | `yuanque-windows-arm64-버전-setup.exe` |
+| Mac | `yuanque-mac-universal-버전.dmg` |
+| Ubuntu, Debian | `yuanque-linux-x64-버전.deb` |
+| 다른 Linux | `yuanque-linux-x64-버전.jar` |
+| Android | `yuanque-android-버전.apk` |
+| iPhone 시뮬레이터 | `yuanque-ios-simulator-버전.zip` |
 -->
 
 Windows에서는 이렇게 설치합니다.
 
 1. 설치 파일을 두 번 클릭합니다. 관리자 권한이나 별도의 런타임은 필요 없습니다.
 2. 코드 서명이 없어서 ‘Windows의 PC 보호’ 창이 뜰 수 있습니다. **추가 정보**를 누른 다음 **실행**을 누르세요.
-3. Yuanque를 열면 컴퓨터에 있는 도구를 알아서 찾습니다. 로그인이 필요한 도구에는 버튼이 나옵니다. 먼저 둘러보고 싶다면 **先用示例数据看看**(예시 데이터로 보기)를 누르세요.
+3. Yuanque를 열면 컴퓨터에 있는 도구를 알아서 찾습니다. 로그인이 필요한 도구에는 버튼이 나옵니다. 먼저 둘러보고 싶다면 **Try it with sample data**(예시 데이터로 보기)를 누르세요.
 
-제거 방법과 직접 운영하는 동기화 서버는 [설치 안내](安装说明.md)(중국어)에 있습니다.
+다른 플랫폼에 설치하는 방법, 제거 방법, 직접 운영하는 동기화 서버는 [설치 안내](安装说明.md)(중국어)에 있습니다.
 
 ## 데이터와 개인정보
 
 Yuanque는 가입이 필요 없고, 통계 수집도 광고도 없으며, 저희가 운영하는 서버도 없습니다.
 
-- **로그인은 공식 도구가 맡습니다.** 남은 한도는 Claude Code, Codex, Kiro가 직접 알려 준 값입니다. Yuanque는 비밀번호를 볼 수 없고, 각 도구가 저장한 로그인 정보도 읽지 않습니다.
+- **로그인은 공식 도구가 맡습니다.** 남은 한도는 Claude Code, Codex 같은 도구가 직접 알려 준 값입니다. Yuanque는 비밀번호를 볼 수 없고, 각 도구가 저장한 로그인 정보도 읽지 않습니다.
 - **사용량은 내 컴퓨터에서 계산합니다.** 세션 로그에서 시간과 토큰 수만 셉니다. 대화 내용은 저장하지도, 업로드하지도 않습니다.
-- **API 키는 암호화해서 저장합니다.** Windows 기본 암호화를 쓰기 때문에 내 Windows 계정으로만 풀 수 있고, 키는 해당 서비스에만 보냅니다.
-- **연결하는 곳이 거의 없습니다.** 키를 넣었을 때의 OpenRouter와 DeepSeek, 주소를 넣었을 때의 내 동기화 서버가 전부입니다. 그 서버도 사용량 숫자만 받습니다. 공식 도구가 스스로 하는 통신은 각 도구에 달려 있습니다.
+- **API 키는 운영체제에 맡깁니다.** Windows에서는 기본 암호화, Mac과 iPhone에서는 키체인, Android에서는 Keystore를 씁니다. Linux에서는 키링에 넣고, 키링이 없으면 본인만 읽을 수 있는 파일에 저장합니다. 키는 해당 서비스에만 보냅니다.
+- **연결하는 곳이 거의 없습니다.** 키를 넣은 서비스의 공식 API, 그리고 주소를 넣었을 때의 내 동기화 서버가 전부입니다. 공식 도구가 스스로 하는 통신은 각 도구에 달려 있습니다.
+- **휴대폰과 서버는 숫자만 받습니다.** 사용량, 시각, 요금제 이름, 컴퓨터 이름, 직접 붙인 이름이며 키와 대화는 들어가지 않습니다. ‘Sync to phone’은 처음에는 꺼져 있고, 코드를 스캔한 휴대폰만 읽을 수 있습니다. 로컬 네트워크를 쓰며 이 구간은 암호화되지 않습니다.
 
 무엇을 얼마나 자주 읽는지는 [개발 문서](docs/开发.md#数据从哪来)(중국어)에 모두 적어 두었습니다.
 
@@ -167,6 +181,8 @@ Yuanque는 제공 회사가 공식으로 마련한 방법으로만 한도를 읽
 
 ## 새로운 점
 
+**다음 버전(아직 공개 전):** Mac과 iPhone 버전이 생기고, Linux와 Android 버전을 전부 새로 만들었습니다. 도구 하나에 계정을 여러 개 추가할 수 있고, 서비스 다섯 가지와 영어 화면이 추가되었으며, 휴대폰으로 코드를 스캔하면 컴퓨터의 한도를 볼 수 있습니다.
+
 **2.0.0 (2027-01-02):** 이름을 바꾸고 Windows 버전 화면을 전부 새로 만들었습니다. 6시간 타임라인, 사용량 화면, 계정별 화면이 생겼습니다.
 
 버전별 변경 사항은 [변경 내역](CHANGELOG.md)(영어)에 있습니다.
@@ -185,4 +201,4 @@ dotnet publish windows/Yuanque -c Release -r win-x64 -p:Platform=x64 -o windows/
 
 Yuanque는 무료로 쓸 수 있고 소스 코드도 공개되어 있습니다. 라이선스는 아직 정하지 않았습니다. 정해지기 전에는 코드를 복제, 수정, 재배포하기 전에 이슈로 먼저 물어봐 주세요.
 
-Yuanque는 독립적으로 만드는 프로젝트이며 Anthropic, OpenAI, Amazon, OpenRouter, DeepSeek과 관련이 없고 이들의 승인을 받지도 않았습니다. 제품 이름은 각 회사의 상표입니다.
+Yuanque는 독립적으로 만드는 프로젝트이며 여기에 나온 회사들과 관련이 없고 이들의 승인을 받지도 않았습니다. 제품 이름은 각 회사의 상표입니다.

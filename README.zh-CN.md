@@ -4,7 +4,7 @@
 
 <p align="center"><b>AI 编程工具的额度还能用多久，抬头就知道。</b></p>
 
-<p align="center">圆缺替你盯着 Claude Code、Codex 和 Kiro 的剩余额度，<br>告诉你照现在的速度几点用完，中间先换哪个。</p>
+<p align="center">圆缺替你盯着 Claude Code、Codex 等 10 种工具和服务的剩余额度，<br>告诉你照现在的速度几点用完，中间先换哪个。</p>
 
 <p align="center"><a href="README.md">English</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
 
@@ -25,8 +25,9 @@
 - **算出几点用完。** 按你最近的使用速度估，用得快就提前，停下来就往后推。数据不够时不瞎猜。
 - **告诉你先换哪个。** 接下来 6 小时里哪个工具有得用、哪个会断档，都画在一条时间线上。
 - **快用完时提醒。** 还剩约 1 小时、只剩 5%、用完时各说一次。用完过的额度回来了，也说一声。
-- **平时待在托盘里。** 图标就是一个圆环，剩多少画多少，剩 5% 时变红。点开就是所有账户。
+- **平时待在托盘或菜单栏里。** 图标就是一个圆环，剩多少画多少，剩 5% 时变红。点开就是所有账户。
 - **看得到用了多少。** 今天、7 天、30 天用了多少 token，几点最忙，用完过几次。目前统计 Claude Code 和 Codex。
+- **手机上也看得到。** 在电脑上打开“同步到手机”，连着同一个 Wi-Fi 的手机扫一下就行，不用注册。桌面上还能放小组件。想在外面也看得到，可以自己搭一个后端。
 - **读不到就直说。** 不拿旧数字充数：会写明数字是几点读到的、为什么读不到、点哪里能解决。
 
 <p align="center">
@@ -55,34 +56,41 @@
 | --- | --- | --- |
 | Claude Code | 5 小时额度、每周额度 | 官方终端版自己的 `/usage` |
 | Codex | 5 小时额度、每周额度 | 官方 Codex CLI，加上本机的会话日志 |
+| Grok | 每周额度 | 官方终端版的 `grok usage` |
+| GitHub Copilot | 每月额度 | 官方终端版 |
 | Kiro | 每月额度 | 官方 `kiro-cli` 的 `/usage` |
+| MiniMax | 5 小时额度、每周额度 | 官方接口，要填套餐的订阅 Key |
+| Kimi API | 余额 | 官方接口，要填 API Key |
+| 硅基流动 | 余额 | 官方接口，要填 API Key |
 | OpenRouter | 余额 | 官方接口，要填 API Key，这个 Key 要设过额度上限 |
 | DeepSeek | 余额 | 官方接口，要填 API Key |
 
-装在 WSL 里的 Claude Code、Codex 和 Kiro 也能读，只要那个 Linux 正开着。
+装在 WSL 里的 Claude Code、Codex、Grok、GitHub Copilot 和 Kiro 也能读，只要那个 Linux 正开着。
 
-Claude Code 和 Codex 已经用真实账号试过。Kiro、OpenRouter 和 DeepSeek 还没有，读不出来的话，请[开个 issue](../../issues) 告诉我们。
+Claude Code 和 Codex 已经用真实账号试过。其他几家还没有，读不出来的话，请[开个 issue](../../issues) 告诉我们。
 
-**正在做：** 同一个工具登录几个账户，以及 MiniMax、Grok、GitHub Copilot、Kimi API 和硅基流动。
+**几个账户：** Claude Code、Codex 和填 Key 的服务都能加几个账户，比如公司的和自己的，额度、走势和提醒分开算。
 
 ## 支持的平台
 
 | 平台 | 进度 | 说明 |
 | --- | --- | --- |
-| Windows | 2.0.0 已做好，还没公开发布 | Windows 11，或 Windows 10 2004 以上，x64 和 ARM64 |
-| Mac | 开发中 | 安装包暂时没有苹果签名 |
+| Windows | 已做好，还没公开发布 | Windows 11，或 Windows 10 2004 以上，x64 和 ARM64 |
+| Mac | 已做好，还没公开发布 | macOS 14 以上，苹果芯片和 Intel 都能用。安装包没有苹果签名 |
 | Linux | 已做好，还没公开发布 | Ubuntu 22.04、Debian 12 以上有安装包，别的发行版用 jar，x64 |
-| 安卓 | 开发中 | |
-| iPhone | 开发中 | 先做模拟器里能跑的版本，暂时装不到真机上 |
+| 安卓 | 已做好，还没公开发布 | Android 8 以上 |
+| iPhone | 模拟器版已做好，还没公开发布 | 只能在 Mac 的模拟器里打开，暂时装不到真机上 |
 
-每个平台都照它自己的设计规范来做：Windows 版是原生的 WinUI 3，不是套壳网页。
+目前只有 Windows 版在真的电脑上用过。其他几个只在 GitHub 的测试机器、虚拟机和模拟器上跑过，用着不对劲的话，请[开个 issue](../../issues) 告诉我们。
+
+每个平台都照它自己的设计规范来做，不是套壳网页：Windows 版是原生的 WinUI 3，Mac 和 iPhone 版用 SwiftUI，安卓版用 Jetpack Compose。
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/phones-dark.webp">
     <img src="docs/images/phones-light.webp" width="760" alt="iPhone 首页、安卓首页和 iPhone 桌面小组件的设计图">
   </picture>
-  <br><sub>开发中的 iPhone 版、安卓版和桌面小组件。设计图，数字是示例。</sub>
+  <br><sub>iPhone 版、安卓版和桌面小组件。设计图，数字是示例。</sub>
 </p>
 
 ## 下载和安装
@@ -97,6 +105,11 @@ Claude Code 和 Codex 已经用真实账号试过。Kiro、OpenRouter 和 DeepSe
 | --- | --- |
 | Windows | `yuanque-windows-x64-版本号-setup.exe` |
 | Windows，骁龙处理器 | `yuanque-windows-arm64-版本号-setup.exe` |
+| Mac | `yuanque-mac-universal-版本号.dmg` |
+| Ubuntu、Debian | `yuanque-linux-x64-版本号.deb` |
+| 其他 Linux | `yuanque-linux-x64-版本号.jar` |
+| 安卓 | `yuanque-android-版本号.apk` |
+| iPhone 模拟器 | `yuanque-ios-simulator-版本号.zip` |
 -->
 
 Windows 版这样装：
@@ -105,16 +118,17 @@ Windows 版这样装：
 2. 安装包没有代码签名，Windows 可能弹出蓝色的“Windows 已保护你的电脑”。点 **更多信息**，再点 **仍要运行**。
 3. 打开圆缺，它会自己找电脑上的工具。还差登录的，按钮会带着你做。想先看看样子，点 **先用示例数据看看**。
 
-更细的步骤、卸载和自己搭同步后端，见[安装说明](安装说明.md)。
+更细的步骤、其他平台怎么装、怎么卸载、怎么自己搭同步后端，见[安装说明](安装说明.md)。
 
 ## 数据和隐私
 
 圆缺不用注册，没有统计和广告，也没有我们的服务器。
 
-- **登录归官方工具管。** 额度是 Claude Code、Codex 和 Kiro 自己报出来的。圆缺看不到你的密码，也不读取它们存的登录凭据。
+- **登录归官方工具管。** 额度是 Claude Code、Codex 这些工具自己报出来的。圆缺看不到你的密码，也不读取它们存的登录凭据。
 - **用量在本机算。** 只从会话日志里数时间和 token，对话内容不保存，也不上传。
-- **Key 加密保存。** 用 Windows 自带的加密，只有你这个 Windows 账号解得开，只发给它自己那家服务。
-- **联网只有这几处。** 填了 Key 才连 OpenRouter 和 DeepSeek，填了地址才连你自己搭的同步后端，后端只收到用量数字。官方工具自己怎么联网，归它们管。
+- **Key 交给系统保管。** Windows 上用系统自带的加密，Mac 和 iPhone 上放进钥匙串，安卓上用 Keystore，Linux 上放进密钥环，没有密钥环时存成只有你能读的文件。每个 Key 只发给它自己那家服务。
+- **联网只有这几处。** 填了哪家的 Key，就只连那家的官方接口；填了地址，才连你自己搭的同步后端。官方工具自己怎么联网，归它们管。
+- **手机和后端只收到数字。** 也就是用量、时间、套餐名、电脑名和你起的名字，没有 Key 和对话。“同步到手机”默认是关的，只有扫过码的手机能来读，走的是局域网，这一段没有加密。
 
 每一项具体读了什么、多久读一次，写在[开发说明](docs/开发.md#数据从哪来)里。
 
@@ -164,6 +178,8 @@ Anthropic 不允许第三方应用提供 Claude 账号登录，也不允许收�
 
 ## 更新说明
 
+**下一版（还没发布）：** 加了 Mac 版和 iPhone 版，Linux 版和安卓版全部重做。同一个工具可以有几个账户，多了五家服务和英文界面，手机扫码就能看电脑上的额度。
+
 **2.0.0（2027-01-02）：** 改名圆缺，Windows 版界面全部重做，加了 6 小时时间线、用量页和每个账户自己的页面。
 
 每个版本改了什么，见[更新说明](CHANGELOG.zh-CN.md)。
@@ -182,4 +198,4 @@ dotnet publish windows/Yuanque -c Release -r win-x64 -p:Platform=x64 -o windows/
 
 圆缺免费使用，源代码公开。许可证还没有定，在定下来之前，复制、修改或再发布这些代码，请先开个 issue 问一声。
 
-圆缺是独立开发的，和 Anthropic、OpenAI、亚马逊、OpenRouter、DeepSeek 没有关系，也没有得到它们的认可。文中的产品名称是各自公司的商标。
+圆缺是独立开发的，和文中提到的各家公司都没有关系，也没有得到它们的认可。文中的产品名称是各自公司的商标。
