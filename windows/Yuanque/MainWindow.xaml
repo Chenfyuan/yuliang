@@ -20,8 +20,8 @@
             IsPaneToggleButtonVisible="True"
             PaneToggleRequested="OnTogglePane">
             <TitleBar.IconSource>
-                <!--  缺了一角的圆环，颜色跟着文字走  -->
-                <PathIconSource Data="M 8,0.8 A 7.2,7.2 0 1 1 0.889,9.126 A 1.1,1.1 0 0 1 3.062,8.782 A 5,5 0 1 0 8,3 A 1.1,1.1 0 0 1 8,0.8 Z" />
+                <!--  这里只能用图片。用 PathIconSource 的话，标题栏一出来程序就会崩溃（Windows App SDK 2.7.2）  -->
+                <ImageIconSource ImageSource="/Assets/yuanque.png" />
             </TitleBar.IconSource>
         </TitleBar>
         <NavigationView

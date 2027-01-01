@@ -35,7 +35,7 @@ public sealed partial class WelcomePage : Page
         {
             (0, true) => "正在找这台电脑上装了哪些工具。圆缺只读用量数字，不碰你的密码和对话。",
             (0, false) => "这台电脑上还没找到支持的工具，装好以后会自动出现。圆缺只读用量数字，不碰你的密码和对话。",
-            _ => $"在这台电脑上找到了{(found <= 3 ? "一两三"[found - 1] : found)}个工具。圆缺只读用量数字，不碰你的密码和对话。",
+            _ => $"在这台电脑上找到了{new[] { "一", "两", "三" }[found - 1]}个工具。圆缺只读用量数字，不碰你的密码和对话。",
         };
         EnterButton.Visibility = Board.Accounts.Any(a => a.Short != "") ? Visibility.Visible : Visibility.Collapsed;
         Offer(links);
