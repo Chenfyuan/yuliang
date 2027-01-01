@@ -14,6 +14,8 @@ Versions up to 2.0.0 are trial builds from before the first public release, so t
 - **More services:** MiniMax, Grok, GitHub Copilot, the Kimi API and SiliconFlow. Each one is read the official way, but none has been tried with a real account yet.
 - **English:** the app follows your system language, and you can change it in Settings. If you upgrade from a version that only had Chinese, it stays in Chinese.
 - **Your own server:** connect with its address and a 10-character pairing code instead of copying a long token. Several accounts, token usage and the reasons a quota can't be read now sync too.
+- **Linux:** a complete redesign in the style of GNOME, with the same overview, usage page, account pages and first-launch guide as on Windows. Claude Code no longer needs a status line change to be read, and the app can tell when you've switched provider with a tool like CC Switch.
+- **Linux:** the package now supports Ubuntu 22.04, Debian 12 and later. Notifications, the tray icon and light or dark mode follow your desktop.
 - **Android:** a complete redesign. Scan the code on your computer to connect, or add a key for MiniMax, the Kimi API, SiliconFlow, OpenRouter or DeepSeek right on the phone.
 - **Android:** three new home screen widgets: one account, the next 6 hours, and all accounts. There's a Quick Settings tile too.
 - **Android:** when you're running low, tap Watch until reset and the countdown stays in your notifications. On Android 16 and later it's also on the lock screen and in the status bar.
