@@ -42,6 +42,8 @@ open class App : Application() {
     /** 数据变了：提醒、倒计时、小组件、快捷设置一起更新，再定好下一次醒来的时间。 */
     private suspend fun spread(s: Snapshot, alerts: List<Alert>) {
         val now = Clock.System.now()
+        // 语言可能换过了，系统设置里的通知类别名跟着换
+        Notices.channels(this)
         Notices.alert(this, s, alerts, now)
         Notices.live(this, s, now)
         Widget.refresh(this)

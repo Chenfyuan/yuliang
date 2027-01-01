@@ -41,13 +41,15 @@ class QuotaTile : TileService() {
         val say = wordingOf(this)
         val board = app.maker().board(s, Clock.System.now())
         val about = board.accounts.firstOrNull { it.id == board.head.account }?.main
+        // 示例的数字不放到面板上
+        val empty = s.fresh || s.sample
         qsTile?.run {
             label = say[W.APP_NAME]
-            state = if (s.fresh) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
-            val line = if (s.fresh) say[A.TILE_NONE] else board.head.brief
+            state = if (empty) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
+            val line = if (empty) say[A.TILE_NONE] else board.head.brief
             if (Build.VERSION.SDK_INT >= 29) subtitle = line else label = line
-            contentDescription = "${say[W.APP_NAME]}, ${board.head.first} ${board.head.second.orEmpty()}"
-            icon = about?.left?.let { Icon.createWithBitmap(ring(it)) } ?: Icon.createWithResource(this@QuotaTile, R.drawable.notification)
+            contentDescription = if (empty) "${say[W.APP_NAME]}, $line" else "${say[W.APP_NAME]}, ${board.head.first} ${board.head.second.orEmpty()}"
+            icon = about?.left?.takeIf { !empty }?.let { Icon.createWithBitmap(ring(it)) } ?: Icon.createWithResource(this@QuotaTile, R.drawable.notification)
             updateTile()
         }
     }

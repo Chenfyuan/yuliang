@@ -94,7 +94,7 @@ fun ScanPage(insets: PaddingValues, onLink: (PairLink) -> Unit, onManual: () -> 
                         if (link == null) wrong = true else if (!done) { done = true; onLink(link) }
                     }, { broken = true }, Modifier.fillMaxSize())
                     val frame = say(A.SCAN_FRAME)
-                    Box(Modifier.fillMaxSize(.66f).border(3.dp, Color.White.copy(alpha = .9f), RoundedCornerShape(24.dp)).semantics { contentDescription = frame })
+                    Box(Modifier.fillMaxSize(.66f).border(5.dp, Color.Black.copy(alpha = .3f), RoundedCornerShape(25.dp)).padding(1.dp).border(3.dp, Color.White, RoundedCornerShape(24.dp)).semantics { contentDescription = frame })
                 }
                 refused -> Blocked(say(A.CAMERA_REFUSED), say(A.CAMERA_REFUSED_NOTE), say(A.OPEN_SYSTEM_SETTINGS)) { context.openSettings() }
             }
