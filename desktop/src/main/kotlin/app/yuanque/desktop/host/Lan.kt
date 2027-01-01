@@ -32,9 +32,8 @@ object Lan {
     private fun isHome(address: String): Boolean = parts(address)?.let { p -> p[0] == 10 || p[0] == 192 && p[1] == 168 || p[0] == 172 && p[1] in 16..31 } == true
     private fun isTailscale(address: String): Boolean = parts(address)?.let { p -> p[0] == 100 && p[1] in 64..127 } == true
 
-    /** 是不是从家里的网络来的。电脑直接连着公网时，外面来的一律不理。 */
-    fun isNear(from: InetAddress): Boolean = from.isLoopbackAddress || from.isLinkLocalAddress || from.isSiteLocalAddress ||
-        if (from is Inet4Address) isTailscale(from.hostAddress) else from.address[0].toInt() and 0xFE == 0xFC
+    /** 是不是局域网或者 Tailscale 来的。有的电脑直接有公网地址，外面来的一律不理。 */
+    fun isNear(from: InetAddress): Boolean = from is Inet4Address && (from.isLoopbackAddress || from.hostAddress.let { isHome(it) || isTailscale(it) })
 
     private fun cards(): List<Card> {
         val routes = defaultRoutes(runCatching { File("/proc/net/route").readText() }.getOrDefault(""))
