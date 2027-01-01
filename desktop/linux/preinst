@@ -2,5 +2,5 @@
 # 以前叫“余量”，装圆缺时会换掉它。它还开着的话先请它退出，不然新的打不开
 set -e
 for p in /proc/[0-9]*; do
-  if [ "$(readlink "$p/exe" 2>/dev/null)" = /opt/yuliang/bin/yuliang ]; then kill "${p#/proc/}" 2>/dev/null || true; fi
+  case "$(readlink "$p/exe" 2>/dev/null)" in /opt/yuliang/*) kill "${p#/proc/}" 2>/dev/null || true ;; esac
 done

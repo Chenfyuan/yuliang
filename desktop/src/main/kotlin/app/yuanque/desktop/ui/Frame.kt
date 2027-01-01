@@ -3,7 +3,6 @@ package app.yuanque.desktop.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -39,14 +38,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.isPrimaryPressed
@@ -86,26 +83,27 @@ interface Chassis {
     fun resize(edge: Edge)
 }
 
+/** 快捷键。挂在窗口上，焦点在哪里、有没有焦点都管用。 */
+fun shortcut(e: KeyEvent, ui: Ui, chassis: Chassis): Boolean {
+    if (e.type != KeyEventType.KeyDown) return false
+    when {
+        e.key == Key.Escape && ui.sheet != null -> ui.dismiss()
+        e.key == Key.Escape && ui.drawer -> ui.drawer = false
+        e.key == Key.F5 || e.isCtrlPressed && e.key == Key.R -> ui.engine.refresh()
+        e.isCtrlPressed && e.key == Key.Comma -> ui.sheet = Sheet.Preferences
+        e.isCtrlPressed && e.key == Key.W -> chassis.press(Chrome.CLOSE)
+        e.isCtrlPressed && e.key == Key.Q -> ui.desk.quit()
+        else -> return false
+    }
+    return true
+}
+
 @Composable
 fun Frame(ui: Ui, state: AppState, board: Board, now: Instant, chassis: Chassis) {
     val w = words
     val look = look
     val shape = RoundedCornerShape(if (chassis.flat) 0.dp else 15.dp)
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Box(Modifier.fillMaxSize().watchKeyboard().focusRequester(focus).focusable().onKeyEvent { e ->
-        if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
-        when {
-            e.key == Key.Escape && ui.sheet != null -> ui.dismiss()
-            e.key == Key.Escape && ui.drawer -> ui.drawer = false
-            e.key == Key.F5 || e.isCtrlPressed && e.key == Key.R -> ui.engine.refresh()
-            e.isCtrlPressed && e.key == Key.Comma -> ui.sheet = Sheet.Preferences
-            e.isCtrlPressed && e.key == Key.W -> chassis.press(Chrome.CLOSE)
-            e.isCtrlPressed && e.key == Key.Q -> ui.desk.quit()
-            else -> return@onKeyEvent false
-        }
-        true
-    }) {
+    Box(Modifier.fillMaxSize().watchPointer()) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(chassis.margin.dp).then(if (chassis.margin > 0) Modifier.shadow(14.dp, shape, ambientColor = Color(0x99000000), spotColor = Color(0x99000000)) else Modifier).clip(shape).background(look.layer)) {
             val narrow = maxWidth < 760.dp
             Row(Modifier.fillMaxSize()) {

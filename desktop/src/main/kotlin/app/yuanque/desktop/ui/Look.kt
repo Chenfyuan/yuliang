@@ -17,9 +17,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -86,8 +86,13 @@ fun Themed(dark: Boolean, wording: Wording, content: @Composable () -> Unit) =
 /** 正在用键盘。焦点框只在这时画，用鼠标点过的东西不留框，和 GNOME 一样。 */
 private var byKeyboard by mutableStateOf(false)
 
-fun Modifier.watchKeyboard() = onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown && it.key in setOf(Key.Tab, Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)) byKeyboard = true; false }
-    .pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) byKeyboard = false } }
+/** 窗口收到的每个按键都先过这里。 */
+fun watchKey(e: KeyEvent): Boolean {
+    if (e.type == KeyEventType.KeyDown && e.key in setOf(Key.Tab, Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)) byKeyboard = true
+    return false
+}
+
+fun Modifier.watchPointer() = pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) byKeyboard = false } }
 
 @Composable
 fun InteractionSource.ringed(): State<Boolean> {

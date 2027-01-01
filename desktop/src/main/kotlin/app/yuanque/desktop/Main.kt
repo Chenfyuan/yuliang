@@ -60,6 +60,8 @@ import app.yuanque.desktop.ui.Sheet
 import app.yuanque.desktop.ui.Themed
 import app.yuanque.desktop.ui.TrayPanel
 import app.yuanque.desktop.ui.Ui
+import app.yuanque.desktop.ui.shortcut
+import app.yuanque.desktop.ui.watchKey
 import app.yuliang.forecast.Alert
 import app.yuliang.forecast.Overview
 import app.yuliang.net.yuliangHttp
@@ -180,8 +182,12 @@ private fun ApplicationScope.App(home: Home, single: SingleInstance, bus: Bus?, 
                 bus?.notify(words[W.APP_NAME], picture, words[D.BACKGROUND_TITLE], words[if (hasTray) D.BACKGROUND_TRAY else D.BACKGROUND_PLAIN], words[D.APP_OPEN]) { show() }
             }
         }
-        Window({ close.value() }, size, title = words[W.APP_NAME], icon = icon, undecorated = true, transparent = X11.shadows) {
-            val shell = remember { Shell(window, bus?.buttonLayout()) { close.value() } }
+        var chassis by remember { mutableStateOf<Shell?>(null) }
+        Window(
+            { close.value() }, size, title = words[W.APP_NAME], icon = icon, undecorated = true, transparent = X11.shadows,
+            onPreviewKeyEvent = ::watchKey, onKeyEvent = { e -> chassis?.let { shortcut(e, ui, it) } == true },
+        ) {
+            val shell = remember { Shell(window, bus?.buttonLayout()) { close.value() }.also { chassis = it } }
             DisposableEffect(window) {
                 window.minimumSize = Dimension((360 + 2 * shell.margin).zoomed, (420 + 2 * shell.margin).zoomed)
                 if (!window.isDisplayable) window.addNotify()
