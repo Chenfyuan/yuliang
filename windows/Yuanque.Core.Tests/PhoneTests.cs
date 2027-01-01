@@ -197,6 +197,17 @@ public sealed class PhoneTests : IDisposable
         Assert.Empty(third.Usage);
     }
 
+    [Theory]
+    [InlineData("192.168.1.5", true)]
+    [InlineData("10.0.0.2", true)]
+    [InlineData("172.20.10.3", true)]
+    [InlineData("100.101.2.3", true)]
+    [InlineData("127.0.0.1", true)]
+    [InlineData("8.8.8.8", false)]
+    [InlineData("172.32.0.1", false)]
+    [InlineData("100.128.0.1", false)]
+    public void OnlyAnswersNearbyDevices(string from, bool near) => Assert.Equal(near, Endpoint.IsNear(IPAddress.Parse(from)));
+
     /// <summary>乱来的请求不能让它停下。</summary>
     [Fact]
     public async Task SurvivesBrokenRequests()

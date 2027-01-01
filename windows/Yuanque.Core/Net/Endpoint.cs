@@ -59,7 +59,7 @@ public sealed class Endpoint(Func<Asked, Said> answer) : IDisposable
             try { client = await listener.AcceptTcpClientAsync(stop); }
             catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException) { return; }
             catch (SocketException) { continue; }
-            if (!_room.Wait(0, CancellationToken.None)) { client.Dispose(); continue; }
+            if (!IsNear(client) || !_room.Wait(0, CancellationToken.None)) { client.Dispose(); continue; }
             _ = Task.Run(async () =>
             {
                 try { await Serve(client, stop); }
@@ -68,6 +68,15 @@ public sealed class Endpoint(Func<Asked, Said> answer) : IDisposable
             }, CancellationToken.None);
         }
     }
+
+    /// <summary>有的电脑直接有公网地址。这里传的没有加密，只理局域网和 Tailscale 来的。</summary>
+    private static bool IsNear(TcpClient client)
+    {
+        try { return client.Client.RemoteEndPoint is IPEndPoint { Address: var from } && IsNear(from); }
+        catch (SocketException) { return false; }
+    }
+
+    public static bool IsNear(IPAddress from) => YuanqueApi.IsPrivate(from.ToString());
 
     private async Task Serve(TcpClient client, CancellationToken stop)
     {
