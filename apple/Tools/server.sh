@@ -3,6 +3,8 @@
 # 用法：source apple/Tools/server.sh 解开的文件夹。之后有 YUANQUE_SERVER、YUANQUE_CODE（电脑用）和 YUANQUE_PHONES（几组“地址 码”）。
 run=$(cd "$1" && pwd)/bin/yuanque-server
 export YUANQUE_DATA=$(mktemp -d) YUANQUE_HOST=0.0.0.0 YUANQUE_NAME="Test server" JAVA_HOME=${JAVA_HOME_21_arm64:-${JAVA_HOME:-}}
+# 上一步留下的那个先停掉
+pkill -f yuliang.server.MainKt && sleep 1 || true
 "$run" serve > "$YUANQUE_DATA/log" 2>&1 &
 for _ in $(seq 40); do [ "$(curl -fsS http://127.0.0.1:8787/healthz 2> /dev/null)" = ok ] && break; sleep 0.5; done
 curl -fsS http://127.0.0.1:8787/healthz > /dev/null || { cat "$YUANQUE_DATA/log"; exit 1; }
