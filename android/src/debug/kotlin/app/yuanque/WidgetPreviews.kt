@@ -1,5 +1,6 @@
 package app.yuanque
 
+import android.app.Notification
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -10,9 +11,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
@@ -28,6 +33,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.compose
 import androidx.glance.appwidget.provideContent
 import app.yuanque.data.Snapshot
+import app.yuanque.live.Notices
 import app.yuanque.view.Maker
 import app.yuanque.view.WidgetFace
 import app.yuanque.widget.AheadWidget
@@ -36,14 +42,15 @@ import app.yuanque.widget.Frame
 import app.yuanque.widget.Glimpse
 import app.yuanque.widget.OneWidget
 import app.yuanque.widget.Widget
+import app.yuliang.forecast.Alert
+import app.yuliang.forecast.AlertEngine
+import app.yuliang.model.WindowKind
 import app.yuliang.words.Wording
 
 /** 不用真的放到桌面，就把三种小组件按各个大小画在一页上。--es shot many --ei face 1 --ez small true */
 @Composable
 fun WidgetPreviews(intent: Intent, dark: Boolean, say: Wording) = key(intent) {
-    val base = LocalContext.current
-    val night = if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
-    val context = base.createConfigurationContext(Configuration(base.resources.configuration).apply { uiMode = uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or night })
+    val context = LocalContext.current.inLight(dark)
     val shot = Previews.of(intent.getStringExtra("shot") ?: "home").first
     val face = WidgetFace.entries[intent.getIntExtra("face", 0)]
     val wall = intent.getBooleanExtra("wall", false)
@@ -60,6 +67,29 @@ fun WidgetPreviews(intent: Intent, dark: Boolean, say: Wording) = key(intent) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { Shown(OneWidget(), shot, 165, 165); Shown(OneWidget(), Fakes.out, 165, 165) }
             Shown(AheadWidget(), shot, 350, 165)
             Shown(AllWidget(), shot, 350, 300)
+        }
+    }
+}
+
+private fun Context.inLight(dark: Boolean): Context {
+    val night = if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+    return createConfigurationContext(Configuration(resources.configuration).apply { uiMode = uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or night })
+}
+
+/** 通知展开后的样子，用系统自己的版式画出来：每种提醒一条，倒计时三条。 */
+@Composable
+fun NotePreviews(intent: Intent, dark: Boolean, say: Wording) = key(intent) {
+    val context = LocalContext.current.inLight(dark)
+    val now = Fakes.now
+    val notes = listOf(AlertEngine.SOON, AlertEngine.LOW, 100, AlertEngine.BACK).mapNotNull { level ->
+        val s = if (level == 100) Fakes.out else Fakes.home
+        val o = s.overview(now)
+        val (t, w) = o.tools.firstNotNullOfOrNull { t -> t.windows.firstOrNull { it.kind == WindowKind.FIVE_HOUR }?.let { t to it } } ?: return@mapNotNull null
+        Notices.note(context, s, Alert(t.owner.provider, w.kind, level, w.resetsAt, t.owner.name), o, say, now)
+    } + listOf(Fakes.watching, Fakes.watchingOut, Fakes.watchingFine).mapNotNull { Notices.count(context, it, say, now) }
+    Column(Modifier.fillMaxSize().background(if (dark) Color(0xFF1B1C20) else Color(0xFFE6E7EC)).verticalScroll(rememberScrollState()).systemBarsPadding().padding(12.dp), Arrangement.spacedBy(10.dp)) {
+        notes.forEach { n ->
+            AndroidView({ FrameLayout(context).apply { addView(Notification.Builder.recoverBuilder(context, n).createBigContentView().apply(context, this)) } }, Modifier.fillMaxWidth().background(if (dark) Color(0xFF2A2B30) else Color.White, RoundedCornerShape(24.dp)))
         }
     }
 }

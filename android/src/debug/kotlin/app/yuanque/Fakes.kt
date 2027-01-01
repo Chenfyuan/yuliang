@@ -64,6 +64,10 @@ object Fakes {
     val example = Snapshot.sample(Settings(), now)
     val watching = shot(listOf(claude, codex, kiro)) { it.copy(watching = Watching("CLAUDE_CODE/", WindowKind.FIVE_HOUR, now - 20.minutes, now + 85.minutes)) }
 
+    /** 盯着的那个已经用完；盯着的那个撑得到重置。 */
+    val watchingOut = shot(listOf(Draft(Provider.CLAUDE_CODE, plan = "Max", readings = claude.readings.filter { it.observedAt < now - 12.minutes } + one(Provider.CLAUDE_CODE, WindowKind.FIVE_HOUR, 100.0, 85.minutes, Duration.ZERO)), codex, kiro)) { it.copy(watching = Watching("CLAUDE_CODE/", WindowKind.FIVE_HOUR, now - 20.minutes, now + 85.minutes)) }
+    val watchingFine = shot(listOf(claude, codex, kiro)) { it.copy(watching = Watching("CODEX/", WindowKind.FIVE_HOUR, now - 60.minutes, now + 209.minutes)) }
+
     /** 换了供应商：Claude Code 停在 16:12 的数字。 */
     val switched = shot(listOf(Draft(Provider.CLAUDE_CODE, plan = "Max", trouble = Trouble.OTHER_PROVIDER, readings = claude.readings.filter { it.observedAt < now - 26.minutes } + one(Provider.CLAUDE_CODE, WindowKind.FIVE_HOUR, 70.0, 85.minutes, 26.minutes)), codex, kiro))
     val offline = shot(listOf(claude, codex, kiro), old = 3.hours + 2.minutes, server = false)
