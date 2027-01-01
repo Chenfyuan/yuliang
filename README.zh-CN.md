@@ -91,7 +91,7 @@ Claude Code 和 Codex 已经用真实账号试过。Kiro、OpenRouter 和 DeepSe
 > 还没有公开的安装包，第一个公开版本会放在这里。想第一时间知道，可以点仓库右上角的 **Watch**，选 **Custom**，再勾上 **Releases**。
 
 <!-- 第一次公开发布后：删掉上面的 NOTE，再把这段注释的首尾两行去掉。步骤见 docs/开发.md
-**[下载最新版](../../releases/latest)**，按系统选文件：
+[**下载最新版**](../../releases/latest)，按系统选文件：
 
 | 系统 | 文件 |
 | --- | --- |

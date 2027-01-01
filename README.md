@@ -94,7 +94,7 @@ Each version follows its own platform's design guidelines. On Windows that means
 > There is no public download yet. The first release will be linked here. To hear about it, click **Watch** at the top of this page, choose **Custom**, and tick **Releases**.
 
 <!-- 第一次公开发布后：删掉上面的 NOTE，再把这段注释的首尾两行去掉。步骤见 docs/开发.md
-**[Download the latest version](../../releases/latest)** and pick the file for your system:
+[**Download the latest version**](../../releases/latest) and pick the file for your system:
 
 | System | File |
 | --- | --- |
