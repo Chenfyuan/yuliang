@@ -8,7 +8,6 @@ on:
     branches: ["**"]
     paths: &paths
       - desktop/**
-      - ui/**
       - shared/**
       - docs/*.json
       - docs/cases/**
@@ -16,7 +15,7 @@ on:
       - gradlew
       - gradle.properties
       - "*.gradle.kts"
-      - .github/checks/linux.sh
+      - .github/checks/linux*.sh
       - .github/workflows/linux.yml
   pull_request:
     paths: *paths
@@ -34,7 +33,7 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
     # deb 依赖的系统库跟着打包的系统走，所以写死版本，不用 latest
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -54,14 +53,18 @@ jobs:
         run: ./gradlew :shared:jvmTest :desktop:test
       - name: 打包
         run: |
-          ./gradlew :desktop:packageDeb :desktop:portableJar
+          ./gradlew :desktop:deb :desktop:portableJar
           mkdir -p out
-          cp desktop/build/compose/binaries/main/deb/*.deb "out/yuanque-linux-x64-$YUANQUE_VERSION.deb"
-          cp desktop/build/portable/*.jar "out/yuanque-linux-x64-$YUANQUE_VERSION.jar"
+          cp desktop/build/deb/yuanque.deb "out/yuanque-linux-x64-$YUANQUE_VERSION.deb"
+          cp desktop/build/portable/yuanque.jar "out/yuanque-linux-x64-$YUANQUE_VERSION.jar"
           ls -l out
+          echo "::notice::deb 要的系统库：$(dpkg-deb -f out/*.deb Depends)"
       - name: 装上、打开、卸掉
         timeout-minutes: 8
         run: .github/checks/linux.sh "out/yuanque-linux-x64-$YUANQUE_VERSION.deb" "out/yuanque-linux-x64-$YUANQUE_VERSION.jar" "$YUANQUE_VERSION"
+      - name: 在别的发行版上也装一遍
+        timeout-minutes: 10
+        run: .github/checks/linux-distros.sh "out/yuanque-linux-x64-$YUANQUE_VERSION.deb" "out/yuanque-linux-x64-$YUANQUE_VERSION.jar" "$YUANQUE_VERSION"
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: shots-linux, path: shots, if-no-files-found: ignore, overwrite: true }
