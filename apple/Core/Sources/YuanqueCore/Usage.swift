@@ -83,8 +83,8 @@ public struct UsageReport: Equatable, Sendable {
 
     /// “四成”“一半”“几乎全部”。
     public static func tenths(_ share: Double) -> String {
-        guard Language.isChinese else { return "\(Int((share * 100).rounded()))%" }
         let n = Int((share * 10).rounded(.toNearestOrEven))
+        guard Language.isChinese else { return n >= 10 ? "almost all" : n == 5 ? "half" : "\(max(n, 1) * 10)%" }
         return n >= 10 ? "几乎全部" : n == 5 ? "一半" : n <= 1 ? "一成" : ["二", "三", "四", "五", "六", "七", "八", "九"][n - 2] + "成" // 只有中文用
     }
 

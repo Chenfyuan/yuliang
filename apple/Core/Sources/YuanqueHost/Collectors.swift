@@ -13,8 +13,8 @@ enum Fixes {
             command: #"curl -fsSL https://claude.ai/install.sh | bash && "$HOME/.local/bin/claude" auth login"#)
     }
 
-    static func updateClaude(_ program: Launch) -> Fix {
-        Fix(button: L("更新"), title: L("更新 Claude Code"), explain: L("会打开“终端”，让 Claude Code 更新到最新版。更新后才能查到套餐额度。"), command: program.typed("update"))
+    static func update(_ provider: Provider, _ program: Launch) -> Fix {
+        Fix(button: L("更新"), title: L("更新 \(provider.name)"), explain: L("会打开“终端”，让官方的 \(provider.name) 更新到最新版。更新后才能查到额度。"), command: program.typed("update"))
     }
 
     static func login(_ provider: Provider, _ program: Launch) -> Fix {
@@ -67,13 +67,16 @@ struct Official: Sendable {
         }
     }
 
+    private func silent(_ account: Account) -> String { L("\(account.provider.name) 的官方程序没有回应") }
+    private func mute(_ account: Account) -> String { L("\(account.provider.name) 的官方程序没给出额度") }
+
     private func missing(_ account: Account) -> Answer {
         switch account.provider {
-        case .claudeCode: return Answer(.notInstalled, L("没找到官方的终端版"), fix: Fixes.installClaude)
+        case .claudeCode: return Answer(.notInstalled, L("还没装官方的 Claude Code 终端版，额度要靠它来问"), fix: Fixes.installClaude)
         case .codex:
             let logs = FileManager.default.fileExists(atPath: CodexLogs.home(account) + "/sessions")
-            return Answer(.notInstalled, logs ? L("没找到 codex 命令，只读会话日志") : L("没找到 \(account.provider.name)"), partial: logs)
-        default: return Answer(.notInstalled, L("没找到 \(account.provider.name)"))
+            return Answer(.notInstalled, logs ? L("没找到 codex 命令，只读会话日志") : nil, partial: logs)
+        default: return Answer(.notInstalled)
         }
     }
 
@@ -106,18 +109,18 @@ struct Official: Sendable {
             said += (again?.out ?? "") + (again?.err ?? "")
             readings = ClaudeUsage.parse(again?.out ?? "", account.id, at: .now) ?? readings
         }
-        guard result != nil else { return Answer(.failed, L("Claude Code 没有回应")) }
+        guard result != nil else { return Answer(.failed, silent(account)) }
         if let readings {
-            if readings.isEmpty { return Answer(.failed, L("Claude Code 暂时查不到套餐用量，过几分钟会再试")) }
+            if readings.isEmpty { return Answer(.failed, L("\(account.key.title) 暂时查不到套餐用量，过几分钟会再试")) }
             // 套餐不会天天变，知道了就不再问
             guard plan == nil else { return Answer(readings) }
             return Answer(readings, plan: Plans.claude(await status(program)))
         }
-        if ClaudeUsage.isTooOld(said) { return Answer(.tooOld, L("Claude Code 的版本太旧"), fix: Fixes.updateClaude(program)) }
+        if ClaudeUsage.isTooOld(said) { return Answer(.tooOld, fix: Fixes.update(.claudeCode, program)) }
         return switch ClaudeUsage.login(await status(program)) {
-        case nil: Answer(.signedOut, L("Claude Code 还没登录"), fix: Fixes.login(.claudeCode, program))
-        case "claude.ai": Answer(.failed, L("Claude Code 没给出套餐用量"))
-        default: Answer(.otherProvider, L("Claude Code 正在用其他供应商"), fix: Fixes.login(.claudeCode, program))
+        case nil: Answer(.signedOut, fix: Fixes.login(.claudeCode, program))
+        case "claude.ai": Answer(.failed, mute(account))
+        default: Answer(.otherProvider, fix: Fixes.login(.claudeCode, program))
         }
     }
 
@@ -138,26 +141,26 @@ struct Official: Sendable {
             dialog.send(#"{"method":"initialized"}"# + "\n" + #"{"id":2,"method":"account/rateLimits/read"}"# + "\n")
             return wait(2).map(Reply.said) ?? .nothing
         }
-        guard let reply else { return Answer(.failed, L("codex 启动不了")) }
-        guard case let .said(text) = reply else { return Answer(.failed, L("codex 没有回应")) }
+        guard let reply else { return Answer(.failed, silent(account)) }
+        guard case let .said(text) = reply else { return Answer(.failed, silent(account)) }
         let readings = CodexUsage.rateLimits(text, account.id, at: .now)
         if !readings.isEmpty { return Answer(readings, plan: Plans.codex(text)) }
-        return text.contains("authentication required") ? Answer(.signedOut, L("Codex 还没登录 ChatGPT 账号"), fix: Fixes.login(.codex, program)) : Answer(.failed, L("codex 没给出额度"))
+        return text.contains("authentication required") ? Answer(.signedOut, fix: Fixes.login(.codex, program)) : Answer(.failed, mute(account))
     }
 
     // MARK: Grok、Copilot、Kiro
 
     private func grok(_ account: Account, _ program: Launch) async -> Answer {
-        guard let result = await Commands.run(program.with("usage", "--json"), timeout: 15) else { return Answer(.failed, L("grok 没有回应")) }
+        guard let result = await Commands.run(program.with("usage", "--json"), timeout: 15) else { return Answer(.failed, silent(account)) }
         if let readings = GrokUsage.parse(result.out, account.id, at: .now) {
-            return readings.isEmpty ? Answer(.failed, L("没认出 grok 给出的用量")) : Answer(readings, plan: GrokUsage.plan(result.out))
+            return readings.isEmpty ? Answer(.failed, mute(account)) : Answer(readings, plan: GrokUsage.plan(result.out))
         }
         let said = (result.out + result.err).lowercased()
         if said.contains("unknown command") || said.contains("unrecognized") || said.contains("unexpected argument") {
-            return Answer(.tooOld, L("Grok 的版本太旧"), fix: Fix(button: L("更新"), title: L("更新 \("Grok")"), explain: L("会打开“终端”，让官方的 \("Grok") 更新到最新版。"), command: program.typed("update")))
+            return Answer(.tooOld, fix: Fixes.update(.grok, program))
         }
-        if said.contains("not logged in") || said.contains("grok login") || said.contains("unauthenticated") { return Answer(.signedOut, L("Grok 还没登录"), fix: Fixes.login(.grok, program)) }
-        return Answer(.failed, L("grok 没给出额度"))
+        if said.contains("not logged in") || said.contains("grok login") || said.contains("unauthenticated") { return Answer(.signedOut, fix: Fixes.login(.grok, program)) }
+        return Answer(.failed, mute(account))
     }
 
     /// 和官方程序自己说话，问完就让它退出。
@@ -168,19 +171,19 @@ struct Official: Sendable {
             while let text = dialog.message() { if CodexUsage.replyId(text) == 1 { return text } }
             return nil
         }
-        guard let text = reply ?? nil else { return Answer(.failed, L("copilot 没有回应")) }
-        if CopilotUsage.isSignedOut(text) { return Answer(.signedOut, L("GitHub Copilot 还没登录"), fix: Fixes.login(.copilot, program)) }
-        guard let readings = CopilotUsage.parse(text, account.id, at: .now) else { return Answer(.failed, L("copilot 没给出额度")) }
+        guard let text = reply ?? nil else { return Answer(.failed, silent(account)) }
+        if CopilotUsage.isSignedOut(text) { return Answer(.signedOut, fix: Fixes.login(.copilot, program)) }
+        guard let readings = CopilotUsage.parse(text, account.id, at: .now) else { return Answer(.failed, mute(account)) }
         return readings.isEmpty ? Answer(.noPlan, L("这个账号的 Copilot 不限量")) : Answer(readings)
     }
 
     /// kiro-cli 没有专门的用量命令，只能让它执行 /usage。--v2 保证这是本地命令，不会当成提问发给模型。
     private func kiro(_ account: Account, _ program: Launch) async -> Answer {
-        guard let result = await Commands.run(program.with("chat", "--no-interactive", "/usage", "--v2"), timeout: 40) else { return Answer(.failed, L("kiro-cli 没有回应")) }
+        guard let result = await Commands.run(program.with("chat", "--no-interactive", "/usage", "--v2"), timeout: 40) else { return Answer(.failed, silent(account)) }
         let readings = KiroUsage.parse(result.out + "\n" + result.err, account.id, at: .now)
         if !readings.isEmpty { return Answer(readings) }
-        if (result.out + result.err).lowercased().contains("not logged in") { return Answer(.signedOut, L("Kiro 还没登录"), fix: Fixes.login(.kiro, program)) }
-        return Answer(.failed, result.code != 0 ? L("kiro-cli 报错，可能没登录或版本太旧") : L("没认出 kiro-cli 打印的用量"))
+        if (result.out + result.err).lowercased().contains("not logged in") { return Answer(.signedOut, fix: Fixes.login(.kiro, program)) }
+        return Answer(.failed, result.code != 0 ? L("Kiro 报错了，可能没登录或者版本太旧") : mute(account))
     }
 
     // MARK: 登录和退出

@@ -5,7 +5,7 @@ on:
   workflow_call:
   push:
     branches: ["**"]
-    paths: ["apple/**", "docs/sync-example.json", ".github/workflows/apple.yml"]
+    paths: ["apple/**", "docs/sync-example.json", "docs/words.json", ".github/workflows/apple.yml"]
 
 concurrency:
   group: apple-${{ github.workflow }}-${{ github.ref }}
@@ -20,5 +20,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - run: python3 apple/words.py
       - run: swift --version && xcodebuild -version
       - run: swift test --package-path apple/Core

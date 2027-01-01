@@ -201,6 +201,9 @@ public struct EndStatus: Equatable, Sendable {
         changed()
     }
 
+    /// Claude Code 的设置里有没有填别家的地址。
+    public func note(elsewhere: Bool) { if state.elsewhere != elsewhere { state.elsewhere = elsewhere } }
+
     /// 这台电脑上从日志里数出来的用量。
     public func count(_ spends: [Spend]) {
         guard spends != ownSpends else { return }
@@ -212,7 +215,7 @@ public struct EndStatus: Equatable, Sendable {
         guard let account = state.config.accounts.first(where: { $0.id == id }) else { return }
         guard let key = secrets.read(account.secret) else { return take(id, Answer(.badKey, L("Key 丢了，重新填一次"))) }
         do { take(id, answer(account, try await KeyApi(http).read(account, key: key))) } catch {
-            take(id, Answer((error as? ApiError)?.status == 401 ? .badKey : .failed, L("\(account.key.title)：\(Http.explain(error))")))
+            take(id, Answer((error as? ApiError)?.status == 401 ? .badKey : .failed))
         }
     }
 

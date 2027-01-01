@@ -154,7 +154,7 @@ public struct SyncApi: Sendable {
         case 401: L("令牌不对，或者已经被吊销")
         case 403: L("这个令牌没有权限")
         case 404: L("这个地址上没有圆缺，或者它的版本太旧")
-        case 410: L("这个二维码过期了，在电脑上重新打开一次")
+        case 410: L("这个码过期了，在电脑上换一个新的")
         case 413: L("内容太大")
         default: L("返回 \(status)")
         }

@@ -50,7 +50,7 @@ import Testing
         #expect(SyncState(Data("{}".utf8)) == nil)
         #expect(try await api.pair().code == "K7QMR2XW9D")
         await #expect(throws: ApiError(401, "令牌不对，或者已经被吊销")) { _ = try await SyncApi(http, address: address, token: "x").state(after: nil) }
-        await #expect(throws: ApiError(410, "这个二维码过期了，在电脑上重新打开一次")) { _ = try await SyncApi(http, address: address, token: nil).claim(code: "2222222222", name: "", os: "ios") }
+        await #expect(throws: ApiError(410, "这个码过期了，在电脑上换一个新的")) { _ = try await SyncApi(http, address: address, token: nil).claim(code: "2222222222", name: "", os: "ios") }
     }
 
     /// 推出去的只有数字、时间、套餐名和用户自己起的名字。

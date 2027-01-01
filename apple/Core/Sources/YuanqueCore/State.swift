@@ -24,6 +24,8 @@ public struct Config: Codable, Equatable, Sendable {
     /// 用完过的额度重置后说一声。
     public var back = true
     public var look = Look.system
+    /// 空的是跟随系统。
+    public var language: Language?
     /// 菜单栏的圆环旁边写不写还能用多久。
     public var menuBarTime = true
     /// 第一次打开的介绍看过了。
@@ -46,6 +48,7 @@ public struct Config: Codable, Equatable, Sendable {
         alerts = read(.alerts, true)
         back = read(.back, true)
         look = read(.look, .system)
+        language = read(.language, nil)
         menuBarTime = read(.menuBarTime, true)
         welcomed = read(.welcomed, false)
         toldAboutMenuBar = read(.toldAboutMenuBar, false)
@@ -101,29 +104,28 @@ public enum Trouble: String, Codable, Sendable {
 
     public init(from decoder: any Decoder) throws { self = Trouble(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .failed }
 
-    func title(_ name: String) -> String {
-        switch self {
-        case .otherProvider: L("\(name) 正在用其他供应商")
-        case .signedOut: L("\(name) 没有登录")
-        case .notInstalled: L("\(name) 的官方程序没装")
-        case .tooOld: L("\(name) 的版本太旧")
-        case .badKey: L("\(name) 的 Key 不对")
-        case .noPlan: L("\(name) 没有订阅")
-        case .failed: L("\(name) 暂时读不到")
+    /// 为什么读不到，一句话。是别的电脑报来的，就说去哪台电脑上办。
+    func text(_ account: AccountKey, at computer: String? = nil) -> String {
+        let (name, provider) = (account.title, account.provider.name)
+        guard let computer else {
+            return switch self {
+            case .otherProvider: L("\(provider) 正在用其他供应商")
+            case .signedOut: L("\(name) 还没登录")
+            case .notInstalled: L("这台电脑上没找到 \(provider)")
+            case .tooOld: L("\(provider) 的版本太旧")
+            case .badKey: L("\(name) 的 Key 不对")
+            case .noPlan: L("这个账号没有订阅额度")
+            case .failed: L("暂时读不到 \(name)，会自动再试")
+            }
         }
-    }
-
-    /// 手机上写的话，要说清楚去哪台电脑上办。
-    func advice(at device: String?) -> String {
-        let place = device.map { Language.isChinese ? "“\($0)”" : $0 } ?? L("电脑")
         return switch self {
-        case .otherProvider: L("你的订阅额度没丢，只是暂时问不到。在\(place)上切回官方登录就恢复。")
-        case .signedOut: L("要在\(place)上重新登录。")
-        case .notInstalled: L("要在\(place)上装好。")
-        case .tooOld: L("要在\(place)上更新。")
-        case .badKey: device == nil ? L("要换一个 Key。") : L("要在\(place)上换一个 Key。")
-        case .noPlan: L("这个账号没有订阅额度。")
-        case .failed: L("会自动再试。")
+        case .otherProvider: L("“\(computer)”上的 \(provider) 正在用其他供应商")
+        case .signedOut: L("\(name) 要在“\(computer)”上重新登录")
+        case .notInstalled: L("\(provider) 要在“\(computer)”上装好")
+        case .tooOld: L("\(provider) 要在“\(computer)”上更新")
+        case .badKey: L("\(name) 要在“\(computer)”上换一个 Key")
+        case .noPlan: L("这个账号没有订阅额度")
+        case .failed: L("“\(computer)”暂时读不到 \(name)")
         }
     }
 }
@@ -136,7 +138,7 @@ public struct Tracked: Codable, Equatable, Sendable, Identifiable {
     public var from: String?
     public var plan: String?
     public var trouble: Trouble?
-    /// 比 trouble 说得更具体的一句，只在这台设备自己查的时候有。
+    /// 比 trouble 说得更具体的一句，只在这台设备自己查的时候有，没有就按 trouble 说。
     public var problem: String?
     public var fix: Fix?
     /// 问不到，但还有日志可看，不算读不到。

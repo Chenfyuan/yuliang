@@ -22,8 +22,10 @@ public struct Launch: Sendable, Equatable {
 
     /// 写进终端里给人看、给人运行的样子。
     public func typed(_ rest: String) -> String {
-        let settings = environment.sorted { $0.key < $1.key }.compactMap { name, value in value.map { "\(name)=\(Self.quote($0))" } }
-        return (settings + [Self.quote(file), rest]).joined(separator: " ")
+        let changes = environment.sorted { $0.key < $1.key }
+        let without = changes.filter { $0.value == nil }.map { "-u \($0.key)" }
+        let with = changes.compactMap { name, value in value.map { "\(name)=\(Self.quote($0))" } }
+        return (without.isEmpty ? with : ["env"] + without + with).joined(separator: " ").appending(changes.isEmpty ? "" : " ") + "\(Self.quote(file)) \(rest)"
     }
 
     static func quote(_ text: String) -> String {
@@ -49,10 +51,10 @@ public enum Commands {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var shellPath: (read: Date, folders: [String])?
 
-    /// 启动登录 shell 要一点时间，而且会跑你的启动脚本，所以十分钟内只问一次。
+    /// 启动登录 shell 要一点时间，而且会跑你的启动脚本，所以一小时内只问一次。
     private static var fromShell: [String] {
         lock.withLock {
-            if let shellPath, Date.now.timeIntervalSince(shellPath.read) < 10 * .minute { return shellPath.folders }
+            if let shellPath, Date.now.timeIntervalSince(shellPath.read) < .hour { return shellPath.folders }
             let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
             let output = runNow(Launch(shell, ["-lic", "/usr/bin/env"]), timeout: 10, path: nil)?.out ?? ""
             let path = output.split(whereSeparator: \.isNewline).last { $0.hasPrefix("PATH=") }?.dropFirst(5) ?? ""
@@ -61,6 +63,9 @@ public enum Commands {
             return folders
         }
     }
+
+    /// 用户刚装了东西，下次要重新问。
+    static func forgetShell() { lock.withLock { shellPath = nil } }
 
     static func searchPath(askShell: Bool) -> [String] {
         let own = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)

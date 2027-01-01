@@ -97,9 +97,9 @@ public struct Account: Codable, Hashable, Sendable, Identifiable {
     /// 名字 1 到 12 个字，同一个服务里不重名。可以用返回 nil，不然返回哪里不对。
     public static func problem(with name: String, for provider: Provider, among others: [Account]) -> String? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if name.isEmpty { return L("起个名字，好和别的账户分开") }
+        if name.isEmpty { return L("起个名字，好和另一个分开") }
         if name.count > 12 { return L("最多 12 个字") }
-        return others.contains { $0.provider == provider && $0.name == name } ? L("已经有一个叫“\(name)”的了") : nil
+        return others.contains { $0.provider == provider && $0.name == name } ? L("已经有一个“\(name)”了") : nil
     }
 }
 
@@ -129,7 +129,7 @@ public enum WindowKind: String, Codable, CaseIterable, Sendable {
     }
 
     /// 放在句子中间的写法。中文里数字开头的，前面要空一格。
-    var inlineQuota: String { Language.isChinese ? (self == .fiveHour ? " " : "") + quota : Format.inline(quota) }
+    var inlineQuota: String { (Language.isChinese && self == .fiveHour ? " " : "") + quota }
 
     /// 自然月长度不固定，平均速度按 30 天估。
     public var length: TimeInterval? {

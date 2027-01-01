@@ -36,7 +36,7 @@ struct Speaking: SuiteTrait, TestTrait, TestScoping {
     var isRecursive: Bool { true }
 
     func provideScope(for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
-        try await Language.$current.withValue(language, operation: function)
+        try await Language.$testing.withValue(language, operation: function)
     }
 }
 

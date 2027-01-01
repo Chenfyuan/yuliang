@@ -177,12 +177,12 @@ import Testing
     @Test func formatting() {
         #expect([min(48), min(86), hours(2), hours(77)].map(Format.duration) == ["48 分钟", "1 小时 26 分", "2 小时", "3 天"])
         #expect([min(62), min(119), min(150), hours(30), 20].map(Format.short) == ["62 分钟", "119 分钟", "2 小时", "1 天", "不到 1 分钟"])
-        #expect(Format.clock(now + min(86), now: now, zone: singapore, .usable) == "15:46 又能用")
+        #expect(Format.clock(now + min(86), now: now, zone: singapore, .usableAgain) == "15:46 又能用")
         #expect(Format.clock(now + hours(10), now: now, zone: singapore, .runsOut) == "明天 00:20 用完")
-        #expect(Format.clock(now + hours(72), now: now, zone: singapore, .reset) == "周一 14:20 重置")
-        #expect(Format.clock(date("2027-02-01T00:00:00Z"), now: now, zone: singapore, .reset) == "2 月 1 日重置")
+        #expect(Format.clock(now + hours(72), now: now, zone: singapore, .resets) == "周一 14:20 重置")
+        #expect(Format.clock(date("2027-02-01T00:00:00Z"), now: now, zone: singapore, .resets) == "2 月 1 日重置")
         #expect([Format.money(12.4, "USD"), Format.money(36.8, "CNY")] == ["$12.40", "¥36.80"])
-        #expect([9_321, 16_000, 1_590_000, 11_120_000, 123_000_000].map(Format.tokens) == ["9,321", "1.6 万", "159 万", "1,112 万", "1.2 亿"])
+        #expect([9_321, 16_999, 1_599_999, 11_120_000, 129_000_000].map(Format.tokens) == ["9,321", "1.6 万", "159 万", "1,112 万", "1.2 亿"])
         #expect([min(12), days(1), days(10)].map { Format.past(now - $0, now: now, zone: singapore) } == ["今天 14:08", "昨天 14:20", "1 月 5 日 14:20"])
         #expect([22, 0.4, 0, 100].map(Format.percent) == [22, 1, 0, 100])
     }

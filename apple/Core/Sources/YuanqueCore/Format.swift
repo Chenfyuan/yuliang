@@ -24,36 +24,43 @@ public enum Format {
         case reset, runsOut, usable
     }
 
-    /// 当天只写时刻，明天写“明天 09:00”，一周内写“周一 09:00”，更远只写日子“2 月 1 日”。
-    public static func clock(_ at: Date, now: Date, zone: TimeZone = .current, _ event: Event) -> String {
+    /// 将来的时刻。当天只写时刻，明天写“明天 09:00”，一周内写“周一 09:00”，更远只写日子“2 月 1 日”。
+    static func when(_ at: Date, now: Date, zone: TimeZone) -> String {
         let day = Day(zone)
         let time = day.time(at)
-        let (when, isDate) = switch day.between(now, at) {
-        case ...0: (Language.isChinese ? time : "at \(time)", false)
-        case 1: (L("明天 \(time)"), false)
-        case ..<7: ("\(day.weekday(at)) \(time)", false)
-        default: (Language.isChinese ? day.date(at) : "on \(day.date(at))", true)
-        }
-        // 中文里数字和汉字之间空一格，日子后面不用空
-        return switch (event, isDate) {
-        case (.reset, false): L("\(when) 重置")
-        case (.reset, true): L("\(when)重置")
-        case (.runsOut, false): L("\(when) 用完")
-        case (.runsOut, true): L("\(when)用完")
-        case (.usable, false): L("\(when) 又能用")
-        case (.usable, true): L("\(when)又能用")
+        return switch day.between(now, at) {
+        case ...0: L("\(time)")
+        case 1: L("明天 \(time)")
+        case ..<7: L("\(day.weekday(at)) \(time)")
+        default: L("\(day.date(at))")
         }
     }
 
+    /// 到那一刻会发生什么。
+    public enum Event: Sendable {
+        case resets, runsOut, usableAgain
+    }
+
+    /// 18:03 重置、明天 09:00 用完、2 月 1 日重置。英文是小写开头的半句。
+    public static func clock(_ at: Date, now: Date, zone: TimeZone = .current, _ event: Event) -> String {
+        let when = when(at, now: now, zone: zone)
+        let text = switch event {
+        case .resets: L("\(when) 重置")
+        case .runsOut: L("\(when) 用完")
+        case .usableAgain: L("\(when) 又能用")
+        }
+        // 中文里数字后面空一格，日子后面不用
+        return when.hasSuffix("日") ? text.replacing("日 ", with: "日") : text // 只有中文用
+    }
+
     /// 过去的某一刻：今天 16:12、昨天 23:40、1 月 2 日 09:00。
-    /// brief 是 true 时，今天的只写时刻。
-    public static func past(_ at: Date, now: Date, zone: TimeZone = .current, brief: Bool = false) -> String {
+    public static func past(_ at: Date, now: Date, zone: TimeZone = .current) -> String {
         let day = Day(zone)
         let time = day.time(at)
         return switch day.between(at, now) {
-        case 0: brief ? time : L("今天 \(time)")
+        case 0: L("今天 \(time)")
         case 1: L("昨天 \(time)")
-        default: "\(day.date(at)) \(time)"
+        default: L("\(day.date(at)) \(time)")
         }
     }
 
@@ -72,23 +79,20 @@ public enum Format {
     /// 数据有多新：刚刚更新、24 分钟前更新。
     public static func ago(_ at: Date, now: Date) -> String { now.timeIntervalSince(at) < 2 * .minute ? L("刚刚更新") : L("\(duration(now.timeIntervalSince(at)))前更新") }
 
-    /// 1,112 万、1.2 亿，英文是 11.1M、120M。看用量知道个大概就够。
+    /// 1,112 万、1.2 亿，英文是 11.1M、120M。看用量知道个大概就够，往下取整。
     public static func tokens(_ n: Int) -> String {
-        let n = Double(n)
-        guard Language.isChinese else {
-            return switch n {
-            case ..<10_000: count(n)
-            case ..<1_000_000: count(n / 1000) + "K"
-            case ..<100_000_000: decimals(n / 1_000_000, 1) + "M"
-            case ..<1_000_000_000: count(n / 1_000_000) + "M"
-            default: decimals(n / 1_000_000_000, 1) + "B"
-            }
-        }
-        return switch n {
-        case ..<10_000: count(n)
-        case ..<100_000: decimals(n / 10_000, 1) + " 万" // 只有中文用
-        case ..<100_000_000: count((n / 10_000).rounded(.down)) + " 万" // 只有中文用
-        default: decimals(n / 100_000_000, 1) + " 亿" // 只有中文用
+        func one(_ unit: Int) -> String { "\(n / unit).\(n % unit * 10 / unit)" }
+        func whole(_ unit: Int) -> String { count(Double(n / unit)) }
+        return switch (Language.isChinese, n) {
+        case (true, ..<10_000), (false, ..<1_000): whole(1)
+        case (true, ..<100_000): one(10_000) + " 万" // 只有中文用
+        case (true, ..<100_000_000): whole(10_000) + " 万" // 只有中文用
+        case (true, _): one(100_000_000) + " 亿" // 只有中文用
+        case (_, ..<100_000): one(1_000) + "K"
+        case (_, ..<1_000_000): whole(1_000) + "K"
+        case (_, ..<100_000_000): one(1_000_000) + "M"
+        case (_, ..<1_000_000_000): whole(1_000_000) + "M"
+        default: one(1_000_000_000) + "B"
         }
     }
 
@@ -107,25 +111,30 @@ public enum Format {
 
     static func minutes(_ seconds: TimeInterval) -> Int { max(0, Int((seconds / 60).rounded(.down))) }
 
-    /// 把几小段连起来，空的跳过。中文用逗号，英文用点隔开，免得大小写别扭。
+    /// 英文的半句放到开头时，第一个字母大写。
+    public static func capital(_ text: String) -> String { Language.isChinese ? text : text.prefix(1).uppercased() + text.dropFirst() }
+
+    /// 几个半句连成一行，空的跳过。
     public static func join(_ parts: String...) -> String { join(parts) }
-    public static func join(_ parts: [String]) -> String { parts.filter { !$0.isEmpty }.joined(separator: Language.isChinese ? "，" : " · ") }
+    public static func join(_ parts: [String]) -> String { capital(parts.filter { !$0.isEmpty }.joined(separator: Language.isChinese ? "，" : ", ")) }
 
-    /// 几个名字并列：甲、乙。
-    public static func list(_ names: [String]) -> String { names.joined(separator: Language.isChinese ? "、" : ", ") }
+    /// 加上句号。
+    static func stop(_ text: String) -> String { text.isEmpty ? "" : text + (Language.isChinese ? "。" : ".") }
 
-    /// 连成一句话：中文逗号连着，句号收尾；英文每段各是一句。
-    public static func sentence(_ parts: String...) -> String {
+    /// 提醒的正文：中文的半句用逗号连成一句，英文每个半句各成一句。
+    static func clauses(_ parts: String...) -> String {
         let parts = parts.filter { !$0.isEmpty }
-        guard !parts.isEmpty else { return "" }
-        return Language.isChinese ? parts.joined(separator: "，") + "。" : parts.joined(separator: ". ") + "."
+        return Language.isChinese ? stop(parts.joined(separator: "，")) : parts.map { stop(capital($0)) }.joined(separator: " ")
     }
 
     /// 几句话接在一起，英文句子之间空一格。
     public static func paragraph(_ sentences: String...) -> String { sentences.filter { !$0.isEmpty }.joined(separator: Language.isChinese ? "" : " ") }
 
-    /// 放在句子中间时，英文开头不大写。
-    static func inline(_ text: String) -> String { Language.isChinese ? text : text.prefix(1).lowercased() + text.dropFirst() }
+    /// 几个名字并列：甲、乙；A, B and C。
+    public static func list(_ names: [String]) -> String {
+        guard !Language.isChinese, names.count > 1 else { return names.joined(separator: "、") }
+        return names.dropLast().joined(separator: ", ") + " and " + names.last!
+    }
 }
 
 /// 某个时区里的日历，只做界面上要的几件事。

@@ -64,18 +64,18 @@ public struct Alert: Codable, Hashable, Sendable {
     public func text(_ overview: Overview, now: Date, zone: TimeZone = .current) -> (title: String, body: String) {
         let name = account.title
         let state = overview.tools.first { $0.account == account }?.windows.first { $0.kind == window }
-        let back = resetsAt.flatMap { $0 > now ? Format.clock($0, now: now, zone: zone, .reset) : nil } ?? ""
+        let resets = resetsAt.flatMap { $0 > now ? Format.clock($0, now: now, zone: zone, .resets) : nil } ?? ""
         let other = overview.advice.switchTo.flatMap { $0 == account ? nil : $0.title }
         switch level {
         case .back: return (L("\(name) 额度回来了"), L("\(window.quota)已重置，可以接着用。"))
-        case .gone: return (L("\(name) 用完了"), Format.paragraph(Format.sentence(L("\(window.quota)用完了"), back), other.map { L("可以先换 \($0)。") } ?? ""))
+        case .gone: return (L("\(name) 用完了"), Format.paragraph(Format.clauses(L("\(window.quota)用完了"), resets), other.map { L("可以先换 \($0)。") } ?? ""))
         case .soon, .low:
             // 两次读数之间可能一下跳过好几个点，通知里写真实的剩余，不写档位
             let left = Format.percent(state?.leftPercent ?? Double(100 - level.rawValue))
-            let fate = state.flatMap { $0.forecast.outlook == .runsOut ? $0.forecast.runsOutAt : nil }
-                .map { L("照现在的速度 \(Format.inline(Format.clock($0, now: now, zone: zone, .runsOut)))") } ?? ""
+            let pace = state.flatMap { $0.forecast.outlook == .runsOut ? $0.forecast.runsOutAt : nil }
+                .map { L("照现在的速度 \(Format.clock($0, now: now, zone: zone, .runsOut))") } ?? ""
             return (level == .low ? L("\(name) 只剩 \(left)% 了") : L("\(name) 快用完了"),
-                    Format.paragraph(Format.sentence(L("\(window.quota)剩 \(left)%"), fate, back), other.map { L("中间可以先换 \($0)。") } ?? ""))
+                    Format.paragraph(Format.clauses(L("\(window.quota)剩 \(left)%"), pace, resets), other.map { L("中间可以先换 \($0)。") } ?? ""))
         }
     }
 }
