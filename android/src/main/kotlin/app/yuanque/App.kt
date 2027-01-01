@@ -1,0 +1,53 @@
+package app.yuanque
+
+import android.app.Application
+import android.content.Context
+import app.yuanque.data.Hub
+import app.yuanque.data.KeystoreVault
+import app.yuanque.data.Phone
+import app.yuanque.data.Snapshot
+import app.yuanque.data.Store
+import app.yuanque.live.Bells
+import app.yuanque.live.Notices
+import app.yuanque.live.SyncWorker
+import app.yuanque.live.QuotaTile
+import app.yuanque.view.Maker
+import app.yuanque.widget.Widget
+import app.yuanque.words.wordingOf
+import app.yuliang.forecast.Alert
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import java.io.File
+import kotlin.time.Clock
+
+open class App : Application() {
+    /** 页面关掉以后，点过的开关、正在存的 Key 也要做完。 */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val hub: Hub by lazy { Hub(Store(File(filesDir, "data"), KeystoreVault), HttpClient(OkHttp), Phone.Real(this)).also { it.onChange = ::spread } }
+
+    override fun onCreate() {
+        super.onCreate()
+        Notices.channels(this)
+        SyncWorker.schedule(this)
+    }
+
+    /** 语言随时可能在系统设置里换掉，所以每次现拿。 */
+    fun maker(): Maker = Maker(wordingOf(this))
+
+    /** 数据变了：提醒、倒计时、小组件、快捷设置一起更新，再定好下一次醒来的时间。 */
+    private suspend fun spread(s: Snapshot, alerts: List<Alert>) {
+        val now = Clock.System.now()
+        Notices.alert(this, s, alerts, now)
+        Notices.live(this, s, now)
+        Widget.refresh(this)
+        QuotaTile.refresh(this)
+        Bells.set(this, s, now)
+    }
+
+    companion object {
+        fun of(context: Context): App = context.applicationContext as App
+    }
+}

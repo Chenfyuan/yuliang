@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 桌面图标、小组件列表和快捷设置，由系统直接拿去显示 -->
+    <string name="app_name">圆缺</string>
+    <string name="widget_one">一个账户</string>
+    <string name="widget_one_note">还能用多久，到点该换谁</string>
+    <string name="widget_ahead">接下来 6 小时</string>
+    <string name="widget_ahead_note">每个工具什么时候有得用，什么时候要等</string>
+    <string name="widget_all">全部账户</string>
+    <string name="widget_all_note">每个账户一行，剩多少、什么时候重置</string>
+    <string name="tile">圆缺</string>
+</resources>

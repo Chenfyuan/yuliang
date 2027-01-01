@@ -1,0 +1,251 @@
+package app.yuanque.widget
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.LocalSize
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.appWidgetBackground
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
+import androidx.glance.action.clickable
+import androidx.glance.background
+import androidx.glance.currentState
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
+import androidx.glance.state.PreferencesGlanceStateDefinition
+import androidx.glance.text.FontWeight
+import app.yuanque.App
+import app.yuanque.MainActivity
+import app.yuanque.data.Snapshot
+import app.yuanque.view.AccountView
+import app.yuanque.view.Board
+import app.yuanque.view.Maker
+import app.yuanque.view.Mood
+import app.yuanque.view.WidgetFace
+import app.yuanque.words.A
+import app.yuanque.words.wordingOf
+import app.yuliang.words.Wording
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+/** 小组件要的东西都在这里，预览时换成编出来的。 */
+class Glimpse(val board: Board, val face: WidgetFace, val wall: Boolean, val fresh: Boolean, val say: Wording)
+
+fun glimpse(s: Snapshot, now: Instant, maker: Maker, say: Wording) = Glimpse(maker.board(s, now), s.settings.face, s.settings.wallpaper, s.fresh, say)
+
+abstract class Widget : GlanceAppWidget() {
+    override val sizeMode: SizeMode = SizeMode.Exact
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val app = App.of(context)
+        app.hub.ready()
+        provideContent {
+            val s by app.hub.state.collectAsState()
+            val g = remember(s) { glimpse(s!!, Clock.System.now(), app.maker(), wordingOf(app)) }
+            Frame(g) { Body(g) }
+        }
+    }
+
+    @Composable abstract fun Body(g: Glimpse)
+
+    companion object {
+        val ACCOUNT = stringPreferencesKey("account")
+
+        suspend fun refresh(context: Context) { OneWidget().updateAll(context); AheadWidget().updateAll(context); AllWidget().updateAll(context) }
+    }
+}
+
+/** 点小组件进圆缺，说的是哪个账户就直接到哪个账户。 */
+@Composable
+internal fun GlanceModifier.opens(account: String? = null): GlanceModifier {
+    val context = androidx.glance.LocalContext.current
+    val intent: Intent = MainActivity.intent(context, account).setData(Uri.parse("yuanque://widget/${Uri.encode(account.orEmpty())}"))
+    return clickable(actionStartActivity(intent))
+}
+
+@Composable
+internal fun Frame(g: Glimpse, content: @Composable () -> Unit) = Box(
+    GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(26.dp).background(paint(g.wall).card).opens(),
+) {
+    if (g.fresh) Box(GlanceModifier.fillMaxSize().padding(16.dp), Alignment.Center) { Say(g.say[A.WIDGET_WAIT], 14, paint(g.wall).text2, lines = 3, center = true) } else content()
+}
+
+/** 小：一个账户。没指定就是最近在用、最要紧的那个。 */
+class OneWidget : Widget() {
+    override val stateDefinition = PreferencesGlanceStateDefinition
+
+    @Composable
+    override fun Body(g: Glimpse) {
+        val chosen = currentState<Preferences>()[ACCOUNT]
+        One(g, chosen?.let(g.board::account) ?: g.board.account(g.board.head.account.orEmpty()) ?: g.board.accounts.firstOrNull())
+    }
+}
+
+@Composable
+internal fun One(g: Glimpse, a: AccountView?) {
+    val p = paint(g.wall)
+    val q = a?.main
+    if (a == null) { Box(GlanceModifier.fillMaxSize().padding(16.dp), Alignment.Center) { Say(g.board.head.first, 14, p.text2, lines = 3, center = true) }; return }
+    val size = LocalSize.current
+    val box = GlanceModifier.fillMaxSize().opens(a.id).padding(horizontal = 16.dp, vertical = 15.dp)
+    if (q == null) Column(box) {
+        Header(a, p, size.width.value.toInt() - 32)
+        Spacer(GlanceModifier.defaultWeight())
+        Say(a.note, 13, p.text2)
+        Say(a.money ?: "", 25, p.text, FontWeight.Medium)
+    } else if (g.face == WidgetFace.LEFT) Column(box, Alignment.Vertical.CenterVertically, Alignment.Horizontal.CenterHorizontally) {
+        val ring = minOf(size.width.value - 48, size.height.value - 68).coerceIn(48f, 120f).toInt()
+        Ring(q.left, ring, ring / 13f, p, p.of(q.mood, a.faded)) { Say(q.percent, ring / 4, p.text, FontWeight.Medium, center = true) }
+        Spacer(GlanceModifier.height(9.dp))
+        Say(a.title, 14, p.text, FontWeight.Medium, center = true)
+    } else Column(box) {
+        Header(a, p, size.width.value.toInt() - 32)
+        Spacer(GlanceModifier.defaultWeight())
+        Say(q.lead, 13, p.text2)
+        Say(q.hero, if (q.hero.length > 11) 20 else 25, p.text, FontWeight.Medium)
+        Say(q.tail, 13, if (q.mood == Mood.OK || a.faded) p.text2 else p.of(q.mood, false), lines = if (size.height > 150.dp) 2 else 1)
+    }
+}
+
+@Composable
+private fun Header(a: AccountView, p: Paint, width: Int) = Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    val q = a.main
+    if (q != null) { Ring(q.left, 22, 2.4f, p, p.of(q.mood, a.faded)); Spacer(GlanceModifier.width(8.dp)) }
+    Say(if (a.label != null && width < 150) a.label else a.title, 14, p.text, FontWeight.Medium, GlanceModifier.defaultWeight())
+}
+
+/** 中：一句结论，下面是接下来 6 小时。 */
+class AheadWidget : Widget() {
+    @Composable override fun Body(g: Glimpse) = Ahead(g)
+}
+
+@Composable
+internal fun Ahead(g: Glimpse) {
+    val p = paint(g.wall)
+    val size = LocalSize.current
+    val about = g.board.accounts.firstOrNull { it.id == g.board.head.account } ?: g.board.quotas.firstOrNull()
+    if (g.board.lanes.isEmpty() || about?.main == null) { Short(g); return }
+    if (g.face == WidgetFace.LEFT) { Rings(g); return }
+    val q = about.main!!
+    Column(GlanceModifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 15.dp)) {
+        Say("${about.title} ${q.lead}", 13, p.text2)
+        Say(q.hero, 26, p.text, FontWeight.Medium)
+        Spacer(GlanceModifier.defaultWeight())
+        // 一行 21，标题占去 52；放不下的不画半截
+        val rows = ((size.height.value - 30 - 54) / 21).toInt().coerceIn(1, g.board.lanes.size)
+        val label = if (size.width < 260.dp) 76 else 92
+        val busy = g.board.lanes.filter { it.stretches.size > 1 }
+        val lanes = g.board.lanes.filter { it in busy.take(rows) || it in (g.board.lanes - busy.toSet()).take((rows - busy.size).coerceAtLeast(0)) }
+        Row(GlanceModifier.fillMaxWidth().semantics { contentDescription = g.board.lanes.joinToString { it.spoken } }, verticalAlignment = Alignment.CenterVertically) {
+            Column(GlanceModifier.width(label.dp)) { lanes.forEach { Box(GlanceModifier.height(21.dp), Alignment.CenterStart) { Say(it.name, 12, p.text) } } }
+            Lanes(lanes, g.board.ticks, size.width.value.toInt() - 36 - label, 21, p)
+        }
+    }
+}
+
+/** 没有时间线可画时：两行标题加一句说明。 */
+@Composable
+private fun Short(g: Glimpse) = paint(g.wall).let { p ->
+    Column(GlanceModifier.fillMaxSize().padding(18.dp), Alignment.Vertical.CenterVertically) {
+        Say(g.board.head.first, 20, p.text, FontWeight.Medium)
+        g.board.head.second?.let { Say(it, 20, p.text, FontWeight.Medium) }
+        Spacer(GlanceModifier.height(4.dp))
+        Say(g.board.head.detail, 13, p.text2, lines = 2)
+    }
+}
+
+/** 中，“还剩多少”：几个圆环排一排。 */
+@Composable
+private fun Rings(g: Glimpse) {
+    val p = paint(g.wall)
+    val size = LocalSize.current
+    val n = ((size.width.value - 20) / 92).toInt().coerceIn(1, 4)
+    val ring = (size.height.value - 78).coerceIn(44f, 76f).toInt()
+    Row(GlanceModifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        g.board.quotas.take(n).forEach { a ->
+            val q = a.main!!
+            Column(GlanceModifier.defaultWeight().opens(a.id), horizontalAlignment = Alignment.CenterHorizontally) {
+                Ring(q.left, ring, ring / 14f, p, p.of(q.mood, a.faded)) { Say(q.percent, ring / 4, p.text, FontWeight.Medium, center = true) }
+                Spacer(GlanceModifier.height(8.dp))
+                Say(a.label ?: a.name, 13, p.text, FontWeight.Medium, center = true)
+                Say(if (q.mood == Mood.OK || a.faded) q.title else q.fate, 12, if (q.mood == Mood.OK || a.faded) p.text2 else p.of(q.mood, false), center = true)
+            }
+        }
+    }
+}
+
+/** 大：结论、每个账户一行、余额。 */
+class AllWidget : Widget() {
+    @Composable override fun Body(g: Glimpse) = All(g)
+}
+
+@Composable
+internal fun All(g: Glimpse) {
+    val p = paint(g.wall)
+    val size: DpSize = LocalSize.current
+    val money = g.board.money.take(if (size.width < 320.dp) 2 else 3)
+    val room = size.height.value - 32 - 50 - (if (money.isEmpty()) 0 else 24)
+    val rows = (room / 50).toInt().coerceAtLeast(0)
+    Column(GlanceModifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)) {
+        Say(g.board.head.rough, 17, p.text, FontWeight.Medium)
+        Say(g.board.head.detail, 13, p.text2)
+        Spacer(GlanceModifier.defaultWeight())
+        g.board.quotas.take(rows).forEach { a ->
+            val q = a.main!!
+            Row(GlanceModifier.fillMaxWidth().height(50.dp).opens(a.id), verticalAlignment = Alignment.CenterVertically) {
+                Ring(q.left, 32, 2.6f, p, p.of(q.mood, a.faded)) { Glyph(a.glyph, 14, if (a.faded) p.text3 else p.text) }
+                Spacer(GlanceModifier.width(13.dp))
+                Column(GlanceModifier.defaultWeight()) {
+                    Say(a.title, 15, if (a.faded) p.text2 else p.text, FontWeight.Medium)
+                    Say(a.note, 13, p.text2)
+                }
+                Spacer(GlanceModifier.width(8.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    Say(q.percent, 19, if (a.faded) p.text2 else p.text, FontWeight.Medium)
+                    Say(if (a.faded) q.resets else q.fate, 13, if (q.mood == Mood.OK || a.faded) p.text2 else p.of(q.mood, false))
+                }
+            }
+        }
+        if (money.isNotEmpty()) {
+            Spacer(GlanceModifier.defaultWeight())
+            Row(GlanceModifier.fillMaxWidth().height(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                money.forEachIndexed { i, a ->
+                    if (i > 0) Spacer(GlanceModifier.width(18.dp))
+                    Say(a.label ?: a.name, 13, p.text2)
+                    Spacer(GlanceModifier.width(6.dp))
+                    Say(a.money!!, 13, p.text, FontWeight.Medium)
+                }
+            }
+        }
+    }
+}
+
+class OneReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget = OneWidget() }
+class AheadReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget = AheadWidget() }
+class AllReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget = AllWidget() }

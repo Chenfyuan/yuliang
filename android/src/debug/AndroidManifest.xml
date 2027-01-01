@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 只在调试包里：用和设计图一样的数字打开任意一页，方便截图对照 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name=".PreviewActivity" android:exported="true" android:launchMode="singleTask" />
+    </application>
+</manifest>
