@@ -12,7 +12,7 @@ public struct WindowState: Equatable, Sendable {
 }
 
 public struct ToolState: Equatable, Sendable {
-    public let account: AccountID
+    public let account: AccountKey
     public let windows: [WindowState]
     public let observedAt: Date
     public let stale: Bool
@@ -29,7 +29,7 @@ public struct ToolState: Equatable, Sendable {
 }
 
 public struct BalanceState: Equatable, Sendable {
-    public let account: AccountID
+    public let account: AccountKey
     public let amount: Double
     public let unit: String
     public let observedAt: Date
@@ -50,10 +50,10 @@ public struct Advice: Equatable, Sendable {
     }
 
     public var kind: Kind
-    public var tool: AccountID?
+    public var tool: AccountKey?
     public var runsOutAt: Date?
     public var backAt: Date?
-    public var switchTo: AccountID?
+    public var switchTo: AccountKey?
 
     static func of(_ tools: [ToolState], now: Date) -> Advice {
         guard !tools.isEmpty else { return Advice(kind: .empty) }
@@ -91,21 +91,21 @@ public struct Overview: Equatable, Sendable {
     public let advice: Advice
     public let updatedAt: Date?
     /// 有以前的读数，但现在问不到的账户。数字照样给出来，只是不拿来算该用谁。
-    public let unreadable: [AccountID]
+    public let unreadable: [AccountKey]
 
     /// 现在问得到的。
     public var readable: [ToolState] { tools.filter { !unreadable.contains($0.account) } }
 
-    public init(_ history: [Reading], now: Date, unreadable isLost: (AccountID) -> Bool = { _ in false }) {
-        let past = history.filter { $0.observedAt <= now }
-        let byAccount = Dictionary(grouping: past, by: \.account)
+    /// accounts 的顺序就是显示的顺序，每个账户带着自己的读数。
+    public init(_ accounts: [(key: AccountKey, readings: [Reading])], now: Date, unreadable isLost: (AccountKey) -> Bool = { _ in false }) {
         var tools: [ToolState] = [], balances: [BalanceState] = []
-        for account in byAccount.keys.sorted() {
-            let readings = byAccount[account]!
+        for (account, history) in accounts {
+            let readings = history.filter { $0.observedAt <= now }
             if account.provider.isPrepaid {
-                for group in Dictionary(grouping: readings.filter { $0.window == .balance }, by: \.unit).values {
+                let wallets = Dictionary(grouping: readings.filter { $0.window == .balance }, by: { $0.unit ?? "USD" })
+                for (unit, group) in wallets.sorted(by: { $0.key < $1.key }) {
                     let latest = group.max { $0.observedAt < $1.observedAt }!
-                    if let amount = latest.balance { balances.append(BalanceState(account: account, amount: amount, unit: latest.unit ?? "USD", observedAt: latest.observedAt)) }
+                    if let amount = latest.balance { balances.append(BalanceState(account: account, amount: amount, unit: unit, observedAt: latest.observedAt)) }
                 }
                 continue
             }
@@ -125,10 +125,10 @@ public struct Overview: Equatable, Sendable {
         }
         let lost = tools.map(\.account).filter(isLost)
         self.tools = tools
-        self.balances = balances.sorted { ($0.account, $0.unit) < ($1.account, $1.unit) }
+        self.balances = balances
         self.unreadable = lost
         self.advice = Advice.of(tools.filter { !lost.contains($0.account) }, now: now)
-        self.updatedAt = history.map(\.observedAt).max()
+        self.updatedAt = (tools.map(\.observedAt) + balances.map(\.observedAt)).max()
     }
 
     /// 一点没用时，服务端给的重置时间总是“现在起满一个窗口”，每问一次都往后挪。
@@ -141,6 +141,6 @@ public struct Overview: Equatable, Sendable {
 
     private static func lastRise(_ readings: [Reading]) -> Date? {
         let sorted = readings.sorted { $0.observedAt < $1.observedAt }
-        return zip(sorted, sorted.dropFirst()).last { before, next in (next.usedShare ?? 0) > (before.at(next.observedAt).usedShare ?? 0) }?.1.observedAt
+        return sorted.indices.dropFirst().last { (sorted[$0].usedShare ?? 0) > (sorted[$0 - 1].at(sorted[$0].observedAt).usedShare ?? 0) }.map { sorted[$0].observedAt }
     }
 }

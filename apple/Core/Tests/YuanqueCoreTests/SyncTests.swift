@@ -8,10 +8,10 @@ import Testing
     /// 用仓库里给各平台共用的那份例子。认不出的服务只跳过那一条。
     @Test func readsTheSharedExample() throws {
         let state = try #require(SyncState(Data(contentsOf: example)))
-        #expect(state.name == "书房电脑" && state.os == "windows" && state.cursor == "7f3a:42" && state.devices.map(\.system) == ["Windows"])
-        #expect(state.accounts.map(\.account) == [claude, AccountID(.claudeCode, "公司"), codex, AccountID(.openRouter)])
-        #expect(state.accounts[0].plan == "Max" && state.accounts[0].from == ["书房电脑"])
-        #expect(state.readings.count == 7 && state.usage.map(\.tokens) == [184_320, 9_321, 70_211] && state.ranOut.count == 1)
+        #expect(state.name == "书房电脑" && state.os == "windows" && state.cursor == "7f3a:42" && state.devices.map(\.system) == ["Windows", "Mac"])
+        #expect(state.accounts.map(\.provider) == [.claudeCode, .claudeCode, .claudeCode, .codex, .kiro, .openRouter] && state.accounts.map(\.name) == [nil, "公司", "公司", nil, nil, nil])
+        #expect(state.accounts.map(\.trouble) == [nil, nil, .otherProvider, .signedOut, .failed, nil] && state.accounts[2].from == "公司的 Mac")
+        #expect(state.readings.count == 8 && state.usage.map(\.tokens) == [184_320, 9_321, 679, 70_211] && state.ranOut.count == 1)
         #expect(SyncState(Data(#"{"name":"x","readings":"wrong"}"#.utf8))?.readings == [])
         #expect(SyncState(Data("[]".utf8)) == nil)
     }
@@ -45,7 +45,7 @@ import Testing
         let token = try await SyncApi(http, address: address, token: nil).claim(code: "K7QMR2XW9D", name: "我的手机", os: "ios")
         let api = SyncApi(http, address: address, token: token)
         let state = try await api.state(after: nil)
-        #expect(state.readings.count == 7)
+        #expect(state.readings.count == 8)
         #expect(try await api.state(after: state.cursor).readings.isEmpty)
         #expect(try await api.pair().code == "K7QMR2XW9D")
         await #expect(throws: ApiError(401, "令牌不对，或者已经被吊销")) { _ = try await SyncApi(http, address: address, token: "x").state(after: nil) }
@@ -54,8 +54,8 @@ import Testing
 
     /// 推出去的只有数字、时间、套餐名和用户自己起的名字。
     @Test func pushHoldsOnlyNumbers() {
-        let push = SyncPush(device: DeviceInfo(name: "我的 Mac", os: "mac"), accounts: [TrackedAccount(claude, plan: "Max")], readings: [of(claude, .week, 3)], usage: [Spend(claude, hour: now, tokens: 5)])
+        let push = SyncPush(device: DeviceInfo(name: "我的 Mac", os: "mac"), accounts: [SyncAccount(Tracked(claude, key(claude)!, plan: "Max", problem: "私事"))], readings: [of(claude, .week, 3)], usage: [Spend(claude, hour: now, tokens: 5)])
         let text = String(decoding: Wire.encode(push), as: UTF8.self)
-        #expect(text.contains(#""device":{"name":"我的 Mac","os":"mac"}"#) && text.contains(#""hour":"2027-01-15T06:20:00Z""#) && !text.contains("ranOut"))
+        #expect(text.contains(#""device":{"name":"我的 Mac","os":"mac"}"#) && text.contains(#""hour":"2027-01-15T06:20:00Z""#) && !text.contains("ranOut") && !text.contains("私事"))
     }
 }

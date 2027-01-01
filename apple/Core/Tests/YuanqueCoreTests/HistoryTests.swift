@@ -40,15 +40,12 @@ import Testing
 
     /// 别的平台和后端写的就是这个样子，一个字段都不能变。
     @Test func wireFormatMatchesTheOtherApps() throws {
-        let text = #"{"provider":"CLAUDE_CODE","window":"FIVE_HOUR","observedAt":"2027-01-15T06:20:00.123Z","source":"CLAUDE_STATUS_LINE","usedPercent":41.5,"resetsAt":"2027-01-15T07:46:00Z"}"#
+        let text = #"{"account":"claude","window":"FIVE_HOUR","observedAt":"2027-01-15T06:20:00.123Z","source":"CLAUDE_STATUS_LINE","usedPercent":41.5,"resetsAt":"2027-01-15T07:46:00Z"}"#
         let reading = try #require(Wire.decode(Reading.self, from: Data(text.utf8)))
-        #expect(reading.account == claude && reading.window == .fiveHour && reading.usedPercent == 41.5)
+        #expect(reading.account == "claude" && reading.window == .fiveHour && reading.usedPercent == 41.5)
         let fields = { (s: String) in try #require(try JSONSerialization.jsonObject(with: Data(s.utf8)) as? NSDictionary) }
         #expect(try fields(Wire.line(reading)) == fields(text))
-        #expect(Wire.lines(Reading.self, in: text + "\n{\"provider\":\"SOMETHING_NEW\"}\nbroken\n").count == 1)
-        let named = Reading(AccountID(.claudeCode, "公司"), .week, at: now, from: .officialApi, usedPercent: 1)
-        #expect(Wire.line(named).contains("\"account\":\"公司\""))
-        #expect(Wire.decode(Reading.self, from: Wire.encode(named)) == named)
+        #expect(Wire.lines(Reading.self, in: text + "\n{\"account\":\"x\",\"window\":\"SOMETHING_NEW\"}\nbroken\n").count == 1)
     }
 
     @Test func instants() {
@@ -66,28 +63,34 @@ import Testing
         let used = [of(claude, .fiveHour, 100, ago: min(30), in: hours(1)), of(claude, .fiveHour, 100, ago: min(20), in: hours(1)),
                     of(claude, .fiveHour, 99, ago: hours(5), in: -hours(4)), of(claude, .fiveHour, 100, ago: hours(7), in: -hours(4))]
         #expect(RanOut.join(RanOut.found(in: used)).count == 2)
-        #expect(RanOutSummary(RanOut.found(in: [used[0]]), .week, since: now - days(20), now: now, zone: singapore).note == "都是 Claude Code 的 5 小时额度")
-        #expect(RanOutSummary([], .week, since: now - days(20), now: now, zone: singapore).note == "一直够用")
-        #expect(RanOutSummary([], .week, since: now - days(1), now: now, zone: singapore).note == "从昨天数起")
-        #expect(RanOutSummary([], .month, since: now - days(4), now: now, zone: singapore).note == "从 1 月 11 日数起")
+        // 两台电脑报的同一次只算一次
+        var other = used[0]
+        other.account = work
+        #expect(RanOut.join(RanOut.found(in: [used[0], other])).count == 2 && RanOut.join(RanOut.found(in: [used[0], other])) { _ in 0 }.count == 1)
+        func say(_ r: [(String, WindowKind, TimeInterval)], _ range: UsageRange = .week, since: TimeInterval = days(20)) -> String {
+            RanOutSummary(r.map { (key($0.0)!, $0.1, now - $0.2) }, range, since: now - since, now: now, zone: singapore).note
+        }
+        #expect(say([(claude, .fiveHour, 0)]) == "都是 Claude Code 的 5 小时额度")
+        #expect(say([(claude, .fiveHour, 0), (codex, .week, 0), (claude, .week, 5)]) == "Claude Code 2 次，Codex 1 次")
+        #expect(say([]) == "一直够用" && say([], since: days(1)) == "从昨天数起" && say([], .month, since: days(4)) == "从 1 月 11 日数起")
     }
 
     @Test func usageReportAddsUpByDayAndHour() {
-        func s(_ p: AccountID, _ ago: Double, _ tokens: Int) -> Spend { Spend(p, hour: now - hours(ago), tokens: tokens) }
+        func s(_ p: String, _ ago: Double, _ tokens: Int) -> Spend { Spend(p, hour: now - hours(ago), tokens: tokens) }
         // now 是新加坡 1 月 15 日（周五）14:20
         let spends = [s(claude, 1, 400), s(codex, 2, 100), s(claude, 24, 300), s(claude, 24 * 8, 200), s(claude, 12, 200)]
-        let week = UsageReport(spends, .week, now: now, zone: singapore)
+        let week = UsageReport(spends, keys, .week, now: now, zone: singapore)
         #expect(week.bars.map(\.label) == ["周六", "周日", "周一", "周二", "周三", "周四", "今天"])
-        #expect(week.providers == [.claudeCode, .codex])
+        #expect(week.accounts == [key(claude), key(codex)])
         #expect(week.total == 1000 && week.dailyAverage == 142)
         #expect(week.bars.last?.parts == [600, 100])
         #expect(week.busiest?.from == 12 && week.busiest?.text == "12:00 到 15:00")
         #expect(UsageReport.tenths(week.busiest!.share) == "八成")
-        #expect(UsageReport(spends, .month, now: now, zone: singapore).total == 1200)
-        let today = UsageReport(spends, .today, now: now, zone: singapore)
+        #expect(UsageReport(spends, keys, .month, now: now, zone: singapore).total == 1200)
+        let today = UsageReport(spends, keys, .today, now: now, zone: singapore)
         #expect(today.bars.count == 24 && today.total == 700 && today.bars[13].title == "13:00 到 14:00")
-        #expect(UsageReport([], .week, now: now, zone: singapore).busiest == nil)
-        let sample = UsageReport(Sample.usage(now, zone: singapore), .week, now: now, zone: singapore)
+        #expect(UsageReport([], keys, .week, now: now, zone: singapore).busiest == nil)
+        let sample = UsageReport(Sample.usage(now, zone: singapore), Sample.state(now).names, .week, now: now, zone: singapore)
         #expect(sample.bars.allSatisfy { $0.total > 0 })
         #expect(sample.scale.top >= sample.bars.map(\.total).max()! && (2 ... 5).contains(sample.scale.top / sample.scale.step))
     }

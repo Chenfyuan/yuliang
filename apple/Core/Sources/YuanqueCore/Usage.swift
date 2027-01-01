@@ -2,18 +2,12 @@ import Foundation
 
 /// 某个账户在某个钟头里用了多少 token。
 public struct Spend: Codable, Hashable, Sendable {
-    public var provider: Provider
-    public var name: String?
+    /// 账户的编号。
+    public var account: String
     public var hour: Date
     public var tokens: Int
 
-    public var account: AccountID { AccountID(provider, name) }
-
-    enum CodingKeys: String, CodingKey { case provider, name = "account", hour, tokens }
-
-    public init(_ account: AccountID, hour: Date, tokens: Int) {
-        (self.provider, self.name, self.hour, self.tokens) = (account.provider, account.name, hour, tokens)
-    }
+    public init(_ account: String, hour: Date, tokens: Int) { (self.account, self.hour, self.tokens) = (account, hour, tokens) }
 }
 
 public enum UsageRange: Int, CaseIterable, Sendable, Identifiable {
@@ -27,7 +21,7 @@ public enum UsageRange: Int, CaseIterable, Sendable, Identifiable {
 
 /// 一段时间里用了多少，什么时候用的。
 public struct UsageReport: Equatable, Sendable {
-    /// 柱状图的一根。parts 的顺序和 providers 一样。
+    /// 柱状图的一根。parts 的顺序和 accounts 一样。
     public struct Bar: Equatable, Sendable, Identifiable {
         public let id: Int
         public let label: String
@@ -43,25 +37,30 @@ public struct UsageReport: Equatable, Sendable {
     }
 
     public let range: UsageRange
-    public let providers: [Provider]
+    /// 这段时间里用过的账户。
+    public let accounts: [AccountKey]
     public let bars: [Bar]
     public let total: Int
     public let dailyAverage: Int
     /// 用得最多的连续三个钟头，和它占总数的几成。没用过时是 nil。
     public let busiest: Busiest?
 
-    public init(_ spends: [Spend], _ range: UsageRange, now: Date, zone: TimeZone = .current) {
+    /// accounts 是编号和账户的对照，顺序就是显示的顺序。几台电脑上的同一个账户加在一起。
+    public init(_ spends: [Spend], _ accounts: [(id: String, key: AccountKey)], _ range: UsageRange, now: Date, zone: TimeZone = .current) {
         let day = Day(zone)
         let today = day.start(now)
         let first = day.add(1 - range.days, to: today)
-        let items = spends.filter { $0.hour >= first && $0.hour < day.add(1, to: today) }
-            .map { (provider: $0.provider, day: day.between(first, $0.hour), hour: day.hour($0.hour), tokens: $0.tokens) }
-        let providers = Provider.allCases.filter { p in items.contains { $0.provider == p } }
+        let names = Dictionary(accounts.map { ($0.id, $0.key) }) { a, _ in a }
+        let items = spends.filter { $0.hour >= first && $0.hour < day.add(1, to: today) }.compactMap { s in
+            names[s.account].map { (key: $0, day: day.between(first, s.hour), hour: day.hour(s.hour), tokens: s.tokens) }
+        }
+        let used = Set(items.map(\.key))
+        let shown = accounts.map(\.key).reduce(into: [AccountKey]()) { if used.contains($1), !$0.contains($1) { $0.append($1) } }
         func parts(_ match: (Int, Int) -> Bool) -> [Int] {
-            providers.map { p in items.filter { $0.provider == p && match($0.day, $0.hour) }.reduce(0) { $0 + $1.tokens } }
+            shown.map { key in items.filter { $0.key == key && match($0.day, $0.hour) }.reduce(0) { $0 + $1.tokens } }
         }
         self.range = range
-        self.providers = providers
+        self.accounts = shown
         bars = range == .today
             ? (0 ..< 24).map { h in Bar(id: h, label: h % 3 == 0 ? Day.time(h) : "", title: "\(Day.time(h)) 到 \(Day.time(h + 1))", parts: parts { $1 == h }) }
             : (0 ..< range.days).map { d in
@@ -107,24 +106,25 @@ public struct RanOutSummary: Equatable, Sendable {
     public let note: String
 
     /// since 是从什么时候开始有记录的。装上之前的不知道，要说清楚从哪天数起。
-    public init(_ items: [RanOut], _ range: UsageRange, since: Date?, now: Date, zone: TimeZone = .current) {
+    public init(_ items: [(key: AccountKey, window: WindowKind, at: Date)], _ range: UsageRange, since: Date?, now: Date, zone: TimeZone = .current) {
         let day = Day(zone)
         let from = day.add(1 - range.days, to: day.start(now))
         let times = items.filter { $0.at >= from }
         count = times.count
-        let kinds = Dictionary(grouping: times) { Alert($0.account, $0.window, .gone) }
-        let accounts = Dictionary(grouping: times, by: \.account).sorted { ($0.value.count, $1.key) > ($1.value.count, $0.key) }
-        if kinds.isEmpty {
+        let accounts = Dictionary(grouping: times, by: \.key)
+        if times.isEmpty {
             let since = since ?? now
-            note = since <= from + .day ? "一直够用" : switch day.between(since, now) {
-            case ...0: "从今天数起"
-            case 1: "从昨天数起"
-            default: "从 \(day.date(since))数起"
+            note = if since <= from + .day { "一直够用" } else {
+                switch day.between(since, now) {
+                case ...0: "从今天数起"
+                case 1: "从昨天数起"
+                default: "从 \(day.date(since))数起"
+                }
             }
-        } else if kinds.count == 1, let only = kinds.keys.first {
-            note = "都是 \(only.account.title) 的\(only.window.gap)\(only.window.quota)"
+        } else if accounts.count == 1, Set(times.map(\.window)).count == 1 {
+            note = "都是 \(times[0].key.title) 的\(times[0].window.gap)\(times[0].window.quota)"
         } else {
-            note = accounts.map { "\($0.key.title) \($0.value.count) 次" }.joined(separator: "，")
+            note = accounts.sorted { ($0.value.count, $1.key.title) > ($1.value.count, $0.key.title) }.map { "\($0.key.title) \($0.value.count) 次" }.joined(separator: "，")
         }
     }
 }

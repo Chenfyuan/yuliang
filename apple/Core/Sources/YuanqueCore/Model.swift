@@ -1,36 +1,60 @@
 import Foundation
 
-/// 支持的服务。写进文件和同步时用的名字和其他平台一致，几边才能互通。
+/// 支持的服务，顺序就是显示的顺序。写进文件和同步时用的名字见 docs/功能清单.md。
 public enum Provider: String, Codable, CaseIterable, Sendable {
     case claudeCode = "CLAUDE_CODE"
     case codex = "CODEX"
+    case grok = "GROK"
+    case copilot = "COPILOT"
     case kiro = "KIRO"
+    case miniMax = "MINIMAX"
+    case moonshot = "MOONSHOT"
+    case siliconFlow = "SILICONFLOW"
     case openRouter = "OPENROUTER"
     case deepSeek = "DEEPSEEK"
-
-    public static let metered: [Provider] = allCases.filter { !$0.isPrepaid }
-    public static let prepaid: [Provider] = allCases.filter(\.isPrepaid)
-
-    /// 只有余额，没有按时间重置的额度。
-    public var isPrepaid: Bool { self == .openRouter || self == .deepSeek }
-
-    /// 填 Key 就能直接查，不用电脑上装了什么。
-    public var usesKey: Bool { isPrepaid }
 
     public var name: String {
         switch self {
         case .claudeCode: "Claude Code"
         case .codex: "Codex"
+        case .grok: "Grok"
+        case .copilot: "GitHub Copilot"
         case .kiro: "Kiro"
+        case .miniMax: "MiniMax"
+        case .moonshot: "Kimi API"
+        case .siliconFlow: "硅基流动"
         case .openRouter: "OpenRouter"
         case .deepSeek: "DeepSeek"
         }
     }
+
+    /// 地方小时用的名字。
+    public var shortName: String {
+        switch self {
+        case .claudeCode: "Claude"
+        case .copilot: "Copilot"
+        default: name
+        }
+    }
+
+    /// 只有余额，没有按时间重置的额度。
+    public var isPrepaid: Bool { [.moonshot, .siliconFlow, .openRouter, .deepSeek].contains(self) }
+
+    /// 填 Key 就能直接查，手机上也能加。别的要问电脑上的官方程序。
+    public var usesKey: Bool { isPrepaid || self == .miniMax }
+
+    /// 国内版和国际版的账号、Key 互相不通，要让用户自己选。
+    public var hasRegions: Bool { [.miniMax, .moonshot, .siliconFlow].contains(self) }
+
+    /// 能不能分开登录几个账户。Kiro、Grok 和 Copilot 没找到官方的办法。
+    public var allowsMany: Bool { usesKey || self == .claudeCode || self == .codex }
+
+    public static let local: [Provider] = allCases.filter { !$0.usesKey }
+    public static let keyed: [Provider] = allCases.filter(\.usesKey)
 }
 
-/// 一个账户：哪个服务，加上用户起的名字。没有名字的是这个服务默认的那个账户。
-/// 名字相同就是同一个账户，几台电脑报来的会合在一起。
-public struct AccountID: Hashable, Sendable, Identifiable, Comparable {
+/// 界面上的一个账户：哪个服务，加上用户起的名字。几台电脑上这两样都相同的，当成一个显示。
+public struct AccountKey: Codable, Hashable, Sendable {
     public let provider: Provider
     public let name: String?
 
@@ -39,51 +63,41 @@ public struct AccountID: Hashable, Sendable, Identifiable, Comparable {
         self.name = name?.isEmpty == true ? nil : name
     }
 
-    /// 界面上写的名字：Claude Code，或者 Claude Code（公司）。
-    public var title: String { name.map { "\(provider.name)（\($0)）" } ?? provider.name }
-
-    public var id: String { name.map { "\(provider.rawValue)#\($0)" } ?? provider.rawValue }
-
-    public init?(id: String) {
-        let parts = id.split(separator: "#", maxSplits: 1).map(String.init)
-        guard let first = parts.first, let provider = Provider(rawValue: first) else { return nil }
-        self.init(provider, parts.count > 1 ? parts[1] : nil)
-    }
-
-    /// 服务按固定的顺序排，同一个服务里默认的账户在前。
-    public static func < (a: AccountID, b: AccountID) -> Bool {
-        let order = Provider.allCases
-        let (x, y) = (order.firstIndex(of: a.provider)!, order.firstIndex(of: b.provider)!)
-        return x != y ? x < y : (a.name ?? "") < (b.name ?? "")
-    }
+    /// Claude Code，或者 Claude Code · 公司。
+    public var title: String { name.map { "\(provider.name) · \($0)" } ?? provider.name }
+    public var shortTitle: String { name.map { "\(provider.shortName) · \($0)" } ?? provider.shortName }
 }
 
-extension AccountID: Codable {
-    public init(from decoder: any Decoder) throws {
-        let text = try decoder.singleValueContainer().decode(String.self)
-        guard let value = AccountID(id: text) else {
-            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "不认识的账户 \(text)"))
-        }
-        self = value
-    }
+public enum Region: String, Codable, CaseIterable, Sendable {
+    case china = "CN", global = "GLOBAL"
 
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(id)
-    }
+    public var label: String { self == .china ? "国内版" : "国际版" }
 }
 
-// 当字典的键时，写成一个对象，不写成一长串数组
-extension AccountID: CodingKeyRepresentable {
-    private struct Key: CodingKey {
-        let stringValue: String
-        var intValue: Int? { nil }
-        init(stringValue: String) { self.stringValue = stringValue }
-        init?(intValue: Int) { nil }
+/// 在这台设备上添加的一个账户。编号第一次添加时随机生成，以后不变，改名也不影响历史。
+public struct Account: Codable, Hashable, Sendable, Identifiable {
+    public let id: String
+    public let provider: Provider
+    public var name: String?
+    public var region: Region?
+    /// 分开登录时，官方程序的登录和设置放在哪个文件夹。空的就是它平时用的那个。
+    public var folder: String?
+
+    public init(_ provider: Provider, name: String? = nil, region: Region? = nil, folder: String? = nil, id: String = Account.newID()) {
+        (self.id, self.provider, self.name, self.region, self.folder) = (id, provider, name, region, folder)
     }
 
-    public var codingKey: any CodingKey { Key(stringValue: id) }
-    public init?(codingKey: some CodingKey) { self.init(id: codingKey.stringValue) }
+    public var key: AccountKey { AccountKey(provider, name) }
+
+    public static func newID() -> String { String((0 ..< 10).map { _ in "abcdefghijklmnopqrstuvwxyz0123456789".randomElement()! }) }
+
+    /// 名字 1 到 12 个字，同一个服务里不重名。可以用返回 nil，不然返回哪里不对。
+    public static func problem(with name: String, for provider: Provider, among others: [Account]) -> String? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty { return "起个名字，好和别的账户分开" }
+        if name.count > 12 { return "最多 12 个字" }
+        return others.contains { $0.provider == provider && $0.name == name } ? "已经有一个叫“\(name)”的了" : nil
+    }
 }
 
 public enum WindowKind: String, Codable, CaseIterable, Sendable {
@@ -129,10 +143,9 @@ public enum Source: String, Codable, Sendable {
 }
 
 /// 某个账户某个额度窗口在某一刻的读数。界面和提醒全部从读数算出来。
-public struct Reading: Hashable, Sendable {
-    public var provider: Provider
-    /// 用户给账户起的名字，默认的那个是空的。
-    public var name: String?
+public struct Reading: Codable, Hashable, Sendable {
+    /// 账户的编号。
+    public var account: String
     public var window: WindowKind
     public var observedAt: Date
     public var source: Source
@@ -143,15 +156,13 @@ public struct Reading: Hashable, Sendable {
     public var unit: String?
     public var resetsAt: Date?
 
-    public init(_ account: AccountID, _ window: WindowKind, at observedAt: Date, from source: Source, usedPercent: Double? = nil,
+    public init(_ account: String, _ window: WindowKind, at observedAt: Date, from source: Source, usedPercent: Double? = nil,
                 used: Double? = nil, limit: Double? = nil, balance: Double? = nil, unit: String? = nil, resetsAt: Date? = nil) {
-        (self.provider, self.name, self.window, self.observedAt, self.source) = (account.provider, account.name, window, observedAt, source)
+        (self.account, self.window, self.observedAt, self.source) = (account, window, observedAt, source)
         (self.usedPercent, self.used, self.limit, self.balance, self.unit, self.resetsAt) = (usedPercent, used, limit, balance, unit, resetsAt)
     }
 
     public static let staleAfter: TimeInterval = 30 * .minute
-
-    public var account: AccountID { AccountID(provider, name) }
 
     /// 已用比例，0 到 100。拿不到上限时是 nil。
     public var usedShare: Double? {
@@ -168,12 +179,6 @@ public struct Reading: Hashable, Sendable {
         if used != nil { copy.used = 0 }
         copy.resetsAt = nil
         return copy
-    }
-}
-
-extension Reading: Codable {
-    enum CodingKeys: String, CodingKey {
-        case provider, name = "account", window, observedAt, source, usedPercent, used, limit, balance, unit, resetsAt
     }
 }
 

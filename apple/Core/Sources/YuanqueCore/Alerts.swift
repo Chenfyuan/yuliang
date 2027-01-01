@@ -13,12 +13,12 @@ public struct Alert: Codable, Hashable, Sendable {
         public static func < (a: Level, b: Level) -> Bool { a.rawValue < b.rawValue }
     }
 
-    public var account: AccountID
+    public var account: AccountKey
     public var window: WindowKind
     public var level: Level
     public var resetsAt: Date?
 
-    public init(_ account: AccountID, _ window: WindowKind, _ level: Level, resetsAt: Date? = nil) {
+    public init(_ account: AccountKey, _ window: WindowKind, _ level: Level, resetsAt: Date? = nil) {
         (self.account, self.window, self.level, self.resetsAt) = (account, window, level, resetsAt)
     }
 
@@ -83,18 +83,14 @@ public struct Alert: Codable, Hashable, Sendable {
 
 /// 某个额度用完过一次。读数只留 9 天，这个留着，用量页看 30 天时才数得清。
 public struct RanOut: Codable, Hashable, Sendable {
-    public var provider: Provider
-    public var name: String?
+    /// 账户的编号。
+    public var account: String
     public var window: WindowKind
     public var at: Date
     public var resetsAt: Date?
 
-    public var account: AccountID { AccountID(provider, name) }
-
-    enum CodingKeys: String, CodingKey { case provider, name = "account", window, at, resetsAt }
-
-    public init(_ account: AccountID, _ window: WindowKind, at: Date, resetsAt: Date? = nil) {
-        (self.provider, self.name, self.window, self.at, self.resetsAt) = (account.provider, account.name, window, at, resetsAt)
+    public init(_ account: String, _ window: WindowKind, at: Date, resetsAt: Date? = nil) {
+        (self.account, self.window, self.at, self.resetsAt) = (account, window, at, resetsAt)
     }
 
     /// 从读数里找：已用比例到了 100% 的那几条。
@@ -102,12 +98,14 @@ public struct RanOut: Codable, Hashable, Sendable {
         readings.filter { ($0.usedShare ?? 0) >= 100 }.map { RanOut($0.account, $0.window, at: $0.observedAt, resetsAt: $0.resetsAt) }
     }
 
-    /// 同一个窗口里的合成一次。
-    public static func join(_ items: [RanOut]) -> [RanOut] {
+    /// 同一个窗口里的合成一次。几台电脑报的同一个账户也算同一次，key 说的是哪些编号算一个账户。
+    public static func join<Key: Hashable>(_ items: [RanOut], by key: (String) -> Key) -> [RanOut] {
         items.sorted { $0.at < $1.at }.reduce(into: []) { once, item in
-            if !once.contains(where: { $0.account == item.account && $0.window == item.window && same($0, item) }) { once.append(item) }
+            if !once.contains(where: { key($0.account) == key(item.account) && $0.window == item.window && same($0, item) }) { once.append(item) }
         }
     }
+
+    public static func join(_ items: [RanOut]) -> [RanOut] { join(items) { $0 } }
 
     private static func same(_ a: RanOut, _ b: RanOut) -> Bool {
         guard let x = a.resetsAt else { return b.at.timeIntervalSince(a.at) < .hour }

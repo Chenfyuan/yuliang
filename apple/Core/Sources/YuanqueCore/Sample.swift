@@ -2,14 +2,16 @@ import Foundation
 
 /// “先用示例数据看看”用的数字。不存盘，也不和真的读数混在一起。
 public enum Sample {
-    public static let accounts: [AccountID] = [.init(.claudeCode), .init(.codex), .init(.kiro), .init(.openRouter), .init(.deepSeek)]
+    public static let accounts: [Account] = [Provider.claudeCode, .codex, .kiro, .openRouter, .deepSeek].map { Account($0, id: id($0)) }
+
+    static func id(_ provider: Provider) -> String { "sample-\(provider.rawValue)" }
 
     /// switched：Claude Code 被切到别的供应商的样子。offline：手机上电脑 3 小时没消息的样子。
-    public static func state(_ now: Date, _ config: Config = Config(), switched: Bool = false, offline: Bool = false) -> AppState {
+    public static func state(_ now: Date, _ config: Config = Config(), onPhone: Bool = false, switched: Bool = false, offline: Bool = false) -> AppState {
         let now = offline ? now - 3 * .hour - 2 * .minute : now
         var readings: [Reading] = []
         func used(_ provider: Provider, _ kind: WindowKind, _ reset: Date, _ points: [(Double, Double)]) {
-            readings += points.map { Reading(.init(provider), kind, at: now - $0.0 * .minute, from: .sample, usedPercent: $0.1, resetsAt: reset) }
+            readings += points.map { Reading(id(provider), kind, at: now - $0.0 * .minute, from: .sample, usedPercent: $0.1, resetsAt: reset) }
         }
         // 上一个 5 小时用完过，这一个照现在的速度也撑不到重置
         used(.claudeCode, .fiveHour, now - 215 * .minute, [(510, 2), (470, 11), (430, 26), (390, 48), (350, 71), (310, 90), (285, 100)])
@@ -20,11 +22,11 @@ public enum Sample {
         used(.codex, .week, now + 77 * .hour, [(5000, 6), (3600, 18), (2000, 27), (500, 34), (0.5, 36)])
         let month = KiroUsage.nextMonth(now)
         readings += [(8000.0, 540.0), (4000, 566), (0.5, 590)].map {
-            Reading(.init(.kiro), .month, at: now - $0.0 * .minute, from: .sample, used: $0.1, limit: 1000, unit: "credits", resetsAt: month)
+            Reading(id(.kiro), .month, at: now - $0.0 * .minute, from: .sample, used: $0.1, limit: 1000, unit: "credits", resetsAt: month)
         }
         let fresh = offline ? now + 3 * .hour : now
-        readings.append(Reading(.init(.openRouter), .balance, at: fresh - 6 * .minute, from: .sample, balance: 12.4, unit: "USD"))
-        readings.append(Reading(.init(.deepSeek), .balance, at: fresh - 6 * .minute, from: .sample, balance: 36.8, unit: "CNY"))
+        readings.append(Reading(id(.openRouter), .balance, at: fresh - 6 * .minute, from: .sample, balance: 12.4, unit: "USD"))
+        readings.append(Reading(id(.deepSeek), .balance, at: fresh - 6 * .minute, from: .sample, balance: 36.8, unit: "CNY"))
 
         var shown = Config(accounts: accounts)
         (shown.look, shown.alerts, shown.back, shown.menuBarTime, shown.welcomed) = (config.look, config.alerts, config.back, config.menuBarTime, true)
@@ -32,10 +34,10 @@ public enum Sample {
         state.readings = readings
         state.isSample = true
         let plans: [Provider: String] = [.claudeCode: "Max", .codex: "Plus"]
-        for account in accounts { state.links[account] = Link(okAt: now, plan: plans[account.provider], from: account.provider.usesKey ? [] : ["书房电脑"]) }
-        if switched { state.links[.init(.claudeCode)]?.switched = true }
+        state.tracked = accounts.map { Tracked($0.id, $0.key, from: onPhone && !$0.provider.usesKey ? "书房电脑" : nil, plan: plans[$0.provider]) }
+        if switched { state.tracked[0].trouble = .otherProvider }
         state.devices = [DeviceInfo(name: "书房电脑", os: "windows", seenAt: now)]
-        state.ranOut = [285 * TimeInterval.minute, 2 * .day, 4 * .day, 12 * .day].map { RanOut(.init(.claudeCode), .fiveHour, at: now - $0) }
+        state.ranOut = [285 * TimeInterval.minute, 2 * .day, 4 * .day, 12 * .day].map { RanOut(id(.claudeCode), .fiveHour, at: now - $0) }
         return state
     }
 
@@ -48,18 +50,18 @@ public enum Sample {
             // 白天忙，下午最忙，周末少
             let busy = switch hour {
             case ..<9, 23...: 0.0
-            case ..<12: 9
-            case ..<14: 4
-            case ..<18: 21
-            case ..<20: 8
-            default: 5
+            case ..<12: 9.0
+            case ..<14: 4.0
+            case ..<18: 21.0
+            case ..<20: 8.0
+            default: 5.0
             }
             guard busy > 0 else { return [] }
             let parts = day.calendar.dateComponents([.day, .weekday], from: at)
-            let week = [1, 7].contains(parts.weekday) ? 0.2 : 1
+            let week = [1, 7].contains(parts.weekday) ? 0.2 : 1.0
             let wave = 0.75 + Double((parts.day! * 7 + hour * 3) % 11) / 20
-            let claude = Spend(.init(.claudeCode), hour: at, tokens: Int(busy * week * wave * 11_000))
-            return hour % 3 == 0 ? [claude] : [claude, Spend(.init(.codex), hour: at, tokens: Int(busy * week * wave * 5_000))]
+            let claude = Spend(id(.claudeCode), hour: at, tokens: Int(busy * week * wave * 11_000))
+            return hour % 3 == 0 ? [claude] : [claude, Spend(id(.codex), hour: at, tokens: Int(busy * week * wave * 5_000))]
         }
     }
 }

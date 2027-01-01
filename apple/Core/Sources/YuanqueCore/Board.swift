@@ -42,7 +42,8 @@ public struct Quota: Equatable, Sendable, Identifiable {
 
 /// 一个账户：概览上的卡片、菜单栏面板的一行、侧边栏的一项和详情页，看的都是它。
 public struct AccountCard: Equatable, Sendable, Identifiable {
-    public let account: AccountID
+    public let account: AccountKey
+    public let group: AccountGroup
     /// 套餐名，不知道就是空的。
     public let plan: String
     public let updated: String
@@ -54,11 +55,13 @@ public struct AccountCard: Equatable, Sendable, Identifiable {
     public let money: String
     /// 为什么还没有数字。
     public let note: String
+    /// 现在读不到的那个来源。
+    public let trouble: Tracked?
     public let fix: Fix?
     public let unreadable: Bool
     public let observedAt: Date?
 
-    public var id: AccountID { account }
+    public var id: AccountKey { account }
     public var title: String { account.title }
     public var isPrepaid: Bool { account.provider.isPrepaid }
     public var others: [Quota] { quotas.filter { $0.kind != main?.kind } }
@@ -77,34 +80,39 @@ public struct AccountCard: Equatable, Sendable, Identifiable {
         return others.isEmpty ? (amount.isEmpty ? main.kind.quota : amount) : others.map { "\($0.kind.label)剩 \($0.leftText)" }.joined(separator: "，")
     }
 
-    init(_ account: AccountID, _ state: AppState, _ everything: Overview, now: Date, zone: TimeZone) {
-        let link = state.links[account]
-        let tool = everything.tools.first { $0.account == account }
-        let balances = everything.balances.filter { $0.account == account }
-        let lost = everything.unreadable.contains(account) || (account.provider.isPrepaid && state.isUnreadable(account, now))
-        self.account = account
-        unreadable = lost
-        plan = link?.plan ?? ""
+    init(_ group: AccountGroup, _ state: AppState, _ everything: Overview, now: Date, zone: TimeZone) {
+        let tool = everything.tools.first { $0.account == group.key }
+        let balances = everything.balances.filter { $0.account == group.key }
+        account = group.key
+        self.group = group
         observedAt = tool?.observedAt ?? balances.map(\.observedAt).max()
+        let lost = observedAt != nil && state.isUnreadable(group, observedAt, now)
+        unreadable = lost
+        // 套餐名取最近有读数的那台的
+        let latest = Dictionary(grouping: state.readings.filter { group.ids.contains($0.account) }, by: \.account).mapValues { $0.map(\.observedAt).max()! }
+        plan = group.members.sorted { (latest[$0.id] ?? .distantPast) > (latest[$1.id] ?? .distantPast) }.compactMap(\.plan).first ?? ""
         updated = observedAt.map { lost ? "上次读到：\(Format.past($0, now: now, zone: zone))" : Format.ago($0, now: now) } ?? ""
         quotas = (tool?.windows ?? []).map { Quota($0, old: lost, now: now, zone: zone) }
         let tight = tool?.tightest
         main = quotas.first { $0.kind == tight?.kind }
         amount = quotas.count == 1 ? tight.map(Quota.amount) ?? "" : ""
         money = balances.map { Format.money($0.amount, $0.unit) }.joined(separator: "  ")
+        // 有一台读得到就不提毛病
+        let stuck = group.members.contains { $0.asked && ($0.trouble == nil || $0.partial) } ? nil : group.members.first { $0.trouble != nil }
+        trouble = stuck
         let empty = tool == nil && balances.isEmpty
-        note = empty ? link?.problem.map { $0 + "。" } ?? "" : ""
-        fix = link?.fix
+        note = empty ? stuck.map { $0.problem.map { $0 + "。" } ?? $0.trouble!.advice(at: $0.from) } ?? "" : ""
+        fix = stuck?.fix
     }
 }
 
 /// 概览顶上的提示：哪个账户问不到，为什么，怎么办。
-public struct Trouble: Equatable, Sendable, Identifiable {
-    public let account: AccountID?
+public struct Notice: Equatable, Sendable, Identifiable {
+    public let account: AccountKey?
     public let title: String
     public let text: String
     public let fix: Fix?
-    public var id: String { account?.id ?? title }
+    public var id: String { title }
     public var button: String { fix?.button ?? "再问一次" }
 }
 
@@ -120,7 +128,7 @@ public struct Board: Equatable, Sendable {
     public let tools: [AccountCard]
     /// 概览里只有余额的账户。
     public let balances: [AccountCard]
-    public let troubles: [Trouble]
+    public let notices: [Notice]
     public let isSample: Bool
 
     public var isEmpty: Bool { tools.isEmpty && balances.isEmpty }
@@ -128,51 +136,51 @@ public struct Board: Equatable, Sendable {
     /// 首屏说的那个账户，菜单栏和小组件的圆环画的就是它。
     public var focus: AccountCard? { tools.first { $0.account == headline.tool } ?? tools.first { $0.main != nil } }
 
-    public subscript(_ account: AccountID) -> AccountCard? { accounts.first { $0.account == account } }
+    public subscript(_ account: AccountKey) -> AccountCard? { accounts.first { $0.account == account } }
 
     public init(_ state: AppState, now: Date, zone: TimeZone = .current, onPhone: Bool = false) {
         let everything = state.everything(now)
         let overview = state.overview(now)
-        // 添加了，而且查到过或者只差一步。没装的工具不占地方，在“添加账户”里能找到
-        let accounts = state.accounts.sorted().map { AccountCard($0, state, everything, now: now, zone: zone) }
-            .filter { card in card.hasData || state.links[card.account].map { $0.problem != nil && !$0.missing } ?? false }
-        let shown = accounts.filter { state.config.shows($0.account) }
-        // 手机上问不到的排在后面，先看能用的
+        // 添加了，而且查到过或者只差一步。没装的工具不占地方，在“添加账户”里能找到。手机上列出全部，电脑报了就有
+        let accounts = state.groups.map { AccountCard($0, state, everything, now: now, zone: zone) }
+            .filter { $0.hasData || ($0.trouble != nil && (onPhone || $0.trouble?.trouble != .notInstalled)) }
+        let shown = accounts.filter { state.shows($0.group) }
         let tools = shown.filter { !$0.isPrepaid }
         let lost = tools.filter(\.unreadable)
-        let silent = lost.compactMap { state.silent($0.account, now) }.max { ($0.seenAt ?? .distantPast) < ($1.seenAt ?? .distantPast) }
+        let silent = lost.compactMap { $0.group.members.compactMap { state.silent($0, now) }.max { ($0.seenAt ?? .distantPast) < ($1.seenAt ?? .distantPast) } }
+            .max { ($0.seenAt ?? .distantPast) < ($1.seenAt ?? .distantPast) }
 
         self.now = now
         self.overview = overview
         self.accounts = accounts
-        self.tools = onPhone || !lost.isEmpty ? tools.filter { !$0.unreadable } + lost : tools
+        // 问不到的排在后面，先看能用的
+        self.tools = tools.filter { !$0.unreadable } + lost
         balances = shown.filter(\.isPrepaid)
         ahead = Ahead(overview, now: now, zone: zone)
         isSample = state.isSample
         if let silent, overview.readable.isEmpty, let seen = lost.compactMap(\.observedAt).max() {
-            let name = silent.name.isEmpty ? "电脑" : silent.name
             // 一小时以上只说小时，不用精确到分
             let gap = silent.seenAt.map { at in
                 let gone = now.timeIntervalSince(at)
                 return Format.duration(gone < .hour ? gone : (gone / .hour).rounded(.down) * .hour)
             } ?? "很久"
-            headline = Headline(offline: name, "\(gap)没有消息", "下面是 \(Format.past(seen, now: now, zone: zone).replacingOccurrences(of: "今天 ", with: "")) 读到的数字，现在可能变了。")
-            let keyed = balances.filter { !$0.unreadable }.map(\.title)
-            troubles = [Trouble(account: nil, title: "电脑可能关机或断网了",
-                                text: "电脑一上线就会自动更新。" + (keyed.isEmpty ? "" : "\(keyed.joined(separator: " 和 ")) 由手机直接查，不受影响。"), fix: nil)]
+            headline = Headline(offline: silent.name, "\(gap)没有消息", "下面是 \(Format.past(seen, now: now, zone: zone).replacing("今天 ", with: "")) 读到的数字，现在可能变了。")
+            let direct = balances.filter { card in !card.unreadable && card.group.members.contains { $0.from == nil } }.map(\.title)
+            notices = [Notice(account: nil, title: "电脑可能关机或断网了",
+                              text: "电脑一上线就会自动更新。" + (direct.isEmpty ? "" : "\(direct.joined(separator: " 和 ")) 由手机直接查，不受影响。"), fix: nil)]
         } else {
             headline = Headline(overview, now: now, zone: zone)
-            troubles = shown.filter(\.unreadable).map { card in
-                let link = state.links[card.account]
+            notices = shown.filter(\.unreadable).map { card in
                 let seen = card.observedAt.map { Format.past($0, now: now, zone: zone) } ?? ""
-                if link?.switched == true {
-                    return Trouble(account: card.account, title: "\(card.title) 正在用其他供应商",
-                                   text: "你的订阅额度没丢，只是暂时问不到。\(onPhone ? "在电脑上" : "用 CC Switch 之类的工具")切回官方登录，几分钟内就会恢复。", fix: nil)
+                guard let source = card.trouble, let trouble = source.trouble else {
+                    return Notice(account: card.account, title: "报 \(card.title) 的电脑没有消息", text: "数字是\(seen) 读到的，电脑一上线就会自动更新。", fix: nil)
                 }
-                if let silent = state.silent(card.account, now) {
-                    return Trouble(account: card.account, title: "\(silent.name) 没有消息", text: "\(card.title) 的数字是\(seen) 读到的，电脑一上线就会自动更新。", fix: nil)
+                let title = source.problem ?? trouble.title(card.title)
+                if source.from != nil || onPhone { return Notice(account: card.account, title: title, text: trouble.advice(at: source.from), fix: nil) }
+                if trouble == .otherProvider {
+                    return Notice(account: card.account, title: title, text: "你的订阅额度没丢，只是暂时问不到。用 CC Switch 之类的工具切回官方登录，几分钟内就会恢复。", fix: nil)
                 }
-                return Trouble(account: card.account, title: link?.problem ?? "", text: "数字是\(seen) 读到的，过几分钟会再问一次。", fix: link?.fix)
+                return Notice(account: card.account, title: title, text: "数字是\(seen) 读到的" + (source.fix == nil ? "，过几分钟会再问一次。" : "。"), fix: source.fix)
             }
         }
     }
@@ -189,7 +197,7 @@ extension Trend {
         public init?(_ state: AppState, _ card: AccountCard, now: Date, zone: TimeZone = .current) {
             guard let kind = card.quotas.contains(where: { $0.kind == .fiveHour }) ? .fiveHour : card.main?.kind else { return nil }
             let from = now - (kind == .fiveHour ? 12 * .hour : 7 * .day)
-            let points = Trend.points(state.readings.filter { $0.account == card.account && $0.window == kind }, from: from, now: now)
+            let points = Trend.points(state.readings.filter { card.group.ids.contains($0.account) && $0.window == kind }, from: from, now: now)
             guard points.count > 2, let first = points.first, let last = points.last else { return nil }
             let span = kind == .fiveHour ? "过去 12 小时" : "过去 7 天"
             self.points = points

@@ -19,21 +19,22 @@ public struct DeviceInfo: Codable, Hashable, Sendable {
     }
 }
 
-/// 某台电脑正在跟踪的一个账户。
-public struct TrackedAccount: Codable, Hashable, Sendable {
+/// 某台电脑正在跟踪的一个账户，同步时的写法。
+public struct SyncAccount: Codable, Hashable, Sendable {
+    public var id: String
     public var provider: Provider
     public var name: String?
     public var plan: String?
-    /// 报过它的电脑的名字，只在读的时候有。
-    public var from: [String]?
+    public var trouble: Trouble?
+    /// 是哪台电脑，只在读的时候有。
+    public var from: String?
 
-    public var account: AccountID { AccountID(provider, name) }
-
-    enum CodingKeys: String, CodingKey { case provider, name = "account", plan, from }
-
-    public init(_ account: AccountID, plan: String? = nil, from: [String]? = nil) {
-        (self.provider, self.name, self.plan, self.from) = (account.provider, account.name, plan, from)
+    public init(_ tracked: Tracked) {
+        (id, provider, name, plan) = (tracked.id, tracked.key.provider, tracked.key.name, tracked.plan)
+        trouble = tracked.partial ? nil : tracked.trouble
     }
+
+    public var tracked: Tracked { Tracked(id, AccountKey(provider, name), from: from ?? "电脑", plan: plan, trouble: trouble) }
 }
 
 /// GET /v2/state 的回复。认不出的账户、读数只跳过那一条。
@@ -42,7 +43,7 @@ public struct SyncState: Sendable {
     public var os = ""
     public var cursor: String?
     public var devices: [DeviceInfo] = []
-    public var accounts: [TrackedAccount] = []
+    public var accounts: [SyncAccount] = []
     public var readings: [Reading] = []
     public var usage: [Spend] = []
     public var ranOut: [RanOut] = []
@@ -52,14 +53,16 @@ public struct SyncState: Sendable {
         (name, os, cursor) = (raw.name ?? "", raw.os ?? "", raw.cursor)
         devices = raw.devices.items
         accounts = raw.accounts.items
-        readings = raw.readings.items.filter { $0.source != .sample }
-        usage = raw.usage.items
-        ranOut = raw.ranOut.items
+        // 认不出的服务，它的数据也一起跳过
+        let known = Set(accounts.map(\.id))
+        readings = raw.readings.items.filter { $0.source != .sample && known.contains($0.account) }
+        usage = raw.usage.items.filter { known.contains($0.account) }
+        ranOut = raw.ranOut.items.filter { known.contains($0.account) }
     }
 
     private struct Raw: Decodable {
         let name: String?, os: String?, cursor: String?
-        let devices: Some<DeviceInfo>, accounts: Some<TrackedAccount>, readings: Some<Reading>, usage: Some<Spend>, ranOut: Some<RanOut>
+        let devices: Some<DeviceInfo>, accounts: Some<SyncAccount>, readings: Some<Reading>, usage: Some<Spend>, ranOut: Some<RanOut>
 
         enum CodingKeys: CodingKey { case name, os, cursor, devices, accounts, readings, usage, ranOut }
 
@@ -93,12 +96,12 @@ public struct SyncState: Sendable {
 public struct SyncPush: Encodable, Sendable {
     public var device: DeviceInfo
     /// 这台电脑现在跟踪的全部账户，不是增量。
-    public var accounts: [TrackedAccount]
+    public var accounts: [SyncAccount]
     public var readings: [Reading]?
     public var usage: [Spend]?
     public var ranOut: [RanOut]?
 
-    public init(device: DeviceInfo, accounts: [TrackedAccount], readings: [Reading]? = nil, usage: [Spend]? = nil, ranOut: [RanOut]? = nil) {
+    public init(device: DeviceInfo, accounts: [SyncAccount], readings: [Reading]? = nil, usage: [Spend]? = nil, ranOut: [RanOut]? = nil) {
         (self.device, self.accounts, self.readings, self.usage, self.ranOut) = (device, accounts, readings, usage, ranOut)
     }
 }
@@ -145,14 +148,15 @@ public struct SyncApi: Sendable {
     private func call(_ method: String, _ url: URL, _ body: Data? = nil) async throws -> Data {
         let (data, status) = try await http(method, url, token: token, body: body)
         if (200 ..< 300).contains(status) { return data }
-        throw ApiError(status, switch status {
+        let message = switch status {
         case 401: "令牌不对，或者已经被吊销"
         case 403: "这个令牌没有权限"
         case 404: "这个地址上没有圆缺，或者它的版本太旧"
         case 410: "这个二维码过期了，在电脑上重新打开一次"
         case 413: "内容太大"
         default: "返回 \(status)"
-        })
+        }
+        throw ApiError(status, message)
     }
 }
 

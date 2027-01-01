@@ -14,12 +14,12 @@ public enum Look: String, Codable, CaseIterable, Sendable {
 
 /// 用户的设置。不含 Key 和令牌，那些在钥匙串里。
 public struct Config: Codable, Equatable, Sendable {
-    /// 添加了的账户。没添加的不查，以前的读数也不再显示和提醒。
-    public var accounts: [AccountID]
-    /// 照样查，只是不放在概览、菜单栏和小组件里。
-    public var hidden: [AccountID] = []
-    /// 快用完时不提醒的账户。
-    public var muted: [AccountID] = []
+    /// 在这台设备上添加的账户，顺序是添加的先后。没添加的不查，以前的读数也不再显示和提醒。
+    public var accounts: [Account]
+    /// 照样查，只是不放在概览、菜单栏和小组件里。记的是编号。
+    public var hidden: Set<String> = []
+    /// 快用完时不提醒的。
+    public var muted: Set<String> = []
     public var alerts = true
     /// 用完过的额度重置后说一声。
     public var back = true
@@ -28,12 +28,12 @@ public struct Config: Codable, Equatable, Sendable {
     public var menuBarTime = true
     /// 第一次打开的介绍看过了。
     public var welcomed = false
+    /// 关掉窗口后程序还在菜单栏里，这句话说过了。
+    public var toldAboutMenuBar = false
     /// 自己的后端的地址，没有就是空的。
     public var server = ""
-    /// 同步时别的设备上看到的名字。空的就用系统里的名字。
-    public var deviceName = ""
 
-    public init(accounts: [AccountID] = []) { self.accounts = accounts }
+    public init(accounts: [Account] = []) { self.accounts = accounts }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -46,25 +46,14 @@ public struct Config: Codable, Equatable, Sendable {
         look = read(.look, .system)
         menuBarTime = read(.menuBarTime, true)
         welcomed = read(.welcomed, false)
+        toldAboutMenuBar = read(.toldAboutMenuBar, false)
         server = read(.server, "")
-        deviceName = read(.deviceName, "")
     }
 
-    public func shows(_ account: AccountID) -> Bool { !hidden.contains(account) }
-    public func alerts(for account: AccountID) -> Bool { !muted.contains(account) }
-
-    public mutating func track(_ account: AccountID, _ on: Bool) {
-        Self.set(&accounts, account, on)
-        Self.set(&hidden, account, false)
-        if !on { Self.set(&muted, account, false) }
-    }
-
-    public mutating func show(_ account: AccountID, _ on: Bool) { Self.set(&hidden, account, !on) }
-    public mutating func alert(_ account: AccountID, _ on: Bool) { Self.set(&muted, account, !on) }
-
-    private static func set(_ list: inout [AccountID], _ account: AccountID, _ on: Bool) {
-        list.removeAll { $0 == account }
-        if on { list.append(account) }
+    public mutating func remove(_ id: String) {
+        accounts.removeAll { $0.id == id }
+        hidden.remove(id)
+        muted.remove(id)
     }
 }
 
@@ -84,78 +73,155 @@ public struct Fix: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
-/// 一个账户的数据来源现在怎么样。problem 为空就是正常。
-public struct Link: Codable, Equatable, Sendable {
+/// 现在为什么读不到。取值见 docs/同步.md，认不出的当 failed。
+public enum Trouble: String, Codable, Sendable {
+    case otherProvider = "OTHER_PROVIDER"
+    case signedOut = "SIGNED_OUT"
+    case notInstalled = "NOT_INSTALLED"
+    case tooOld = "TOO_OLD"
+    case badKey = "BAD_KEY"
+    case noPlan = "NO_PLAN"
+    case failed = "FAILED"
+
+    public init(from decoder: any Decoder) throws { self = Trouble(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .failed }
+
+    func title(_ name: String) -> String {
+        switch self {
+        case .otherProvider: "\(name) 正在用其他供应商"
+        case .signedOut: "\(name) 没有登录"
+        case .notInstalled: "\(name) 的官方程序没装"
+        case .tooOld: "\(name) 的版本太旧"
+        case .badKey: "\(name) 的 Key 不对"
+        case .noPlan: "\(name) 没有订阅"
+        case .failed: "\(name) 暂时读不到"
+        }
+    }
+
+    /// 手机上写的话，要说清楚去哪台电脑上办。
+    func advice(at device: String?) -> String {
+        let place = device.map { "“\($0)”" } ?? "电脑"
+        return switch self {
+        case .otherProvider: "你的订阅额度没丢，只是暂时问不到。在\(place)上切回官方登录就恢复。"
+        case .signedOut: "要在\(place)上重新登录。"
+        case .notInstalled: "要在\(place)上装好。"
+        case .tooOld: "要在\(place)上更新。"
+        case .badKey: device == nil ? "要换一个 Key。" : "要在\(place)上换一个 Key。"
+        case .noPlan: "这个账号没有订阅额度。"
+        case .failed: "会自动再试。"
+        }
+    }
+}
+
+/// 一台设备上跟踪的一个账户，和它的数据来源现在怎么样。
+public struct Tracked: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var key: AccountKey
+    /// 是哪台电脑报的。这台设备自己查的是空的。
+    public var from: String?
+    public var plan: String?
+    public var trouble: Trouble?
+    /// 比 trouble 说得更具体的一句，只在这台设备自己查的时候有。
     public var problem: String?
-    public var okAt: Date?
-    /// 这台电脑上没装，不算出错。
-    public var missing = false
-    /// 被切到了别的供应商，问不到订阅的额度。
-    public var switched = false
+    public var fix: Fix?
     /// 问不到，但还有日志可看，不算读不到。
     public var partial = false
-    public var plan: String?
-    public var fix: Fix?
-    /// 手机上：数据是哪几台电脑报的。
-    public var from: [String] = []
+    /// 问过至少一次了。
+    public var asked = true
 
-    public init(problem: String? = nil, okAt: Date? = nil, missing: Bool = false, switched: Bool = false, partial: Bool = false, plan: String? = nil, fix: Fix? = nil, from: [String] = []) {
-        (self.problem, self.okAt, self.missing, self.switched) = (problem, okAt, missing, switched)
-        (self.partial, self.plan, self.fix, self.from) = (partial, plan, fix, from)
+    public init(_ id: String, _ key: AccountKey, from: String? = nil, plan: String? = nil, trouble: Trouble? = nil, problem: String? = nil, fix: Fix? = nil, partial: Bool = false, asked: Bool = true) {
+        (self.id, self.key, self.from, self.plan) = (id, key, from, plan)
+        (self.trouble, self.problem, self.fix, self.partial, self.asked) = (trouble, problem, fix, partial, asked)
     }
+}
+
+/// 界面上的一个账户：几台电脑上服务和名字都相同的合在一起。
+public struct AccountGroup: Equatable, Sendable {
+    public let key: AccountKey
+    public let members: [Tracked]
+
+    public var ids: Set<String> { Set(members.map(\.id)) }
 }
 
 /// 界面、菜单栏和小组件看的全部数据。小组件拿到的是存下来的一份，到点自己重算。
 public struct AppState: Codable, Equatable, Sendable {
     public var config: Config
     /// 现在跟踪的账户：这台设备上添加的，加上电脑同步来的。
-    public var accounts: [AccountID]
+    public var tracked: [Tracked]
     public var readings: [Reading] = []
-    public var links: [AccountID: Link] = [:]
     public var ranOut: [RanOut] = []
     /// 手机上：报数据的电脑。
     public var devices: [DeviceInfo] = []
     /// Claude Code 的设置里填了别家的地址或 Key。额度照样问得到，但要说清楚现在用的不是它。
-    public var elsewhere: [AccountID] = []
+    public var elsewhere = false
     public var isSample = false
 
-    public init(config: Config, accounts: [AccountID]? = nil) { (self.config, self.accounts) = (config, accounts ?? config.accounts) }
+    public init(config: Config, tracked: [Tracked]? = nil) {
+        self.config = config
+        self.tracked = tracked ?? config.accounts.map { Tracked($0.id, $0.key, asked: false) }
+    }
 
-    public func lastSeen(_ account: AccountID) -> Date? { readings.lazy.filter { $0.account == account }.map(\.observedAt).max() }
+    /// 服务按固定的顺序，同一个服务里按添加的先后。
+    public var groups: [AccountGroup] {
+        var order: [AccountKey] = []
+        for item in tracked where !order.contains(item.key) { order.append(item.key) }
+        let rank = Dictionary(uniqueKeysWithValues: Provider.allCases.enumerated().map { ($1, $0) })
+        return order.enumerated().sorted { (rank[$0.element.provider]!, $0.offset) < (rank[$1.element.provider]!, $1.offset) }
+            .map { _, key in AccountGroup(key: key, members: tracked.filter { $0.key == key }) }
+    }
+
+    public func shows(_ group: AccountGroup) -> Bool { config.hidden.isDisjoint(with: group.ids) }
+    public func alerts(_ group: AccountGroup) -> Bool { config.muted.isDisjoint(with: group.ids) }
+
+    /// 编号和账户的对照。
+    public var names: [(id: String, key: AccountKey)] { groups.flatMap { group in group.members.map { ($0.id, group.key) } } }
 
     /// 所有跟踪的账户。
-    public func everything(_ now: Date) -> Overview { overview(now) { _ in true } }
+    public func everything(_ now: Date) -> Overview { overview(groups, now) }
 
     /// 概览、菜单栏和小组件里显示的。
-    public func overview(_ now: Date) -> Overview { overview(now, config.shows) }
+    public func overview(_ now: Date) -> Overview { overview(groups.filter(shows), now) }
 
-    private func overview(_ now: Date, _ which: (AccountID) -> Bool) -> Overview {
-        let shown = Set(accounts.filter(which))
-        return Overview(readings.filter { shown.contains($0.account) }, now: now) { isUnreadable($0, now) }
+    private func overview(_ groups: [AccountGroup], _ now: Date) -> Overview {
+        let byID = Dictionary(grouping: readings, by: \.account)
+        let accounts = groups.map { group in (key: group.key, readings: group.members.flatMap { byID[$0.id] ?? [] }) }
+        let lost = Set(zip(groups, accounts).filter { isUnreadable($0, $1.readings.map(\.observedAt).max(), now) }.map(\.0.key))
+        return Overview(accounts, now: now) { lost.contains($0) }
     }
 
-    /// 读数旧了而且问不到，才算“读不到”。用别的供应商时一问就知道，不用等它变旧。
-    /// Codex 没有命令、只能看日志时，平时不用它就不会有新读数，那不算出错。
-    public func isUnreadable(_ account: AccountID, _ now: Date) -> Bool {
-        guard let link = links[account] else { return false }
-        if link.switched { return true }
-        guard let seen = lastSeen(account), now.timeIntervalSince(seen) > Reading.staleAfter else { return false }
-        return (link.problem != nil && !link.partial) || silent(account, now) != nil
+    /// 没登录、用着别家的供应商这些，一问就知道，数字要标明是上次的。
+    /// 只是一时问不到（failed），等读数旧了再说。有一台读得到就不算。
+    func isUnreadable(_ group: AccountGroup, _ seen: Date?, _ now: Date) -> Bool {
+        let old = seen.map { now.timeIntervalSince($0) > Reading.staleAfter } ?? false
+        return group.members.allSatisfy { member in
+            if let trouble = member.trouble, !member.partial { return trouble != .failed || old }
+            return old && silent(member, now) != nil
+        }
     }
 
-    /// 报这个账户的电脑都没消息了，返回最后有消息的那台。
-    public func silent(_ account: AccountID, _ now: Date) -> DeviceInfo? {
-        guard let from = links[account]?.from, !from.isEmpty else { return nil }
-        let latest = devices.filter { from.contains($0.name) }.max { ($0.seenAt ?? .distantPast) < ($1.seenAt ?? .distantPast) }
-        guard let latest, now.timeIntervalSince(latest.seenAt ?? .distantPast) > Reading.staleAfter else { return nil }
-        return latest
+    /// 报这个账户的电脑没消息了。
+    func silent(_ member: Tracked, _ now: Date) -> DeviceInfo? {
+        guard let from = member.from else { return nil }
+        let device = devices.filter { $0.name == from }.max { ($0.seenAt ?? .distantPast) < ($1.seenAt ?? .distantPast) } ?? DeviceInfo(name: from, os: "")
+        return now.timeIntervalSince(device.seenAt ?? .distantPast) > Reading.staleAfter ? device : nil
     }
+
+    /// 用完过的，几台电脑报的同一次只算一次。
+    public var ranOutOnce: [(key: AccountKey, window: WindowKind, at: Date)] {
+        let names = Dictionary(names.map { ($0.id, $0.key) }) { a, _ in a }
+        return RanOut.join(ranOut.filter { names[$0.account] != nil }) { names[$0] }.map { (names[$0.account]!, $0.window, $0.at) }
+    }
+
+    /// 从什么时候开始有记录的。
+    public var since: Date? { (readings.map(\.observedAt) + ranOut.map(\.at)).min() }
 
     /// 给小组件存的那份：只留算得出结论的读数。
     public func snapshot(_ now: Date) -> AppState {
+        struct Line: Hashable { let account: String, window: WindowKind, unit: String? }
         var copy = self
-        let latest = Dictionary(readings.map { ([$0.account.id, $0.window.rawValue, $0.unit ?? ""], $0.observedAt) }, uniquingKeysWith: max)
-        copy.readings = readings.filter { now.timeIntervalSince($0.observedAt) < ($0.window == .fiveHour ? 6 * .hour : 7 * .day) || latest[[$0.account.id, $0.window.rawValue, $0.unit ?? ""]] == $0.observedAt }
+        let latest = Dictionary(readings.map { (Line(account: $0.account, window: $0.window, unit: $0.unit), $0.observedAt) }, uniquingKeysWith: max)
+        copy.readings = readings.filter {
+            now.timeIntervalSince($0.observedAt) < ($0.window == .fiveHour ? 6 * .hour : 7 * .day) || latest[Line(account: $0.account, window: $0.window, unit: $0.unit)] == $0.observedAt
+        }
         copy.ranOut = []
         return copy
     }

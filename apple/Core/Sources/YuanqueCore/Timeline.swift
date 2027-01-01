@@ -17,11 +17,11 @@ public struct Stretch: Hashable, Sendable {
 }
 
 public struct Lane: Equatable, Sendable, Identifiable {
-    public let account: AccountID
+    public let account: AccountKey
     public let stretches: [Stretch]
     /// 给读屏软件念的。
     public let spoken: String
-    public var id: AccountID { account }
+    public var id: AccountKey { account }
 }
 
 public struct Tick: Hashable, Sendable {

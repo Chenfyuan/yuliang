@@ -20,7 +20,7 @@ public struct Forecast: Equatable, Sendable {
         (self.outlook, self.runsOutAt, self.percentPerHour) = (outlook, runsOutAt, percentPerHour)
     }
 
-    /// history 是同一账户、同一窗口的读数，顺序不限。
+    /// history 是同一账户、同一窗口的读数，顺序不限。几台电脑报来的混在一起也行。
     public static func run(_ history: [Reading], now: Date) -> Forecast {
         guard let latest = history.filter({ $0.observedAt <= now }).max(by: { $0.observedAt < $1.observedAt }) else { return .init(.unknown) }
         let current = latest.at(now)

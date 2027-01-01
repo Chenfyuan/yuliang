@@ -3,8 +3,8 @@ import Testing
 @testable import YuanqueCore
 
 @Suite struct ForecastTests {
-    private func line(_ r: [Reading], lost: AccountID? = nil) -> [String] {
-        let h = Headline(Overview(r, now: now) { $0 == lost }, now: now, zone: singapore)
+    private func line(_ r: [Reading], lost: String? = nil) -> [String] {
+        let h = Headline(overview(r, lost: lost), now: now, zone: singapore)
         return [h.title, h.detail]
     }
 
@@ -41,27 +41,26 @@ import Testing
         #expect(Forecast.run([of(claude, .fiveHour, 100, in: min(30))], now: now).outlook == .exhausted)
         let stale = of(claude, .fiveHour, 100, ago: hours(2), in: min(-5))
         #expect(Forecast.run([stale], now: now).outlook == .lasts)
-        #expect(Overview([stale], now: now).tools[0].windows[0].leftPercent == 100)
+        #expect(overview([stale]).tools[0].windows[0].leftPercent == 100)
     }
 
     @Test func suggestsSwitchingToTheToolWithMostLeft() {
-        let advice = Overview(steady(78, perHour: 22, in: min(86)) + codexOk + [of(kiro, .month, 59, ago: min(50), in: days(17))], now: now).advice
-        #expect(advice.kind == .switchSoon && advice.tool == claude && advice.switchTo == codex && advice.backAt == now + min(86))
-        let gone = Overview([of(claude, .fiveHour, 100, in: min(30))] + codexOk, now: now).advice
-        #expect(gone.kind == .switchNow && gone.switchTo == codex)
-        let wait = Overview([of(claude, .fiveHour, 100, in: min(30)), of(codex, .week, 100, in: days(2))], now: now).advice
+        let advice = overview(steady(78, perHour: 22, in: min(86)) + codexOk + [of(kiro, .month, 59, ago: min(50), in: days(17))]).advice
+        #expect(advice.kind == .switchSoon && advice.tool == key(claude) && advice.switchTo == key(codex) && advice.backAt == now + min(86))
+        let gone = overview([of(claude, .fiveHour, 100, in: min(30))] + codexOk).advice
+        #expect(gone.kind == .switchNow && gone.switchTo == key(codex))
+        let wait = overview([of(claude, .fiveHour, 100, in: min(30)), of(codex, .week, 100, in: days(2))]).advice
         #expect(wait.kind == .wait && wait.switchTo == nil)
-        #expect(Overview([], now: now).advice.kind == .empty)
-        #expect(Overview([of(codex, .week, 20, in: days(2))], now: now).advice.kind == .fine)
+        #expect(overview([]).advice.kind == .empty)
+        #expect(overview([of(codex, .week, 20, in: days(2))]).advice.kind == .fine)
     }
 
     /// 同一个服务的两个账户是两个工具，一个用完了可以换另一个。
     @Test func accountsOfOneServiceAreSeparate() {
-        let work = AccountID(.claudeCode, "公司")
-        let o = Overview([of(claude, .fiveHour, 100, in: min(86)), of(work, .fiveHour, 10, in: hours(2))], now: now)
-        #expect(o.tools.map(\.account) == [claude, work])
-        #expect(o.advice.switchTo == work)
-        #expect(Headline(o, now: now, zone: singapore).detail == "15:46 重置。现在先用 Claude Code（公司）。")
+        let o = overview([of(claude, .fiveHour, 100, in: min(86)), of(work, .fiveHour, 10, in: hours(2))])
+        #expect(o.tools.map(\.account) == [key(claude), key(work)])
+        #expect(o.advice.switchTo == key(work))
+        #expect(Headline(o, now: now, zone: singapore).detail == "15:46 重置。现在先用 Claude Code · 公司。")
     }
 
     /// Kiro 这个月早用完了，但你在用的是 Claude，首屏应该说 Claude。
@@ -88,20 +87,20 @@ import Testing
         let soon = steady(78, perHour: 22, in: min(86))
         #expect(line(soon + codexOk, lost: claude) == ["先用 Codex，每周额度还剩 64%", "Claude Code 的额度暂时问不到。"])
         #expect(line(soon, lost: claude) == ["Claude Code 的额度暂时问不到", "下面是上次读到的数字。"])
-        let o = Overview(soon + codexOk, now: now) { $0 == claude }
-        #expect(o.readable.map(\.account) == [codex])
+        let o = overview(soon + codexOk) { $0 == claude }
+        #expect(o.readable.map(\.account) == [key(codex)])
         #expect(Headline(o, now: now, zone: singapore).lines == ["先用 Codex", "每周额度还剩 64%"])
     }
 
     @Test func timelineShowsGapsBetweenRunningOutAndReset() {
         func lane(_ r: [Reading]) -> [[Int]] {
-            Ahead(Overview(r, now: now), now: now, zone: singapore).lanes[0].stretches.map { [Int(($0.from * 360).rounded()), Int(($0.to * 360).rounded()), $0.kind == .tight ? 1 : $0.kind == .gone ? 2 : 0] }
+            Ahead(overview(r), now: now, zone: singapore).lanes[0].stretches.map { [Int(($0.from * 360).rounded()), Int(($0.to * 360).rounded()), $0.kind == .tight ? 1 : $0.kind == .gone ? 2 : 0] }
         }
         #expect(lane(steady(78, perHour: 22, in: min(86))) == [[0, 60, 1], [60, 86, 2], [86, 360, 0]])
         #expect(lane([of(claude, .fiveHour, 100, in: min(30))]) == [[0, 30, 2], [30, 360, 0]])
         #expect(lane([of(claude, .fiveHour, 100, in: min(30)), of(claude, .week, 100, in: days(2))]) == [[0, 360, 2]])
         #expect(lane([of(codex, .week, 10, in: days(2))]) == [[0, 360, 0]])
-        let t = Ahead(Overview(steady(78, perHour: 22, in: min(86)) + codexOk, now: now), now: now, zone: singapore)
+        let t = Ahead(overview(steady(78, perHour: 22, in: min(86)) + codexOk), now: now, zone: singapore)
         #expect(t.lanes.map(\.spoken) == ["Claude Code：15:20 用完，15:46 又能用", "Codex：接下来 6 小时都能用"])
         #expect(t.ticks.map(\.text) == ["16:00", "18:00", "20:00"])
         #expect(t.ticks.map { Int(($0.at * 360).rounded()) } == [100, 220, 340])
@@ -120,7 +119,7 @@ import Testing
 
     /// 一点没用过时，服务端给的重置时间是“现在起满一个窗口”，不是真的倒计时。
     @Test func untouchedWindowIsNotCounting() {
-        func idle(_ r: Reading, _ later: TimeInterval = 0) -> Bool { Overview([r], now: now + later).tools[0].windows[0].idle }
+        func idle(_ r: Reading, _ later: TimeInterval = 0) -> Bool { overview([r], now + later).tools[0].windows[0].idle }
         #expect(idle(of(codex, .fiveHour, 0, in: hours(5))))
         #expect(idle(of(codex, .week, 0, in: days(7)), min(9)))
         #expect(idle(of(claude, .fiveHour, 0)))
@@ -130,7 +129,7 @@ import Testing
     }
 
     @Test func weeklyExhaustionBeatsHealthyFiveHourWindow() {
-        let o = Overview([of(claude, .fiveHour, 10, in: hours(2)), of(claude, .week, 100, in: days(2))] + codexOk, now: now)
+        let o = overview([of(claude, .fiveHour, 10, in: hours(2)), of(claude, .week, 100, in: days(2))] + codexOk)
         #expect(o.tools[0].tightest?.kind == .week)
         #expect(o.advice.backAt == now + days(2))
     }
@@ -140,7 +139,7 @@ import Testing
         var memory: [Alert] = []
         func step(_ used: Double, _ later: Double = 0) -> Alert.Level? {
             // 一小时前重置的窗口，还有 90 分钟重置：用得越多，平均速度越快
-            let fired = Alert.evaluate(&memory, Overview([of(claude, .fiveHour, used, in: min(90))], now: now + min(later)).tools, now: now + min(later))
+            let fired = Alert.evaluate(&memory, overview([of(claude, .fiveHour, used, in: min(90))], now + min(later)).tools, now: now + min(later))
             #expect(fired.count <= 1)
             return fired.first?.level
         }
@@ -155,7 +154,7 @@ import Testing
 
     /// 刚开始用的时候速度忽高忽低，还剩一大半就先不吓人。
     @Test func noAlertWhileMostIsLeft() {
-        let o = Overview(steady(40, perHour: 65, in: hours(3)), now: now)
+        let o = overview(steady(40, perHour: 65, in: hours(3)))
         #expect(o.tools[0].windows[0].forecast.outlook == .runsOut)
         var memory: [Alert] = []
         #expect(Alert.evaluate(&memory, o.tools, now: now).isEmpty)
@@ -163,7 +162,7 @@ import Testing
 
     @Test func alertSaysWhatIsReallyLeft() {
         func say(_ r: [Reading]) -> [String] {
-            let o = Overview(r, now: now)
+            let o = overview(r)
             var memory: [Alert] = []
             let text = Alert.evaluate(&memory, o.tools, now: now)[0].text(o, now: now, zone: singapore)
             return [text.title, text.body]
@@ -171,7 +170,7 @@ import Testing
         #expect(say(steady(78, perHour: 22, in: min(86)) + codexOk) == ["Claude Code 快用完了", "5 小时额度剩 22%，照现在的速度 15:20 用完，15:46 重置。中间可以先换 Codex。"])
         #expect(say([of(claude, .fiveHour, 100, in: min(86))] + codexOk) == ["Claude Code 用完了", "5 小时额度用完了，15:46 重置。可以先换 Codex。"])
         #expect(say([of(claude, .fiveHour, 96, in: min(86))])[0] == "Claude Code 只剩 4% 了")
-        let back = Alert(codex, .fiveHour, .back).text(Overview([], now: now), now: now, zone: singapore)
+        let back = Alert(.init(.codex), .fiveHour, .back).text(overview([]), now: now, zone: singapore)
         #expect(back.title == "Codex 额度回来了" && back.body == "5 小时额度已重置，可以接着用。")
     }
 

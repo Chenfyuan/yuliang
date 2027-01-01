@@ -42,7 +42,7 @@ private func percent(_ n: Double) -> Double { min(max(n, 0), 100) }
 /// Claude Code 官方状态栏脚本从标准输入收到的 JSON。只取 rate_limits，里面的会话、路径等信息一概不留。
 /// 文档：https://code.claude.com/docs/en/statusline
 public enum ClaudeStatusLine {
-    public static func parse(_ json: String, _ account: AccountID = .init(.claudeCode), at: Date) -> [Reading] {
+    public static func parse(_ json: String, _ account: String, at: Date) -> [Reading] {
         let limits = Loose(json)["rate_limits"]
         return [("five_hour", WindowKind.fiveHour), ("seven_day", .week)].compactMap { key, kind in
             limits[key]["used_percentage"].number.map {
@@ -56,7 +56,7 @@ public enum ClaudeStatusLine {
 /// 文档：https://code.claude.com/docs/en/agent-sdk/typescript 里的 SDKUsageReport，标着“实验性”，所以认不出就当没有。
 public enum ClaudeUsage {
     /// 没有用量报告返回 nil：没登录、不是订阅账号，或者版本太旧。有报告但暂时没有数字是空列表。
-    public static func parse(_ output: String, _ account: AccountID = .init(.claudeCode), at: Date) -> [Reading]? {
+    public static func parse(_ output: String, _ account: String, at: Date) -> [Reading]? {
         for line in output.split(whereSeparator: \.isNewline) where line.contains("\"usage_report\"") {
             let report = Loose(line)["usage_report"]
             guard report.isObject else { continue }
@@ -108,7 +108,7 @@ public enum Plans {
 
 public enum CodexUsage {
     /// 会话日志里的一行。只认 token_count 事件里账号级的额度，单个模型自己的额度（limit_id 不是 codex）跳过。
-    public static func logLine(_ line: some StringProtocol, _ account: AccountID = .init(.codex)) -> [Reading] {
+    public static func logLine(_ line: some StringProtocol, _ account: String) -> [Reading] {
         guard line.contains("\"rate_limits\"") else { return [] }
         let entry = Loose(line)
         let limits = entry["payload"]["rate_limits"]
@@ -117,7 +117,7 @@ public enum CodexUsage {
     }
 
     /// codex app-server 对 account/rateLimits/read 的回复，整个 JSON-RPC 对象或只有 result 都行。
-    public static func rateLimits(_ json: String, _ account: AccountID = .init(.codex), at: Date) -> [Reading] {
+    public static func rateLimits(_ json: String, _ account: String, at: Date) -> [Reading] {
         windows(limits(in: json), account, at, .codexAppServer, used: "usedPercent", minutes: "windowDurationMins", resets: "resetsAt")
     }
 
@@ -134,7 +134,7 @@ public enum CodexUsage {
         return message["method"].exists ? nil : message["id"].number.map { Int($0) }
     }
 
-    private static func windows(_ limits: Loose, _ account: AccountID, _ at: Date, _ source: Source, used: String, minutes: String, resets: String) -> [Reading] {
+    private static func windows(_ limits: Loose, _ account: String, _ at: Date, _ source: Source, used: String, minutes: String, resets: String) -> [Reading] {
         var found: [Reading] = []
         for (slot, fallback) in [("primary", WindowKind.fiveHour), ("secondary", .week)] {
             let window = limits[slot]
@@ -163,7 +163,7 @@ public enum KiroUsage {
     /// 999999 是 Kiro 给“没有个人上限”的占位数。
     private static let noLimit = 999_999.0
 
-    public static func parse(_ output: String, _ account: AccountID = .init(.kiro), at: Date) -> [Reading] {
+    public static func parse(_ output: String, _ account: String, at: Date) -> [Reading] {
         let text = output.replacing(/\u{1B}\[[0-9;?]*[ -\/]*[@-~]/, with: "")
         let covered = text.firstMatch(of: /([\d,]+(?:\.\d+)?)\s+of\s+([\d,]+(?:\.\d+)?)\s+(?:credits\s+)?covered/.ignoresCase()).map { ($0.1, $0.2) }
         let ratio = text.firstMatch(of: /credits(?:\s+used)?\s*:\s*([\d,]+(?:\.\d+)?)\s*(?:\/|of)\s*([\d,]+(?:\.\d+)?)/.ignoresCase()).map { ($0.1, $0.2) }
@@ -194,23 +194,76 @@ public enum KiroUsage {
     public static func nextMonth(_ now: Date) -> Date { utc.dateInterval(of: .month, for: now)!.end }
 }
 
-/// 按量付费服务的官方余额接口。
-public enum Balances {
-    /// GET https://openrouter.ai/api/v1/key。Key 没设上限时 limit_remaining 是 null，这时没有余额可显示。
-    public static func openRouter(_ json: Data, _ account: AccountID = .init(.openRouter), at: Date) -> [Reading] {
-        Loose(data: json)["data"]["limit_remaining"].number.map { [reading(account, $0, "USD", at)] } ?? []
+/// 官方终端程序 grok usage --json 的输出。字段来自论坛上的答复，还没用真账号试过。
+public enum GrokUsage {
+    /// 报告不完整或者状态不对时返回 nil。
+    public static func parse(_ output: String, _ account: String, at: Date) -> [Reading]? {
+        let line = Loose(output)
+        guard line["status"].text == "ok", !line["partialFailure"].exists else { return nil }
+        let kind: WindowKind? = ["weekly": .week, "monthly": .month][line["period"].text ?? ""]
+        guard let kind, let used = line["usedPercent"].number else { return [] }
+        return [Reading(account, kind, at: at, from: .officialApi, usedPercent: percent(used), resetsAt: line["resetsAt"].instant)]
     }
 
-    /// GET https://api.deepseek.com/user/balance，可能同时有人民币和美元两个钱包。
-    public static func deepSeek(_ json: Data, _ account: AccountID = .init(.deepSeek), at: Date) -> [Reading] {
-        let all = (Loose(data: json)["balance_infos"].items ?? []).compactMap { wallet in
-            wallet["total_balance"].number.map { reading(account, $0, wallet["currency"].text ?? "CNY", at) }
+    public static func plan(_ output: String) -> String? { Plans.name(Loose(output)["plan"].text) }
+}
+
+/// GitHub Copilot 官方程序回的 account.getQuota，只看 premium_interactions。
+public enum CopilotUsage {
+    /// 没给出数字返回 nil。不限量的返回空列表。
+    public static func parse(_ json: String, _ account: String, at: Date) -> [Reading]? {
+        let root = Loose(json)
+        let quota = (root["result"].isObject ? root["result"] : root)["quotaSnapshots"]["premium_interactions"]
+        guard quota.isObject else { return nil }
+        let limit = quota["entitlementRequests"].number
+        if quota["isUnlimitedEntitlement"].text == "true" || limit == -1 { return [] }
+        guard let left = quota["remainingPercentage"].number else { return nil }
+        return [Reading(account, .month, at: at, from: .officialApi, usedPercent: percent(100 - left), used: quota["usedRequests"].number, limit: limit,
+                        unit: "requests", resetsAt: quota["resetDate"].instant)]
+    }
+
+    public static func isSignedOut(_ json: String) -> Bool { Loose(json)["error"]["message"].text?.contains("Not authenticated") ?? false }
+}
+
+/// 填 Key 就能查的服务，各家官方接口的回复。别的内容（名字、邮箱、报错原文）不读。
+public enum KeyReplies {
+    public static func parse(_ provider: Provider, _ region: Region?, _ json: Data, _ account: String, at: Date) throws -> [Reading] {
+        let root = Loose(data: json)
+        func money(_ amount: Double?, _ unit: String) -> [Reading] { amount.map { [Reading(account, .balance, at: at, from: .officialApi, balance: $0, unit: unit)] } ?? [] }
+        switch provider {
+        case .miniMax:
+            let code = root["base_resp"]["status_code"].number
+            if code == 1003 || code == 1016 { throw ApiError(401, "Key 不对") }
+            guard code == 0 else { throw ApiError(0, "返回的内容认不出来") }
+            let plan = root["model_remains"].items?.first { $0["model_name"].text == "general" } ?? root["model_remains"].items?.first
+            return [("current_interval", "end_time", WindowKind.fiveHour), ("current_weekly", "weekly_end_time", .week)].compactMap { name, end, kind in
+                guard let row = plan, let status = row["\(name)_status"].number, status != 3 else { return nil }
+                let share: Double? = if status == 2 { 100 } else if let used = row["\(name)_used_percent"].number, let total = row["\(name)_total_percent"].number, total > 0 { used / total * 100 } else { nil }
+                return share.map { Reading(account, kind, at: at, from: .officialApi, usedPercent: percent($0), resetsAt: row[end].number.flatMap { $0 > 0 ? Date(timeIntervalSince1970: $0 / 1000) : nil }) }
+            }
+        case .moonshot: return money(root["data"]["available_balance"].number, region == .global ? "USD" : "CNY")
+        case .siliconFlow: return money(root["data"]["totalBalance"].number, region == .global ? "USD" : "CNY")
+        // Key 没设上限时 limit_remaining 是 null，这时没有余额可显示
+        case .openRouter: return money(root["data"]["limit_remaining"].number, "USD")
+        case .deepSeek:
+            // 可能同时有人民币和美元两个钱包
+            let all = (root["balance_infos"].items ?? []).flatMap { money($0["total_balance"].number, $0["currency"].text ?? "CNY") }
+            let filled = all.filter { $0.balance != 0 }
+            return filled.isEmpty ? Array(all.prefix(1)) : filled
+        default: return []
         }
-        let filled = all.filter { $0.balance != 0 }
-        return filled.isEmpty ? Array(all.prefix(1)) : filled
     }
 
-    private static func reading(_ account: AccountID, _ amount: Double, _ unit: String, _ at: Date) -> Reading {
-        Reading(account, .balance, at: at, from: .officialApi, balance: amount, unit: unit)
+    static func url(_ provider: Provider, _ region: Region?) -> URL? {
+        let china = region != .global
+        let text: String? = switch provider {
+        case .miniMax: "https://\(china ? "api.minimax.cn" : "api.minimax.io")/backend/account/token_plan/remains_percent"
+        case .moonshot: "https://\(china ? "api.moonshot.cn" : "api.moonshot.ai")/v1/users/me/balance"
+        case .siliconFlow: "https://\(china ? "api.siliconflow.cn" : "api.siliconflow.com")/v1/user/info"
+        case .openRouter: "https://openrouter.ai/api/v1/key"
+        case .deepSeek: "https://api.deepseek.com/user/balance"
+        default: nil
+        }
+        return text.flatMap(URL.init(string:))
     }
 }

@@ -2,7 +2,7 @@ import Foundation
 
 /// 读数的流水。规则和其他平台、后端完全一致，几边算出来的结果才一样。
 public struct History: Sendable {
-    private struct Key: Hashable { let account: AccountID, window: WindowKind, unit: String? }
+    private struct Key: Hashable { let account: String, window: WindowKind, unit: String? }
 
     private static let keep: TimeInterval = 9 * .day
     private static let sameWindow: TimeInterval = 10 * .minute
@@ -48,7 +48,7 @@ public struct History: Sendable {
     }
 
     /// 移除一个账户的全部读数。
-    public mutating func forget(_ account: AccountID) { byKey = byKey.filter { $0.key.account != account } }
+    public mutating func forget(_ account: String) { byKey = byKey.filter { $0.key.account != account } }
 
     /// 从后端补来的旧读数插回原位。
     private static func insertOlder(_ list: inout [Reading], _ reading: Reading) -> Bool {

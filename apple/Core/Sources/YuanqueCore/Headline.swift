@@ -4,11 +4,11 @@ import Foundation
 public struct Headline: Equatable, Sendable {
     public var title: String
     public var detail: String
-    public var tool: AccountID?
+    public var tool: AccountKey?
     /// 手机上标题分两行写时，在哪里断开。
     public var lines: [String]
 
-    private init(_ lines: [String], _ detail: String, _ tool: AccountID? = nil, joiner: String = " ") {
+    private init(_ lines: [String], _ detail: String, _ tool: AccountKey? = nil, joiner: String = " ") {
         (self.title, self.detail, self.tool, self.lines) = (lines.joined(separator: joiner), detail, tool, lines)
     }
 

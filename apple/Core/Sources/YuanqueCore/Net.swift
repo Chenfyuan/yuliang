@@ -28,7 +28,7 @@ public struct Http: Sendable {
         }
     }
 
-    public func callAsFunction(_ method: String = "GET", _ url: URL, token: String? = nil, body: Data? = nil) async throws -> (Data, Int) {
+    public func callAsFunction(_ method: String, _ url: URL, token: String? = nil, body: Data? = nil) async throws -> (Data, Int) {
         var request = URLRequest(url: url)
         request.httpMethod = method
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
@@ -59,24 +59,17 @@ public struct Http: Sendable {
     }
 }
 
-/// 按量付费服务的官方接口。Key 只发给它自己的服务商。
+/// 填 Key 就能查的服务。Key 只发给它自己的服务商。
 public struct KeyApi: Sendable {
     private let http: Http
 
     public init(_ http: Http) { self.http = http }
 
-    public func read(_ account: AccountID, key: String, now: Date = .now) async throws -> [Reading] {
-        switch account.provider {
-        case .openRouter: Balances.openRouter(try await fetch("https://openrouter.ai/api/v1/key", key), account, at: now)
-        case .deepSeek: Balances.deepSeek(try await fetch("https://api.deepseek.com/user/balance", key), account, at: now)
-        default: []
-        }
-    }
-
-    private func fetch(_ url: String, _ key: String) async throws -> Data {
-        let (data, status) = try await http(URL(string: url)!, token: key)
+    public func read(_ account: Account, key: String, now: Date = .now) async throws -> [Reading] {
+        guard let url = KeyReplies.url(account.provider, account.region) else { return [] }
+        let (data, status) = try await http("GET", url, token: key)
         if status == 401 { throw ApiError(status, "Key 不对") }
         guard (200 ..< 300).contains(status) else { throw ApiError(status, "返回 \(status)") }
-        return data
+        return try KeyReplies.parse(account.provider, account.region, data, account.id, at: now)
     }
 }
