@@ -203,7 +203,16 @@ import YuanqueCore
 
     func stopWatching() {
         watching = nil
-        for activity in Activity<Countdown>.activities { Task { await activity.end(nil, dismissalPolicy: .immediate) } }
+        Task { await Self.end() }
+    }
+
+    /// 收起倒计时，不说是哪个就全收。
+    @concurrent private nonisolated static func end(_ id: String? = nil) async {
+        for activity in Activity<Countdown>.activities where id == nil || activity.id == id { await activity.end(nil, dismissalPolicy: .immediate) }
+    }
+
+    @concurrent private nonisolated static func update(_ id: String, _ state: Countdown.ContentState, until: Date) async {
+        for activity in Activity<Countdown>.activities where activity.id == id { await activity.update(ActivityContent(state: state, staleDate: until)) }
     }
 
     private func moment(_ card: AccountCard, since: Date) -> ActivityContent<Countdown.ContentState>? {
@@ -224,10 +233,10 @@ import YuanqueCore
             let kind = activity.attributes.window
             guard let card = board[activity.attributes.account], card.main?.kind == kind, card.main?.resetsAt.map({ abs($0.timeIntervalSince(activity.content.state.resetsAt)) < 5 * .minute }) == true,
                   let content = moment(card, since: activity.content.state.from) else {
-                if activity.content.state.resetsAt <= .now || board[activity.attributes.account]?.main != nil { Task { await activity.end(nil, dismissalPolicy: .immediate) } }
+                if activity.content.state.resetsAt <= .now || board[activity.attributes.account]?.main != nil { Task { [id = activity.id] in await Self.end(id) } }
                 continue
             }
-            if content.state != activity.content.state { Task { await activity.update(content) } }
+            if content.state != activity.content.state { Task { [id = activity.id] in await Self.update(id, content.state, until: content.staleDate ?? content.state.resetsAt) } }
         }
     }
 }

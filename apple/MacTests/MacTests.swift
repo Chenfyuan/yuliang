@@ -9,7 +9,7 @@ final class MacTests: XCTestCase {
 
     override func setUp() { continueAfterFailure = true }
 
-    private func open(_ language: String, _ arguments: [String] = ["-sample", "YES"]) -> XCUIApplication {
+    @MainActor private func open(_ language: String, _ arguments: [String] = ["-sample", "YES"]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", language == "zh" ? "(zh-Hans)" : "(en)", "-AppleLocale", language == "zh" ? "zh_CN" : "en_SG", "-offline", "YES", "-ApplePersistenceIgnoreState", "YES"] + arguments
         app.launchEnvironment["YUANQUE_HOME"] = NSTemporaryDirectory() + "yuanque-\(UUID().uuidString)"
@@ -17,14 +17,14 @@ final class MacTests: XCTestCase {
         return app
     }
 
-    private func shoot(_ element: XCUIElement, _ name: String) {
+    @MainActor private func shoot(_ element: XCUIElement, _ name: String) {
         Thread.sleep(forTimeInterval: 0.8)
         guard let folder = ProcessInfo.processInfo.environment["SHOTS"] else { return }
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         try? element.screenshot().pngRepresentation.write(to: URL(filePath: folder).appending(path: "mac-\(name).png"))
     }
 
-    func testPages() {
+    @MainActor func testPages() {
         for language in ["zh", "en"] {
             for look in ["LIGHT", "DARK"] {
                 let tag = "\(language)-\(look.lowercased())"
@@ -46,7 +46,7 @@ final class MacTests: XCTestCase {
         }
     }
 
-    func testSettingsAndMenuBar() {
+    @MainActor func testSettingsAndMenuBar() {
         for language in ["zh", "en"] {
             let w = words[language]!, app = open(language)
             XCTAssert(app.windows.firstMatch.waitForExistence(timeout: 20))
@@ -71,7 +71,7 @@ final class MacTests: XCTestCase {
     }
 
     /// 关掉窗口后程序还在，从菜单栏能再打开。
-    func testStaysInMenuBar() {
+    @MainActor func testStaysInMenuBar() {
         let app = open("zh")
         XCTAssert(app.windows.firstMatch.waitForExistence(timeout: 20))
         app.typeKey("w", modifierFlags: .command)

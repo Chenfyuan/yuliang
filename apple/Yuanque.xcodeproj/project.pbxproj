@@ -845,7 +845,6 @@
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.chenfyuan.yuanque.tests;
 				PRODUCT_NAME = MacTests;
 				SDKROOT = macosx;
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				TEST_TARGET_NAME = Mac;
 			};
 			name = Debug;
@@ -856,7 +855,6 @@
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.chenfyuan.yuanque.tests;
 				PRODUCT_NAME = MacTests;
 				SDKROOT = macosx;
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				TEST_TARGET_NAME = Mac;
 			};
 			name = Release;
@@ -868,7 +866,6 @@
 				PRODUCT_NAME = PhoneTests;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_TARGET_NAME = Phone;
 			};
@@ -881,7 +878,6 @@
 				PRODUCT_NAME = PhoneTests;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_TARGET_NAME = Phone;
 			};

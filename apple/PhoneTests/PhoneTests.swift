@@ -10,14 +10,14 @@ final class PhoneTests: XCTestCase {
 
     override func setUp() { continueAfterFailure = true }
 
-    private func open(_ language: String, _ arguments: [String] = ["-sample", "YES"]) -> XCUIApplication {
+    @MainActor private func open(_ language: String, _ arguments: [String] = ["-sample", "YES"]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", language == "zh" ? "(zh-Hans)" : "(en)", "-AppleLocale", language == "zh" ? "zh_CN" : "en_SG"] + arguments
         app.launch()
         return app
     }
 
-    private func shoot(_ name: String) {
+    @MainActor private func shoot(_ name: String) {
         // 等动画停下来
         Thread.sleep(forTimeInterval: 0.8)
         guard let folder = ProcessInfo.processInfo.environment["SHOTS"] else { return }
@@ -25,7 +25,7 @@ final class PhoneTests: XCTestCase {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: folder).appending(path: "iphone-\(name).png"))
     }
 
-    func testPages() {
+    @MainActor func testPages() {
         for language in ["zh", "en"] {
             let w = words[language]!
             for look in ["LIGHT", "DARK"] {
@@ -67,7 +67,7 @@ final class PhoneTests: XCTestCase {
         }
     }
 
-    func testSampleAndBack() {
+    @MainActor func testSampleAndBack() {
         let app = open("zh", [])
         XCTAssert(app.buttons["先用示例数据看看"].waitForExistence(timeout: 20))
         app.buttons["先用示例数据看看"].tap()
@@ -79,7 +79,7 @@ final class PhoneTests: XCTestCase {
         shoot("scan-zh")
     }
 
-    func testCountdown() {
+    @MainActor func testCountdown() {
         let app = open("zh", ["-sample", "YES", "-page", "account"])
         XCTAssert(app.buttons["盯到重置"].waitForExistence(timeout: 20))
         app.buttons["盯到重置"].tap()
@@ -100,7 +100,7 @@ final class PhoneTests: XCTestCase {
     }
 
     /// 手填地址和配对码，连真的后端，直到看见电脑报上来的账户。
-    func testPairing() throws {
+    @MainActor func testPairing() throws {
         let ends = (ProcessInfo.processInfo.environment["SERVER"] ?? "").split(separator: ",").map { $0.split(separator: " ").map(String.init) }.filter { $0.count == 2 }
         try XCTSkipIf(ends.isEmpty, "没有给后端的地址")
         for end in ends {

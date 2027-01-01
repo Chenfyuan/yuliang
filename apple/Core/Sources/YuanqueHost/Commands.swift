@@ -113,8 +113,11 @@ public enum Commands {
         return session(launch, timeout: timeout, errors: errors, path: path) { dialog in
             let read = DispatchGroup()
             DispatchQueue.global(qos: .utility).async(group: read) { errorText.value = (try? errors.fileHandleForReading.readToEnd()) ?? Data() }
-            if let input { dialog.send(input) }
-            dialog.finish()
+            // 边写边读，不然两头的管道都满了就互相等着
+            DispatchQueue.global(qos: .utility).async(group: read) {
+                if let input { dialog.send(input) }
+                dialog.finish()
+            }
             let out = dialog.rest()
             _ = read.wait(timeout: .now() + 2)
             guard let code = dialog.exitCode() else { return nil }
@@ -160,8 +163,8 @@ public enum Commands {
         }
     }
 
-    /// 和一个正在运行的程序之间的输入输出。只在一个线程上用。
-    final class Dialog {
+    /// 和一个正在运行的程序之间的输入输出。读只在一个线程上，写可以在另一个。
+    final class Dialog: @unchecked Sendable {
         private let process: Process, input: FileHandle, output: FileHandle, late: Box<Bool>
         private var held = Data()
 
@@ -190,7 +193,7 @@ public enum Commands {
         /// 一条前面写着 Content-Length 的消息。
         func message() -> String? {
             var length: Int?
-            while let header = line()?.trimmingCharacters(in: .whitespaces) {
+            while let header = line()?.trimmingCharacters(in: .whitespacesAndNewlines) {
                 if header.isEmpty {
                     guard let length else { continue }
                     while held.count < length { guard more() else { return nil } }

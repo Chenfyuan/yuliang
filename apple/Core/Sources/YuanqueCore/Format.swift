@@ -27,7 +27,7 @@ public enum Format {
         case ...0: L("\(time)")
         case 1: L("明天 \(time)")
         case ..<7: L("\(day.weekday(at)) \(time)")
-        default: L("\(day.date(at))")
+        default: L("\(day.date(at))", "when.date")
         }
     }
 

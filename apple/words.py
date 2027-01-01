@@ -37,7 +37,10 @@ def literal(source, at):
 
 
 def strings(source):
-    """一个文件里的所有文字：(是不是包在 L 里, 内容, 行号)。跳过注释、多行文字、正则和 #"…"#。"""
+    """一个文件里的所有文字：(是不是包在 L 里, 内容, 行号)。跳过注释、多行文字、正则和 #"…"#。
+
+    同一句中文在两个地方英文不同时，写成 L("…", "words.json 里的名字")，内容后面就接上 #名字。
+    """
     i = 0
     while i < len(source):
         if source.startswith("//", i):
@@ -51,7 +54,9 @@ def strings(source):
         elif source[i] == '"':
             text, end, inner = literal(source, i)
             line = source.count("\n", 0, i) + 1
-            yield bool(re.search(r"(?<![A-Za-z])L\($", source[max(0, i - 3) : i])), text, line
+            wrapped = bool(re.search(r"(?<![A-Za-z])L\($", source[max(0, i - 3) : i]))
+            named = re.match(r', "([\w.]+)"\)', source[end:]) if wrapped else None
+            yield wrapped, text + (f"#{named[1]}" if named else ""), line
             for code in inner:
                 for wrapped, t, n in strings(code):
                     yield wrapped, t, line + n - 1
@@ -69,6 +74,7 @@ def shared():
         en = entry["en"]
         en = {k: number(v) for k, v in en.items()} if isinstance(en, dict) else number(en)
         table.setdefault(number(entry["zh"]), []).append((name, en))
+        table[f"{number(entry['zh'])}#{name}"] = [(name, en)]
     return table
 
 
@@ -94,13 +100,14 @@ def main():
             problems.append(f"{where} 没有英文：{text}")
             continue
         for one in english.values() if isinstance(english, dict) else [english]:
-            if not set(re.findall(r"\{(\w+)\}", one)) <= set(re.findall(r"\{(\d)\}", text)):
+            if not set(re.findall(r"\{(\w+)[|}]", one)) <= set(re.findall(r"\{(\d)\}", text)):
                 problems.append(f"{where} 英文里多了位置：{one}")
             if HAN.search(one):
                 problems.append(f"{where} 英文里有中文：{one}")
         if text in common and english not in [en for _, en in common[text]]:
             problems.append(f"{where} 和 docs/words.json 的 {common[text][0][0]} 不一样：{english}")
     problems += [f"用不到了：{text}" for text in words if text not in used]
+    problems += [f"docs/words.json 里没有 {text.split('#')[1]}：{where}" for text, where in used.items() if "#" in text and text not in common]
     print("\n".join(problems) or f"{len(used)} 句都有英文，其中 {sum(t in common for t in used)} 句和各平台共用")
     return 1 if problems else 0
 

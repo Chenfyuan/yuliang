@@ -61,15 +61,16 @@ public struct Phrase: ExpressibleByStringInterpolation, Sendable {
         }
     }
 
-    func text(_ language: Language) -> String {
+    func text(_ language: Language, _ name: String? = nil) -> String {
         var text = key
-        if language == .english, let entry = Language.words[key] { text = values.last == "1" ? entry.one ?? entry.other : entry.other }
+        if language == .english, let entry = Language.words[name.map { "\(key)#\($0)" } ?? key] { text = values.last == "1" ? entry.one ?? entry.other : entry.other }
         guard !values.isEmpty else { return text }
-        return text.replacing(/\{(\d)\}/) { match in
-            Int(match.1).flatMap { $0 < values.count ? values[$0] : nil } ?? String(match.0)
-        }
+        func value(_ place: Substring) -> String { Int(place).flatMap { $0 < values.count ? values[$0] : nil } ?? "" }
+        // {1|time|times}：一句里有几个数时，每个数自己挑单复数
+        return text.replacing(/\{(\d)\|([^|}]*)\|([^}]*)\}/) { value($0.1) == "1" ? $0.2 : $0.3 }.replacing(/\{(\d)\}/) { value($0.1) }
     }
 }
 
 /// 界面上的每句话都从这里过，按现在的语言写出来。
-public func L(_ phrase: Phrase) -> String { phrase.text(.current) }
+/// 同一句中文在两处的英文不一样时，再写上它在 docs/words.json 里的名字。
+public func L(_ phrase: Phrase, _ name: String? = nil) -> String { phrase.text(.current, name) }

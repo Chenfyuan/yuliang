@@ -18,7 +18,7 @@ private func setting(_ name: String) -> String? { ProcessInfo.processInfo.enviro
         let end = try #require(computer.state.config.ends.first)
         #expect(end.os == "server" && !end.name.isEmpty)
 
-        let account = Account(.claudeCode, name: "公司"), now = Date(timeIntervalSince1970: (Date.now.timeIntervalSince1970).rounded(.down))
+        let account = Account(.claudeCode, name: "测试"), now = Date(timeIntervalSince1970: (Date.now.timeIntervalSince1970).rounded(.down))
         try computer.add(account)
         computer.take(account.id, Answer([Reading(account.id, .fiveHour, at: now - 60, from: .officialApi, usedPercent: 42, resetsAt: now + 7200), Reading(account.id, .week, at: now - 60, from: .officialApi, usedPercent: 10.5, resetsAt: now + 400_000)], plan: "Max"))
         computer.count([Spend(account.id, hour: Date(timeIntervalSince1970: (now.timeIntervalSince1970 / 3600).rounded(.down) * 3600), tokens: 1234)])
@@ -29,19 +29,22 @@ private func setting(_ name: String) -> String? { ProcessInfo.processInfo.enviro
         #expect(PairLink(link.text) == link)
         let phone = store()
         #expect(await phone.pair(link, name: "测试的手机", os: "ios") == nil)
-        #expect(phone.state.tracked.map(\.key) == [AccountKey(.claudeCode, "公司")] && phone.state.tracked.first?.from == "测试的 Mac" && phone.state.tracked.first?.plan == "Max")
-        #expect(phone.state.readings.map(\.usedPercent).sorted { $0! < $1! } == [10.5, 42] && phone.spends.map(\.tokens) == [1234])
-        #expect(Board(phone.state, now: .now, onPhone: true).tools.first?.main?.leftText == "58%")
+        // 后端上还有别的电脑报的账户，只看自己这个
+        func mine() -> Tracked? { phone.state.tracked.first { $0.id == account.id } }
+        func left() -> String? { Board(phone.state, now: .now, onPhone: true)[account.key]?.main?.leftText }
+        #expect(mine()?.key == account.key && mine()?.from == "测试的 Mac" && mine()?.plan == "Max")
+        #expect(phone.state.readings.filter { $0.account == account.id }.map(\.usedPercent).sorted { $0! < $1! } == [10.5, 42])
+        #expect(phone.spends.filter { $0.account == account.id }.map(\.tokens) == [1234] && left() == "58%")
 
         // 电脑上又用了一点，手机下一次只拿新的；移除了，手机上也跟着没了
         computer.take(account.id, Answer([Reading(account.id, .fiveHour, at: now, from: .officialApi, usedPercent: 50, resetsAt: now + 7200)]))
         await computer.refreshNow()
         await phone.refreshNow()
-        #expect(Board(phone.state, now: .now, onPhone: true).tools.first?.main?.leftText == "50%")
+        #expect(left() == "50%")
         computer.remove(account.id)
         await computer.refreshNow()
         await phone.refreshNow()
-        #expect(phone.state.tracked.isEmpty && phone.state.readings.isEmpty)
+        #expect(mine() == nil && !phone.state.readings.contains { $0.account == account.id })
     }
 }
 

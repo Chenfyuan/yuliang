@@ -77,7 +77,7 @@ public struct AccountCard: Equatable, Sendable, Identifiable {
     public var line: String {
         guard let main else { return isPrepaid ? Format.capital(L("余额")) : note }
         if unreadable { return Format.capital(updated) }
-        return others.isEmpty ? (amount.isEmpty ? Format.capital(main.kind.quota) : amount) : Format.join(others.map { L("\($0.kind.label)剩 \(Format.percent($0.left))%") })
+        return others.isEmpty ? (amount.isEmpty ? Format.capital(main.kind.quota) : amount) : Format.join(others.map { L("\($0.kind.label)剩 \(Format.percent($0.left))%", "quota.windowLeft") })
     }
 
     init(_ group: AccountGroup, _ state: AppState, _ everything: Overview, now: Date, zone: TimeZone) {

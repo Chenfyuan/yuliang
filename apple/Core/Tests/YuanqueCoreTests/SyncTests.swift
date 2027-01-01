@@ -12,7 +12,7 @@ import Testing
         #expect(state.accounts.map(\.provider) == [.claudeCode, .claudeCode, .claudeCode, .codex, .kiro, .openRouter] && state.accounts.map(\.name) == [nil, "公司", "公司", nil, nil, nil])
         #expect(state.accounts.map(\.trouble) == [nil, nil, .otherProvider, .signedOut, .failed, nil] && state.accounts[2].from == "公司的 Mac")
         #expect(state.readings.count == 8 && state.usage.map(\.tokens) == [184_320, 9_321, 679, 70_211] && state.ranOut.count == 1)
-        #expect(SyncState(Data(#"{"name":"x","readings":"wrong"}"#.utf8))?.readings == [])
+        #expect(SyncState(Data(#"{"name":"x","accounts":[],"readings":"wrong"}"#.utf8))?.readings == [])
         #expect(SyncState(Data("[]".utf8)) == nil)
     }
 

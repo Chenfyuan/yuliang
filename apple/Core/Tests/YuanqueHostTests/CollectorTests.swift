@@ -109,7 +109,7 @@ import Testing
     @Test func codexLogsAndUsage() async throws {
         func day(_ name: String, _ lines: [String]) { bench.write("codex/sessions/2027/01/\(name)/rollout-\(name).jsonl", lines.joined(separator: "\n") + "\n") }
         let at = Instant.text(.now - .hour)
-        day("01", [#"{"timestamp":"2027-01-01T01:00:00Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":10,"output_tokens":1}},"rate_limits":{"limit_id":"codex","primary":{"used_percent":5,"window_minutes":300,"resets_at":1798768800}}}}"#])
+        day("01", [#"{"timestamp":"2026-10-01T01:00:00Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":10,"output_tokens":1}},"rate_limits":{"limit_id":"codex","primary":{"used_percent":5,"window_minutes":300,"resets_at":1798768800}}}}"#])
         day("02", [#"{"timestamp":"\#(at)","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":1000,"cached_input_tokens":400,"output_tokens":50}},"rate_limits":{"limit_id":"codex","primary":{"used_percent":9,"window_minutes":300,"resets_at":4070908800}}}}"#,
                    #"{"timestamp":"\#(at)","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":1500,"cached_input_tokens":400,"output_tokens":80}}}}"#, "broken"])
         let account = Account(.codex, folder: bench.url.appending(path: "codex").path, id: "c")
