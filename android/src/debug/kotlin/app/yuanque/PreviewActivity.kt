@@ -44,6 +44,7 @@ class PreviewActivity : ComponentActivity() {
             enableEdgeToEdge(if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0))
             val (shot, tab, path) = Previews.of(intent.getStringExtra("page") ?: "home")
             val say = Wording.of(Language.of(intent.getStringExtra("lang") ?: "zh"))
+            if (intent.getStringExtra("page") == "widgets") { WidgetPreviews(intent, dark, say); return@setContent }
             key(intent) {
                 CompositionLocalProvider(LocalWording provides say) {
                     YuanqueTheme(dark, intent.getBooleanExtra("wall", false)) { Shell(Previews.scene(shot, say, intent.getIntExtra("later", 0)), object : Deeds {}, rememberNavBackStack(Home, *path.toTypedArray()), tab) }
