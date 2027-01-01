@@ -19,8 +19,17 @@ echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sud
 sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
 
 image="system-images;android-35;google_apis;x86_64"
-yes 2>/dev/null | sdkmanager --install emulator platform-tools "$image" > shots/sdk.log 2>&1 || true
-[ -d "$sdk/${image//;//}" ] && [ -x "$sdk/emulator/emulator" ] || { tail -30 shots/sdk.log; echo "::error::模拟器没装上"; exit 1; }
+# 偶尔会下载到坏包，最多试三次。成没成看 package.xml，它是装完最后才写的
+for n in 1 2 3; do
+  yes 2>/dev/null | sdkmanager --install emulator platform-tools "$image" > "shots/sdk-$n.log" 2>&1 || true
+  [ -f "$sdk/emulator/package.xml" ] && [ -f "$sdk/${image//;//}/package.xml" ] && break
+  # 只留有用的话，进度条不要
+  tr '\r' '\n' < "shots/sdk-$n.log" | grep -vE '^ *$|^ *\[' | tail -15 || true
+  [ "$n" -lt 3 ] || { echo "::error::模拟器下载了三次都没装上，原因在上面。多半是下载源的问题，过一会儿再重跑"; exit 1; }
+  echo "::warning::模拟器第 $n 次没装上，清掉下载到一半的，再试一次"
+  rm -rf "${sdk:?}/.temp" "${sdk:?}/.downloadIntermediates"
+  sleep $((n * 10))
+done
 # 两个工具默认的存放位置不一定一样，写死一个
 export ANDROID_AVD_HOME="$HOME/.android/avd"
 mkdir -p "$ANDROID_AVD_HOME"
