@@ -52,6 +52,19 @@ class ServerTest {
         return body["token"]!!.jsonPrimitive.content
     }
 
+    /** 语言环境不是 UTF-8 时，Java 自己读不出中文名字。 */
+    @Test
+    fun readsTheNameAsWritten() {
+        val raw = Files.createTempFile("environ", "").toFile()
+        fun read(text: String, charset: java.nio.charset.Charset = Charsets.UTF_8) = raw.writeBytes(text.toByteArray(charset)).let { written("YUANQUE_NAME", raw) }
+        assertEquals("家里的服务器", read("LANG=C\u0000MY_YUANQUE_NAME=别的\u0000YUANQUE_NAME=家里的服务器\u0000PATH=/bin\u0000"))
+        assertEquals("a=b", read("YUANQUE_NAME=a=b\u0000"))
+        assertNull(read("YUANQUE_NAME= \u0000"))
+        assertNull(read("YUANQUE_NAME=家里的服务器\u0000", java.nio.charset.Charset.forName("GBK")))
+        assertNull(read("PATH=/bin\u0000"))
+        assertNull(written("YUANQUE_NAME", java.io.File(raw.path + "-没有")))
+    }
+
     private fun at(ago: Duration) = (now - ago).toString()
 
     private fun reading(account: String, percent: Number, ago: Duration = Duration.ZERO, window: String = "FIVE_HOUR", source: String = "OFFICIAL_API") =

@@ -160,7 +160,7 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         val ago = seenAt?.let { say.updated(it, now).down() } ?: say[A.NO_NUMBER].down()
         val trouble = line.trouble?.let { trouble(it, line, a, seenAt, now) }
         return AccountView(
-            id = a.key, name = say.name(a.provider), label = a.name, glyph = glyphOf(a.provider),
+            id = a.key, name = say.name(a.provider), label = a.name, short = say.shortTitle(a), glyph = glyphOf(a.provider),
             plan = line.plan, quotas = quotas,
             money = money.takeIf { it.isNotEmpty() }?.let { some -> some.joinToString(comma) { Format.money(it.amount, it.unit) } },
             note = when {

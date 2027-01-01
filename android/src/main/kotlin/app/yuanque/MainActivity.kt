@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        clearBars(night)
         if (savedInstanceState == null) open(intent)
         val say = wordingOf(this)
         val maker = Maker(say)
@@ -78,11 +78,13 @@ class MainActivity : ComponentActivity() {
             val shot by app.hub.state.collectAsStateWithLifecycle()
             val s = shot ?: return@setContent
             val dark = when (s.settings.look) { Look.SYSTEM -> isSystemInDarkTheme(); Look.LIGHT -> false; Look.DARK -> true }
-            LaunchedEffect(dark) { SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }.let { enableEdgeToEdge(it, it) } }
+            LaunchedEffect(dark) { clearBars(dark) }
             CompositionLocalProvider(LocalWording provides say) {
                 YuanqueTheme(dark, s.settings.wallpaper) {
                     val now by clock()
-                    val stack = rememberNavBackStack(Home)
+                    // 从二维码、通知或小组件点进来的，一打开就在那一页，不先闪一下首页
+                    val first = remember { asked.value.also { asked.value = null } }
+                    val stack = rememberNavBackStack(*listOfNotNull(Home, first.takeIf { it != Home }).toTypedArray())
                     Shell(remember(s, now, blocked.value) { Scene(s, maker, now, version, blocked.value, tongue) }, model, stack)
                     LaunchedEffect(asked.value) {
                         val key = asked.value ?: return@LaunchedEffect
@@ -133,3 +135,8 @@ class MainActivity : ComponentActivity() {
             Intent(context, MainActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK).also { if (account != null) it.putExtra(ACCOUNT, account) }
     }
 }
+
+internal val ComponentActivity.night: Boolean get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
+/** 状态栏和导航栏都透明。不用 auto，它会让系统在三个按钮的导航栏后面垫一块白的。 */
+internal fun ComponentActivity.clearBars(dark: Boolean) = (if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)).let { enableEdgeToEdge(it, it) }

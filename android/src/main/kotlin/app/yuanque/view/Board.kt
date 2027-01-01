@@ -49,6 +49,8 @@ data class AccountView(
     val name: String,
     /** 用户给这个账户起的名字，比如“公司”。没起就是空的。 */
     val label: String? = null,
+    /** 地方窄时写的短名：Claude · 公司。 */
+    val short: String? = null,
     @DrawableRes val glyph: Int,
     val plan: String? = null,
     /** 最先卡住你的排在最前面。 */

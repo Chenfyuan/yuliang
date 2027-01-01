@@ -18,6 +18,7 @@ import androidx.glance.LocalContext
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.height
+import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
@@ -79,6 +80,21 @@ internal fun Ring(left: Int?, size: Int, stroke: Float, p: Paint, color: ColorPr
         Image(draw(size, size, density) { c, pen -> pen.strokeWidth = stroke * .55f; c.drawArc(edge, edge, size - edge, size - edge, 0f, 360f, false, pen) }, null, GlanceModifier.size(size.dp), colorFilter = ColorFilter.tint(p.track))
         if (left != null && left > 0) Image(draw(size, size, density) { c, pen -> pen.strokeWidth = stroke; c.drawArc(edge, edge, size - edge, size - edge, -90f, 3.6f * left, false, pen) }, null, GlanceModifier.size(size.dp), colorFilter = ColorFilter.tint(color))
         inside()
+    }
+}
+
+/** 时间线上面的钟点，居中对着竖线；和前一个挨太近的不写。 */
+@Composable
+internal fun Hours(now: String, ticks: List<Mark>, width: Int, p: Paint) {
+    var end = wide(now, 11)
+    val spots = ticks.mapNotNull { t ->
+        val w = wide(t.text, 11) + 2
+        val x = (width * t.at - w / 2).coerceAtMost(width - w)
+        if (x < end + 6) null else { end = x + w; x to t.text }
+    }
+    Box(GlanceModifier.width(width.dp)) {
+        Say(now, 11, p.text3)
+        spots.forEach { (x, text) -> Box(GlanceModifier.padding(start = x.dp)) { Say(text, 11, p.text3) } }
     }
 }
 

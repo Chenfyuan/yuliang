@@ -78,12 +78,22 @@ private fun usage(): Nothing {
 private fun serve(book: Book) {
     val host = System.getenv("YUANQUE_HOST") ?: "127.0.0.1"
     val port = System.getenv("YUANQUE_PORT")?.toInt() ?: 8787
-    val name = System.getenv("YUANQUE_NAME") ?: runCatching { InetAddress.getLocalHost().hostName }.getOrDefault("server")
+    val name = written("YUANQUE_NAME") ?: runCatching { InetAddress.getLocalHost().hostName }.getOrDefault("server")
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     watchBalances(scope, book, name)
     scope.launch { while (true) { runCatching { book.prune() }.onFailure { log.warn("清理旧读数失败", it) }; delay(6.hours) } }
     log.info("监听 $host:$port，连着 ${book.peers().count { it.os != "server" }} 台设备")
     embeddedServer(CIO, port = port, host = host) { yuanque(book, name) }.start(wait = true)
+}
+
+/**
+ * 给人看的环境变量。很多服务器的语言环境不是 UTF-8（没设，或者设了却没装），Java 会把里面的中文全读成问号方块，
+ * 所以在 Linux 上自己去读原样的字节。读不到，或者写的不是 UTF-8，再听 Java 的。
+ */
+internal fun written(name: String, raw: File = File("/proc/self/environ")): String? {
+    val line = runCatching { raw.readBytes().toString(Charsets.ISO_8859_1) }.getOrNull()?.split('\u0000')?.firstOrNull { it.startsWith("$name=") }
+    val value = line?.substringAfter('=')?.toByteArray(Charsets.ISO_8859_1)?.let { runCatching { it.decodeToString(throwOnInvalidSequence = true) }.getOrNull() }
+    return (value ?: System.getenv(name))?.trim()?.ifEmpty { null }
 }
 
 /** 后端也能自己查余额，Key 从环境变量读，没设就不查。查来的当成后端这台电脑上的账户。 */
