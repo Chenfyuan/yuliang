@@ -74,6 +74,7 @@
                 </Grid.RowDefinitions>
                 <TextBlock
                     x:Name="BarsTitle"
+                    HorizontalAlignment="Left"
                     AutomationProperties.HeadingLevel="Level2"
                     Style="{StaticResource BodyStrongTextBlockStyle}" />
                 <StackPanel

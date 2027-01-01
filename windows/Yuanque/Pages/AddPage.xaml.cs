@@ -49,7 +49,7 @@ public sealed partial class AddPage : Page
         {
             var (done, text, button) = Say(state, row.Provider);
             row.Card.Description = text;
-            row.Done.Visibility = done ? Visibility.Visible : Visibility.Collapsed;
+            row.Done.Visibility = done && button == "" ? Visibility.Visible : Visibility.Collapsed;
             row.Button.Visibility = button != "" ? Visibility.Visible : Visibility.Collapsed;
             row.Button.Content = button;
             AutomationProperties.SetName(row.Button, $"{button} {row.Provider.Name()}");

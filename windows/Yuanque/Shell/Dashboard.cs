@@ -196,7 +196,7 @@ public sealed partial class Dashboard : Observable
         Lists.Match(Balances, shown.Where(v => v.IsPrepaid).ToList());
         HasBalances = Balances.Count > 0;
         for (var i = 0; i < Balances.Count; i++) Balances[i].HasAbove = i > 0;
-        Lists.Match(Tiles, HasBalances ? [.. Tools, this] : [.. Tools]);
+        Lists.Match(Tiles, (HasBalances ? Tools.Append<object>(this) : Tools).ToList());
         Lists.Sync(Troubles, accounts.Where(a => a.Unreadable && state.Config.Shows(a.Provider)).ToList(), v => v.Provider, a => a.Provider, a => new(a.Provider), (v, a) => v.Update(a, now));
         HasNothing = shown.Count == 0;
     }

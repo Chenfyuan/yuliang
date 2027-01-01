@@ -141,6 +141,13 @@ function Test-Layout([IntPtr]$h, [string]$Name) {
       if ($w -gt 2 -and $t -gt 2) { Bad "$Name：文字压在一起：$($a.Name) / $($b.Name)" }
     }
   }
+  foreach ($a in $items | Where-Object Type -eq 'Button') {
+    foreach ($b in $texts) {
+      $w = [Math]::Min($a.X + $a.W, $b.X + $b.W) - [Math]::Max($a.X, $b.X); $t = [Math]::Min($a.Y + $a.H, $b.Y + $b.H) - [Math]::Max($a.Y, $b.Y)
+      $inside = $b.X -ge $a.X -and $b.Y -ge $a.Y -and $b.X + $b.W -le $a.X + $a.W -and $b.Y + $b.H -le $a.Y + $a.H
+      if ($w -gt 2 -and $t -gt 2 -and -not $inside) { Bad "$Name：按钮压着文字：$($a.Name) / $($b.Name)" }
+    }
+  }
   $unnamed = @($items | Where-Object { $_.Focus -and -not $_.Name.Trim() -and $_.Type -notin 'Pane', 'Window', 'Custom', 'Group', 'ScrollBar' })
   if ($unnamed) { Bad "$Name：有 $($unnamed.Count) 个能操作的控件没有名字，读屏软件念不出来：$($unnamed[0].Type) $($unnamed[0].X),$($unnamed[0].Y)" }
 }

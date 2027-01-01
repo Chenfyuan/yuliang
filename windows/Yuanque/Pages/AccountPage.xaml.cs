@@ -72,7 +72,7 @@ public sealed partial class AccountPage : Page
         if (points.Count <= 2) return;
         var (name, span) = (Headline.Of(kind!.Value), kind == WindowKind.FiveHour ? "过去 12 小时" : "过去 7 天");
         TrendTitle.Text = $"{name}，{span}";
-        Chart.Show([new(points, "Trend")], Trend.Ticks(from, now), $"{name}{span}的走势，从 {Format.Percent(points[0].Left)}% 到现在的 {Format.Percent(points[^1].Left)}%");
+        Chart.Show(new TrendLine[] { new(points, "Trend") }, Trend.Ticks(from, now), $"{name}{span}的走势，从 {Format.Percent(points[0].Left)}% 到现在的 {Format.Percent(points[^1].Left)}%");
     }
 
     /// <summary>状态栏只有终端版会运行。没装终端版、也没接过的人看不到这几行。</summary>
