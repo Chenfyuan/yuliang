@@ -54,12 +54,12 @@ import Testing
         #expect(KiroUsage.nextMonth(date("2026-12-31T23:59:00Z")) == date("2027-01-01T00:00:00Z"))
     }
 
-    private func read(_ provider: Provider, _ region: Region? = nil, _ json: String) throws -> [Reading] { try KeyReplies.parse(provider, region, Data(json.utf8), "x", at: now) }
+    private func read(_ provider: Provider, _ region: Region?, _ json: String) throws -> [Reading] { try KeyReplies.parse(provider, region, Data(json.utf8), "x", at: now) }
 
     @Test func balances() throws {
-        #expect(try read(.openRouter, #"{"data":{"label":"k","limit":100,"limit_remaining":74.5,"usage":25.5}}"#).map(\.balance) == [74.5])
-        #expect(try read(.openRouter, #"{"data":{"limit":null,"limit_remaining":null}}"#).isEmpty)
-        let wallet = try read(.deepSeek, #"{"is_available":true,"balance_infos":[{"currency":"CNY","total_balance":"110.00"},{"currency":"USD","total_balance":"0.00"}]}"#)
+        #expect(try read(.openRouter, nil, #"{"data":{"label":"k","limit":100,"limit_remaining":74.5,"usage":25.5}}"#).map(\.balance) == [74.5])
+        #expect(try read(.openRouter, nil, #"{"data":{"limit":null,"limit_remaining":null}}"#).isEmpty)
+        let wallet = try read(.deepSeek, nil, #"{"is_available":true,"balance_infos":[{"currency":"CNY","total_balance":"110.00"},{"currency":"USD","total_balance":"0.00"}]}"#)
         #expect(wallet.map(\.balance) == [110] && wallet.map(\.unit) == ["CNY"])
         let kimi = #"{"code":0,"data":{"available_balance":49.58894,"voucher_balance":46.58893,"cash_balance":3.00001},"scode":"0x0","status":true}"#
         #expect(try read(.moonshot, .china, kimi).map(\.unit) == ["CNY"] && read(.moonshot, .global, kimi).map(\.unit) == ["USD"] && read(.moonshot, .china, kimi)[0].balance == 49.58894)
@@ -95,8 +95,9 @@ import Testing
 
     /// Key 只发给它自己的服务商，国内版和国际版分开。
     @Test func keysGoToTheirOwnService() async throws {
-        for (provider, region, host) in [(Provider.miniMax, Region.china, "api.minimax.cn"), (.miniMax, .global, "api.minimax.io"), (.moonshot, .china, "api.moonshot.cn"), (.moonshot, .global, "api.moonshot.ai"),
-                                         (.siliconFlow, .china, "api.siliconflow.cn"), (.siliconFlow, .global, "api.siliconflow.com"), (.openRouter, .global, "openrouter.ai"), (.deepSeek, .global, "api.deepseek.com")] {
+        let services: [(Provider, Region, String)] = [(.miniMax, .china, "api.minimax.cn"), (.miniMax, .global, "api.minimax.io"), (.moonshot, .china, "api.moonshot.cn"), (.moonshot, .global, "api.moonshot.ai"),
+                                         (.siliconFlow, .china, "api.siliconflow.cn"), (.siliconFlow, .global, "api.siliconflow.com"), (.openRouter, .global, "openrouter.ai"), (.deepSeek, .global, "api.deepseek.com")]
+        for (provider, region, host) in services {
             let api = KeyApi(Http { request in
                 #expect(request.url?.host() == host && request.url?.scheme == "https" && request.value(forHTTPHeaderField: "Authorization") == "Bearer k")
                 return (Data(), 401)

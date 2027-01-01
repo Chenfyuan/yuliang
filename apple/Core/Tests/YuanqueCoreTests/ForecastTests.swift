@@ -87,7 +87,7 @@ import Testing
         let soon = steady(78, perHour: 22, in: min(86))
         #expect(line(soon + codexOk, lost: claude) == ["先用 Codex，每周额度还剩 64%", "Claude Code 的额度暂时问不到。"])
         #expect(line(soon, lost: claude) == ["Claude Code 的额度暂时问不到", "下面是上次读到的数字。"])
-        let o = overview(soon + codexOk) { $0 == claude }
+        let o = overview(soon + codexOk, lost: claude)
         #expect(o.readable.map(\.account) == [key(codex)])
         #expect(Headline(o, now: now, zone: singapore).lines == ["先用 Codex", "每周额度还剩 64%"])
     }

@@ -7,18 +7,18 @@ import Testing
 
     @Test func idleSessionReportingOldNumberIsIgnored() {
         var h = History()
-        #expect(h.add(told(40, ago: 10)))
-        #expect(!h.add(told(25, ago: 5)))
-        #expect(!h.add(told(90, ago: 4, in: -240)))
+        let kept = [told(40, ago: 10), told(25, ago: 5), told(90, ago: 4, in: -240)].map { h.add($0) }
+        #expect(kept == [true, false, false])
         #expect(h.latest.map(\.usedPercent) == [40])
     }
 
     @Test func newWindowStartsFromZeroAndDirectAnswerMayGoDown() {
         var h = History([told(90, ago: 10, in: -5)])
-        #expect(h.add(told(1, ago: 1, in: 295)))
+        h.add(told(1, ago: 1, in: 295))
         #expect(h.latest[0].usedPercent == 1)
         var c = History([of(codex, .week, 80, ago: min(10), in: days(3), from: .codexLog)])
-        #expect(c.add(of(codex, .week, 20, ago: min(1), in: days(3), from: .codexAppServer)))
+        c.add(of(codex, .week, 20, ago: min(1), in: days(3), from: .codexAppServer))
+        #expect(c.latest[0].usedPercent == 20)
     }
 
     @Test func unchangedReadingsCollapse() {
@@ -31,8 +31,8 @@ import Testing
 
     @Test func olderReadingsFromServerSlotIn() {
         var h = History([told(40, ago: 0)])
-        #expect(h.add(told(20, ago: 30)))
-        #expect(!h.add(told(20, ago: 30)))
+        let kept = [told(20, ago: 30), told(20, ago: 30)].map { h.add($0) }
+        #expect(kept == [true, false])
         #expect(h.all.map(\.usedPercent) == [20, 40])
         h.prune(now + days(20))
         #expect(h.all.count == 1)
@@ -44,7 +44,8 @@ import Testing
         let reading = try #require(Wire.decode(Reading.self, from: Data(text.utf8)))
         #expect(reading.account == "claude" && reading.window == .fiveHour && reading.usedPercent == 41.5)
         let fields = { (s: String) in try #require(try JSONSerialization.jsonObject(with: Data(s.utf8)) as? NSDictionary) }
-        #expect(try fields(Wire.line(reading)) == fields(text))
+        let same = try fields(Wire.line(reading)) == fields(text)
+        #expect(same)
         #expect(Wire.lines(Reading.self, in: text + "\n{\"account\":\"x\",\"window\":\"SOMETHING_NEW\"}\nbroken\n").count == 1)
     }
 
