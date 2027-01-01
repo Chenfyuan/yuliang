@@ -44,8 +44,8 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
-/** 一个账户现在问不问得到。[problem] 为空就是正常。 */
-data class Link(val problem: Problem? = null, val okAt: Instant? = null, val fix: Fix? = null, val plan: String? = null)
+/** 一个账户现在问不问得到。[problem] 为空就是正常，[misses] 是连着几次没问到。 */
+data class Link(val problem: Problem? = null, val okAt: Instant? = null, val fix: Fix? = null, val plan: String? = null, val misses: Int = 0)
 
 data class AppState(
     val config: Config,
@@ -106,6 +106,7 @@ class Engine(
     private val sync = Sync(home, http)
     private val lock = Any()
     private val wakes = mutableMapOf<String, Channel<Unit>>()
+    private val askedAt = java.util.concurrent.ConcurrentHashMap<String, Instant>()
     private var expectUntil = Instant.DISTANT_PAST
     private var alerts = home.read("alerts.json")?.let { runCatching { wireJson.decodeFromString(AlertMemory.serializer(), it) }.getOrNull() } ?: AlertMemory()
 
@@ -143,7 +144,7 @@ class Engine(
         // 差一步就能用的时候问得勤一点，装好、登录完很快就能看到。同一家的几个账户一个接一个问，不同时开几个程序
         ask(Provider.CLAUDE_CODE, 5.minutes) { claude.ask(it) }
         ask(Provider.CODEX, 10.minutes) { codex.ask(it) }
-        ask(Provider.GROK, 5.minutes) { grok.ask() }
+        ask(Provider.GROK, 10.minutes) { grok.ask() }
         ask(Provider.COPILOT, 10.minutes) { copilot.ask() }
         // kiro-cli 每问一次会留下一条空会话，所以一小时才问一次
         ask(Provider.KIRO, 1.hours) { kiro.ask() }
@@ -159,10 +160,22 @@ class Engine(
     private fun of(provider: Provider) = state.value.config.of(provider)
     private fun first(provider: Provider) = of(provider).firstOrNull { it.dir == null }
 
-    private fun ask(provider: Provider, gap: Duration, ask: (LocalAccount) -> Answer) = every({ hurry(provider) ?: gap }, provider.name) { of(provider).forEach { take(it, ask(it)) } }
+    /** 同一家的几个账户轮流问，各有各的间隔。点了刷新就全部问一遍。 */
+    private fun ask(provider: Provider, usual: Duration, ask: (LocalAccount) -> Answer) = every({ of(provider).minOfOrNull { wait(it, usual) } ?: 1.hours }, provider.name) { woken ->
+        for (account in of(provider)) if (woken || wait(account, usual) <= Duration.ZERO) { val answer = ask(account); askedAt[account.id] = Clock.System.now(); take(account, answer) }
+    }
 
-    private fun hurry(provider: Provider): Duration? = of(provider).mapNotNull { state.value.links[it.id] }.any { it.fix != null && it.problem != Problem.SWITCHED }
-        .let { if (!it) null else if (Clock.System.now() < expectUntil) 10.seconds else 1.minutes }
+    /** 还要等多久才再问。差一步就能用的时候问得勤一点，装好、登录完很快就能看到；一直问不到就越问越稀，最多隔半小时。 */
+    private fun wait(account: LocalAccount, usual: Duration): Duration {
+        val at = askedAt[account.id] ?: return Duration.ZERO
+        val link = state.value.links[account.id]
+        val gap = when {
+            link?.problem == null -> usual
+            link.fix != null && link.problem != Problem.SWITCHED -> if (Clock.System.now() < expectUntil) 10.seconds else 1.minutes
+            else -> slower(usual, link.misses)
+        }
+        return at + gap - Clock.System.now()
+    }
 
     /** 用户正在另一个窗口里安装或登录，接下来几分钟盯紧一点。 */
     fun expect() {
@@ -312,7 +325,7 @@ class Engine(
             // 问的时候账户可能刚被移除
             if (s.config.accounts.none { it.id == account.id }) return@update s
             val old = s.links[account.id]
-            s.copy(links = s.links + (account.id to Link(answer.problem, if (answer.problem == null) Clock.System.now() else old?.okAt, answer.fix, answer.plan ?: old?.plan)))
+            s.copy(links = s.links + (account.id to Link(answer.problem, if (answer.problem == null) Clock.System.now() else old?.okAt, answer.fix, answer.plan ?: old?.plan, if (answer.problem == null) 0 else (old?.misses ?: 0) + 1)))
         }
         publish()
     }
@@ -436,28 +449,33 @@ class Engine(
 
     private fun wake(name: String) { wakes[name]?.trySend(Unit) }
 
-    private fun every(gap: Duration, work: suspend () -> Unit) = every({ gap }, null, work)
+    private fun every(gap: Duration, work: suspend () -> Unit) = every({ gap }, null) { work() }
 
-    private fun every(gap: () -> Duration, name: String?, work: suspend () -> Unit) {
+    /** [work] 知道自己是被叫醒的（刚打开时也算），还是到点了。 */
+    private fun every(gap: () -> Duration, name: String?, work: suspend (Boolean) -> Unit) {
         val signal = Channel<Unit>(Channel.CONFLATED)
         if (name != null) wakes[name] = signal
         scope.launch(Dispatchers.IO) {
+            var woken = true
             while (true) {
                 // 一个来源出意外不能拖垮其他的，下一轮再试
-                try { work() } catch (e: CancellationException) { throw e } catch (e: Exception) { runCatching { home.write("last-error.txt", e.stackTraceToString()) } }
-                withTimeoutOrNull(gap()) { signal.receive() }
+                try { work(woken) } catch (e: CancellationException) { throw e } catch (e: Exception) { runCatching { home.write("last-error.txt", e.stackTraceToString()) } }
+                woken = withTimeoutOrNull(gap().coerceAtLeast(1.seconds)) { signal.receive() } != null
             }
         }
     }
 
-    private companion object {
-        const val READINGS = "readings.jsonl"
-        const val RAN_OUT = "ran-out.jsonl"
-        const val KEYS = "keys"
-        const val SERVER = "server"
-        val KEY_GAP = 5.minutes
+    companion object {
+        /** 连着 [misses] 次没问到以后隔多久：每次翻倍，最多半小时；本来就隔得更久的不变。 */
+        internal fun slower(usual: Duration, misses: Int): Duration = minOf(usual * (1 shl (misses - 1).coerceIn(0, 4)), maxOf(usual, 30.minutes))
+
+        private const val READINGS = "readings.jsonl"
+        private const val RAN_OUT = "ran-out.jsonl"
+        private const val KEYS = "keys"
+        private const val SERVER = "server"
+        private val KEY_GAP = 5.minutes
         /** 配对码的样子，不含 0、1、I、O。 */
-        val CODE = Regex("[A-HJ-NP-Z2-9]{10}")
-        val hostName: String by lazy { runCatching { InetAddress.getLocalHost().hostName.substringBefore('.') }.getOrNull()?.takeIf { it.isNotBlank() && it != "localhost" } ?: "Linux" }
+        private val CODE = Regex("[A-HJ-NP-Z2-9]{10}")
+        private val hostName: String by lazy { runCatching { InetAddress.getLocalHost().hostName.substringBefore('.') }.getOrNull()?.takeIf { it.isNotBlank() && it != "localhost" } ?: "Linux" }
     }
 }

@@ -85,6 +85,11 @@ class HostTest {
           *) [ -e "${'$'}dir/login" ] && echo '{"type":"result","usage_report":{"rate_limits":{"limits":[{"kind":"session","percent":$used,"resets_at":"2099-01-01T00:00:00Z"},{"kind":"weekly_all","percent":7,"resets_at":"2099-01-05T00:00:00Z"}]}}}' ;;
         esac""".trimIndent())
 
+    @Test fun asksLessOftenWhenItKeepsFailing() {
+        assertEquals(listOf(5, 5, 10, 20, 30, 30).map { it.minutes }, (0..5).map { Engine.slower(5.minutes, it) })
+        assertEquals(1.hours, Engine.slower(1.hours, 9))
+    }
+
     // ---- 存盘和升级 ----
 
     @Test fun versionComesFromTheOneFile() = assertEquals(File("../VERSION").readText().trim(), APP_VERSION)
