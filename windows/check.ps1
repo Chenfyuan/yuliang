@@ -13,6 +13,8 @@ public static class W {
   [DllImport("user32")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int ht, uint f);
   [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32")] public static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
   [DllImport("dwmapi")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out R r, int s);
   [DllImport("user32", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettingsW(string d, int m, ref DM dm);
   [DllImport("user32", CharSet = CharSet.Unicode)] public static extern int ChangeDisplaySettingsW(ref DM dm, int f);
@@ -72,6 +74,15 @@ function Save-Area([int]$x, [int]$y, [int]$w, [int]$h, [string]$Name) {
   $bmp.Save("$Shots\$Name.png"); $g.Dispose(); $bmp.Dispose()
 }
 function Save-Screen([string]$Name) { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; Save-Area 0 0 $b.Width $b.Height $Name }
+# 让窗口自己画一张，别的窗口挡着也没关系。Windows 11 那台机器截屏幕截不到 WinUI 的窗口，只能这样
+function Print-Window([IntPtr]$h, [string]$Name) {
+  $all = [W+R]::new(); [void][W]::GetWindowRect($h, [ref]$all)
+  $r = [W+R]::new(); [void][W]::DwmGetWindowAttribute($h, 9, [ref]$r, 16)
+  $bmp = [System.Drawing.Bitmap]::new($all.Rt - $all.L, $all.B - $all.T); $g = [System.Drawing.Graphics]::FromImage($bmp); $dc = $g.GetHdc()
+  [void][W]::PrintWindow($h, $dc, 2); $g.ReleaseHdc($dc)
+  $part = $bmp.Clone([System.Drawing.Rectangle]::new($r.L - $all.L, $r.T - $all.T, $r.Rt - $r.L, $r.B - $r.T), $bmp.PixelFormat)
+  $part.Save("$Shots\$Name.png"); $part.Dispose(); $g.Dispose(); $bmp.Dispose()
+}
 function Save-Window([IntPtr]$h, [string]$Name, [int]$Around = 0) {
   Start-Sleep -Milliseconds 900
   $r = [W+R]::new(); [void][W]::DwmGetWindowAttribute($h, 9, [ref]$r, 16)
@@ -271,6 +282,15 @@ function Find-Toggle([IntPtr]$h, [string]$Name) {
   $found = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
   if ($found) { $found.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern) }
 }
+# 屏幕上现在有哪些窗口，从上到下。别的窗口挡在前面时，看这个就知道
+function Show-Tops {
+  foreach ($e in [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)) {
+    $c = $e.Current; $b = $c.BoundingRectangle
+    if ($b.IsEmpty -or $c.IsOffscreen) { continue }
+    "窗口：$((Get-Process -Id $c.ProcessId -ErrorAction Ignore).Name)，标题是 $($c.Name)，$([int]$b.X),$([int]$b.Y) $([int]$b.Width)x$([int]$b.Height)"
+    if ($c.NativeWindowHandle -ne $h) { "  上面的字：$(Show-Texts ([IntPtr]$c.NativeWindowHandle))" }
+  }
+}
 # 像手机那样去拿数据，返回状态码和内容
 function Ask-Endpoint([string]$Method, [string]$Path, [string]$Token, $Body) {
   $more = if ($Body) { @{ Body = ($Body | ConvertTo-Json); ContentType = 'application/json' } } else { @{} }
@@ -284,6 +304,16 @@ function Choose([IntPtr]$h, [string]$Box, [string]$Item) {
   $i.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
   $c.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
   Start-Sleep -Milliseconds 400
+}
+
+# GitHub 的机器上本来就开着的窗口会挡住截图，Windows 11 那台还有一个盖住整个屏幕的登录提示。先记下来，再收起、关掉
+'开始之前屏幕上有：'; Show-Tops
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
+if ($env:GITHUB_ACTIONS) {
+  foreach ($e in [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)) {
+    if ($e.Current.Name -in 'Microsoft account', 'System Properties') { [void][W]::PostMessageW([IntPtr]$e.Current.NativeWindowHandle, 0x10, 0, 0) }
+  }
+  Start-Sleep 2; '收拾完还有：'; Show-Tops
 }
 
 # ---- 英文系统上第一次打开：不用设置就是英文 ----
@@ -595,12 +625,29 @@ $port = [regex]::Match($addresses, ':(\d+)').Groups[1].Value
 Start-Sleep -Milliseconds 800
 Save-Window $h 'P1-同步到手机'
 Test-Layout $h '同步到手机，等着扫码'
-# 拿截图去扫，确认屏幕上画出来的真的认得出
-python -c 'import cv2, numpy, sys; print(cv2.QRCodeDetectorAruco().detectAndDecode(cv2.imdecode(numpy.fromfile(sys.argv[1], numpy.uint8), 1))[0])' "$Shots\P1-同步到手机.png" 2>$null | Set-Variable scanned
+# 拿截图去扫，确认屏幕上画出来的真的认得出。码在那句话的左边，中间隔 24
+python -c 'import cv2' 2>$null
 if ($LASTEXITCODE) { '这台机器上没有扫码的工具，跳过' }
-elseif (-not $scanned) { Bad '屏幕上的二维码没扫出来，多半没完全露出来' }
-elseif ($scanned -notlike "yuanque://pair?v=2&code=$code&name=*%3A$port") { Bad "屏幕上的二维码扫出来是 $scanned" }
-else { "扫出来了：$($scanned -replace $code, '……')" }
+else {
+  $env:PYTHONIOENCODING = 'utf-8'; [Console]::OutputEncoding = [Text.Encoding]::UTF8
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  # 展开和滚动有动画，慢的机器上要等一会儿才停下来
+  do {
+    Save-Window $h 'P1-同步到手机'
+    $r = [W+R]::new(); [void][W]::DwmGetWindowAttribute($h, 9, [ref]$r, 16)
+    $words = (Find-Element $h '用手机上的圆缺扫这个码' $Types::Text).Current.BoundingRectangle
+    Print-Window $h 'P1b-同步到手机-自己画的'
+    foreach ($shot in 'P1-同步到手机', 'P1b-同步到手机-自己画的') {
+      $scanned = python "$PSScriptRoot\scan.py" "$Shots\$shot.png" ([int]($words.X - $r.L) - 24 - 248) ([int]($words.Y - $r.T)) 248
+      $right = "$scanned" -like "yuanque://pair?v=2&code=$code&name=*%3A$port"
+      "$shot：$(if ($right) { '扫得出来' } else { "$($scanned | Select-Object -First 1)" })"
+      if ($right) { break }
+    }
+  } until ($right -or $clock.Elapsed.TotalSeconds -gt 20)
+  if ($right) { "扫出来了，用了 $([int]$clock.Elapsed.TotalMilliseconds) 毫秒：$("$scanned" -replace $code, '……')" }
+  elseif ("$scanned" -eq '看不见') { '这台机器上截不到圆缺的窗口，跳过扫码这一项' }
+  else { $scanned; Show-Tops; Bad '屏幕上的二维码没扫出来' }
+}
 if ((Ask-Endpoint GET '/v2/state').Status -ne 401) { throw '没配对也能拿到数据' }
 $claimed = Ask-Endpoint POST '/v2/pair/claim' $null @{ code = $code; name = 'Pixel 9'; os = 'android' }
 if ($claimed.Status -ne 200) { throw "配对没成：$($claimed.Status)" }
