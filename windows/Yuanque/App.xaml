@@ -14,14 +14,20 @@
                 <ResourceDictionary x:Key="Default">
                     <SolidColorBrush x:Key="ChartFirstBrush" Color="#338CED" />
                     <SolidColorBrush x:Key="ChartSecondBrush" Color="#E76624" />
+                    <SolidColorBrush x:Key="ChartThirdBrush" Color="#A06BE6" />
+                    <SolidColorBrush x:Key="ChartFourthBrush" Color="#1E9E72" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="ChartFirstBrush" Color="#257DE0" />
                     <SolidColorBrush x:Key="ChartSecondBrush" Color="#F47230" />
+                    <SolidColorBrush x:Key="ChartThirdBrush" Color="#9159D9" />
+                    <SolidColorBrush x:Key="ChartFourthBrush" Color="#1C9C72" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast">
                     <SolidColorBrush x:Key="ChartFirstBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="ChartSecondBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="ChartThirdBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+                    <SolidColorBrush x:Key="ChartFourthBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
@@ -98,6 +104,12 @@
             <Style x:Key="SecondBarStyle" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource ChartSecondBrush}" />
             </Style>
+            <Style x:Key="ThirdBarStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource ChartThirdBrush}" />
+            </Style>
+            <Style x:Key="FourthBarStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource ChartFourthBrush}" />
+            </Style>
             <Style x:Key="TrendLineStyle" TargetType="Polyline">
                 <Setter Property="Stroke" Value="{ThemeResource AccentFillColorDefaultBrush}" />
                 <Setter Property="StrokeThickness" Value="2" />
@@ -114,6 +126,18 @@
                 BasedOn="{StaticResource TrendLineStyle}"
                 TargetType="Polyline">
                 <Setter Property="Stroke" Value="{ThemeResource ChartSecondBrush}" />
+            </Style>
+            <Style
+                x:Key="ThirdLineStyle"
+                BasedOn="{StaticResource TrendLineStyle}"
+                TargetType="Polyline">
+                <Setter Property="Stroke" Value="{ThemeResource ChartThirdBrush}" />
+            </Style>
+            <Style
+                x:Key="FourthLineStyle"
+                BasedOn="{StaticResource TrendLineStyle}"
+                TargetType="Polyline">
+                <Setter Property="Stroke" Value="{ThemeResource ChartFourthBrush}" />
             </Style>
         </ResourceDictionary>
     </Application.Resources>

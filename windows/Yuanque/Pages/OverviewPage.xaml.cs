@@ -18,7 +18,7 @@ public sealed partial class OverviewPage : Page
 
     private void OnLeaveSample(object sender, RoutedEventArgs e) => App.Current.ShowSample(false);
 
-    private void OnBalance(object sender, TappedRoutedEventArgs e) => App.Current.ShowAccount(((AccountView)((FrameworkElement)sender).Tag).Provider);
+    private void OnBalance(object sender, TappedRoutedEventArgs e) => App.Current.ShowAccount(((AccountView)((FrameworkElement)sender).Tag).Who);
 
     private async void OnTrouble(object sender, RoutedEventArgs e)
     {

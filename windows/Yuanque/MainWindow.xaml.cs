@@ -116,20 +116,20 @@ public sealed partial class MainWindow : Window
     private void ShowAccounts()
     {
         var accounts = App.Current.Dashboard.Accounts;
-        foreach (var gone in _accounts.Where(i => accounts.All(a => a.Provider != i.Provider)).ToList())
+        foreach (var gone in _accounts.Where(i => accounts.All(a => a.Who != i.Who)).ToList())
         {
             if (ReferenceEquals(Navigation.SelectedItem, gone.Item)) Navigation.SelectedItem = null;
             Navigation.MenuItems.Remove(gone.Item);
             _accounts.Remove(gone);
-            foreach (var past in Pages.BackStack.Where(p => p.Parameter as string == gone.Provider.ToString()).ToList()) Pages.BackStack.Remove(past);
-            if (_at == (typeof(AccountPage), gone.Provider.ToString())) GoHome();
+            foreach (var past in Pages.BackStack.Where(p => p.Parameter as string == gone.Who.ToString()).ToList()) Pages.BackStack.Remove(past);
+            if (_at == (typeof(AccountPage), gone.Who.ToString())) GoHome();
         }
         var first = Navigation.MenuItems.IndexOf(AccountsHeader) + 1;
         for (var i = 0; i < accounts.Count; i++)
         {
-            if (i >= _accounts.Count || _accounts[i].Provider != accounts[i].Provider)
+            if (i >= _accounts.Count || _accounts[i].Who != accounts[i].Who)
             {
-                var item = new AccountItem(accounts[i].Provider);
+                var item = new AccountItem(accounts[i].Who);
                 _accounts.Insert(i, item);
                 Navigation.MenuItems.Insert(first + i, item.Item);
             }
@@ -165,7 +165,7 @@ public sealed partial class MainWindow : Window
         Navigation.SelectedItem = page == typeof(SettingsPage) ? Navigation.SettingsItem
             : page == typeof(UsagePage) ? UsageItem
             : page == typeof(AddPage) ? AddItem
-            : page == typeof(AccountPage) ? _accounts.FirstOrDefault(i => i.Provider.ToString() == which)?.Item
+            : page == typeof(AccountPage) ? _accounts.FirstOrDefault(i => i.Who.ToString() == which)?.Item
             : OverviewItem;
     }
 

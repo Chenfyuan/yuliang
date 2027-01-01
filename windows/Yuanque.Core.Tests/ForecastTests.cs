@@ -132,7 +132,7 @@ public class ForecastTests
         var claude = Steady(78, 22, Min(86));
         Assert.Equal(("先用 Codex，每周额度还剩 64%", "Claude Code 的额度暂时问不到。"), Line([.. claude, .. CodexOk]));
         Assert.Equal(("Claude Code 的额度暂时问不到", "下面是上次读到的数字。"), Line([.. claude]));
-        Assert.Equal([Codex], Overview.From([.. claude, .. CodexOk], Now, p => p == ClaudeCode).Readable.Select(t => t.Provider));
+        Assert.Equal([Codex], Overview.From([.. claude, .. CodexOk], Now, p => p == ClaudeCode).Readable.Select(t => t.Who.Provider));
     }
 
     [Fact]

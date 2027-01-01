@@ -60,12 +60,18 @@ public sealed partial class QuotaView(WindowKind kind) : Observable
 }
 
 /// <summary>一个账户：概览上的卡片、托盘面板上的一行、导航里的一项和详情页，看的都是它。</summary>
-public sealed partial class AccountView(Provider provider) : Observable
+public sealed partial class AccountView(Who who) : Observable
 {
-    public Provider Provider { get; } = provider;
-    public string Name { get; } = provider.Name();
-    public string Glyph { get; } = GlyphOf(provider);
-    public bool IsPrepaid { get; } = provider.IsPrepaid();
+    public Who Who { get; } = who;
+    public Provider Provider => Who.Provider;
+    public string Name { get; } = who.Full;
+    public string ShortName { get; } = who.Short;
+    public string Glyph { get; } = GlyphOf(who.Provider);
+    public bool IsPrepaid { get; } = who.Provider.IsPrepaid();
+    /// <summary>这台电脑上跟踪的那个。只在别的电脑上有时是 null。</summary>
+    public Tracked? Here { get; private set; }
+    /// <summary>还有哪些电脑在报它。</summary>
+    public IReadOnlyList<string> Computers { get; private set; } = [];
     /// <summary>套餐名，不知道就是空的。</summary>
     public string Plan { get; private set => Set(ref field, value); } = "";
     public string Updated { get; private set => Set(ref field, value); } = "";
@@ -92,13 +98,19 @@ public sealed partial class AccountView(Provider provider) : Observable
     {
         Provider.ClaudeCode => "\uE756",
         Provider.Codex => "\uE943",
+        Provider.Grok => "\uE945",
+        Provider.Copilot => "\uE99A",
         Provider.Kiro => "\uE9D5",
+        Provider.MiniMax => "\uE9D9",
+        Provider.Moonshot => "\uE708",
+        Provider.SiliconFlow => "\uE950",
         Provider.OpenRouter => "\uE8AB",
         _ => "\uE8C7",
     };
 
     internal void Update(Account account, DateTimeOffset now)
     {
+        (Here, Computers) = (account.Here, [.. account.Elsewhere.Select(d => d.From).Where(f => f != "").Distinct()]);
         Plan = account.Link?.Plan ?? "";
         Unreadable = account.Unreadable;
         var seen = account.Tool?.ObservedAt ?? account.Balances.Select(b => (DateTimeOffset?)b.ObservedAt).Max();
@@ -135,9 +147,9 @@ public sealed partial class AccountView(Provider provider) : Observable
 }
 
 /// <summary>概览顶上的提示：哪个账户问不到，为什么，怎么办。</summary>
-public sealed partial class TroubleView(Provider provider) : Observable
+public sealed partial class TroubleView(Who who) : Observable
 {
-    public Provider Provider { get; } = provider;
+    public Who Who { get; } = who;
     public string Title { get; private set => Set(ref field, value); } = "";
     public string Text { get; private set => Set(ref field, value); } = "";
     public string Button { get; private set => Set(ref field, value); } = "";
@@ -146,8 +158,8 @@ public sealed partial class TroubleView(Provider provider) : Observable
     internal void Update(Account account, DateTimeOffset now)
     {
         var switched = account.Link?.Switched == true;
-        Title = switched ? $"{Provider.Name()} 正在用其他供应商" : account.Link?.Problem ?? "";
-        Text = switched ? "你的订阅额度没丢，只是暂时问不到。用 CC Switch 之类的工具切回官方登录，几分钟内就会恢复。" : $"数字是{Format.Past(account.Tool?.ObservedAt ?? account.Balances[0].ObservedAt, now)} 读到的，过几分钟会再问一次。";
+        Title = switched && account.Here is not null ? $"{Who.Full} 正在用其他供应商" : account.Link?.Problem ?? "";
+        Text = switched ? "你的订阅额度没丢，只是暂时问不到。用 CC Switch 之类的工具切回官方登录，几分钟内就会恢复。" : $"数字是{Format.Past(account.Tool?.ObservedAt ?? account.Balances[0].ObservedAt, now)} 读到的，{(account.Here is null ? "那边好了会自动恢复。" : "过几分钟会再问一次。")}";
         Fix = switched ? null : account.Fix;
         Button = Fix?.Button ?? "再问一次";
     }
@@ -180,24 +192,23 @@ public sealed partial class Dashboard : Observable
     public void Update(AppState state, bool sample, DateTimeOffset now)
     {
         IsSample = sample;
-        var everything = state.Everything(now);
         var overview = state.Overview(now);
         var headline = Headline.Of(overview, now);
         (Title, Detail) = (headline.Title, headline.Detail);
         Tooltip = overview.Tools.Count > 0 ? $"{headline.Title}\n{headline.Detail}" : "圆缺：还没有额度数据";
-        TightestLeft = (overview.Tools.FirstOrDefault(t => t.Provider == headline.Tool) ?? overview.Tools.FirstOrDefault())?.Tightest?.LeftPercent;
+        TightestLeft = (overview.Tools.FirstOrDefault(t => t.Who == headline.Tool) ?? overview.Tools.FirstOrDefault())?.Tightest?.LeftPercent;
         Timeline = Timeline.Of(overview, now);
         HasTimeline = Timeline.Lanes.Count > 0;
 
-        var accounts = Host.Accounts.Of(state, everything);
-        Lists.Sync(Accounts, accounts, v => v.Provider, a => a.Provider, a => new(a.Provider), (v, a) => v.Update(a, now));
-        var shown = Accounts.Where(v => state.Config.Shows(v.Provider)).ToList();
+        var accounts = Host.Accounts.Of(state, now);
+        Lists.Sync(Accounts, accounts, v => v.Who, a => a.Who, a => new(a.Who), (v, a) => v.Update(a, now));
+        var shown = Accounts.Where(v => state.Config.Shows(v.Who)).ToList();
         Lists.Match(Tools, shown.Where(v => !v.IsPrepaid).ToList());
         Lists.Match(Balances, shown.Where(v => v.IsPrepaid).ToList());
         HasBalances = Balances.Count > 0;
         for (var i = 0; i < Balances.Count; i++) Balances[i].HasAbove = i > 0;
         Lists.Match(Tiles, (HasBalances ? Tools.Append<object>(this) : Tools).ToList());
-        Lists.Sync(Troubles, accounts.Where(a => a.Unreadable && state.Config.Shows(a.Provider)).ToList(), v => v.Provider, a => a.Provider, a => new(a.Provider), (v, a) => v.Update(a, now));
+        Lists.Sync(Troubles, accounts.Where(a => a.Unreadable && state.Config.Shows(a.Who)).ToList(), v => v.Who, a => a.Who, a => new(a.Who), (v, a) => v.Update(a, now));
         HasNothing = shown.Count == 0;
     }
 }

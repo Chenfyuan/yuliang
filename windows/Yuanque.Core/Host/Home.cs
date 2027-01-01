@@ -1,4 +1,7 @@
+using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Yuanque.Model;
 using Yuanque.Parse;
@@ -13,49 +16,117 @@ public enum Look
     [JsonStringEnumMemberName("DARK")] Dark,
 }
 
+/// <summary>这台电脑上跟踪的一个账户。</summary>
+/// <param name="Id">第一次跟踪时随机生成，以后不变。读数、历史和同步都靠它对上，改名字不影响。</param>
+public sealed record Tracked(string Id, Provider Provider)
+{
+    /// <summary>用户起的名字，没起就是空的。</summary>
+    public string Name { get; init; } = "";
+    /// <summary>官方程序把这个账户的登录放在哪个目录。空的是平时用的那个。</summary>
+    public string? Dir { get; init; }
+    /// <summary>填的是国际版的 Key。</summary>
+    public bool Global { get; init; }
+
+    [JsonIgnore]
+    public Who Who => new(Provider, Name);
+
+    public static Tracked New(Provider provider, string name = "") => new(RandomNumberGenerator.GetString("abcdefghijklmnopqrstuvwxyz0123456789", 10), provider) { Name = name };
+}
+
 public sealed record Config
 {
-    // 这几个是“添加了没有”。没添加的不查，以前的读数也不再显示和提醒
-    public bool Claude { get; init; } = true;
-    public bool Codex { get; init; } = true;
-    public bool Kiro { get; init; } = true;
-    public bool OpenRouter { get; init; } = true;
-    public bool DeepSeek { get; init; } = true;
+    /// <summary>跟踪的账户，按界面上的顺序。</summary>
+    [JsonConverter(typeof(TolerantList<Tracked>))]
+    public IReadOnlyList<Tracked> Accounts { get; init => field = [.. (value ?? []).OrderBy(a => a.Provider)]; } = [];
+    /// <summary>已经自动加过的工具。新版本多认识一个工具时会自动加上，用户移除过的不再加。</summary>
+    [JsonConverter(typeof(TolerantList<Provider>))]
+    public IReadOnlyList<Provider> Offered { get; init => field = value ?? []; } = [];
     /// <summary>照样查，只是不放在概览和托盘面板里。</summary>
-    public IReadOnlyList<Provider> Hidden { get; init => field = value ?? []; } = [];
+    [JsonConverter(typeof(TolerantList<Who>))]
+    public IReadOnlyList<Who> Hidden { get; init => field = value ?? []; } = [];
     /// <summary>快用完时不提醒的账户。</summary>
-    public IReadOnlyList<Provider> Muted { get; init => field = value ?? []; } = [];
+    [JsonConverter(typeof(TolerantList<Who>))]
+    public IReadOnlyList<Who> Muted { get; init => field = value ?? []; } = [];
     public string Server { get; init; } = "";
     public bool Alerts { get; init; } = true;
     /// <summary>用完过的额度重置后说一声。</summary>
     public bool Back { get; init; } = true;
     public Look Look { get; init; } = Look.System;
 
-    public bool Tracks(Provider provider) => provider switch
+    // 2.0 里每个工具只有一个账户，存的是要不要跟踪。读进来换成上面的 Accounts，不再写回去
+    public bool? Claude { get; init; }
+    public bool? Codex { get; init; }
+    public bool? Kiro { get; init; }
+    public bool? OpenRouter { get; init; }
+    public bool? DeepSeek { get; init; }
+
+    private bool Wanted(Provider provider) => provider switch
     {
         Provider.ClaudeCode => Claude,
         Provider.Codex => Codex,
         Provider.Kiro => Kiro,
         Provider.OpenRouter => OpenRouter,
-        _ => DeepSeek,
-    };
+        Provider.DeepSeek => DeepSeek,
+        _ => null,
+    } != false;
 
-    public Config Track(Provider provider, bool on) => provider switch
+    /// <summary>补上还没加过的工具，把 2.0 的设置换成新的样子。</summary>
+    /// <param name="oldKeys">2.0 里存过 Key 的服务。</param>
+    public Config Settled(params Provider[] oldKeys) => this with
     {
-        Provider.ClaudeCode => this with { Claude = on },
-        Provider.Codex => this with { Codex = on },
-        Provider.Kiro => this with { Kiro = on },
-        Provider.OpenRouter => this with { OpenRouter = on },
-        _ => this with { DeepSeek = on },
+        Accounts = [.. Accounts, .. Kinds.Programs.Except(Offered).Concat(oldKeys).Where(p => Wanted(p) && Accounts.All(a => a.Provider != p)).Select(p => Tracked.New(p))],
+        Offered = [.. Offered.Union(Kinds.Programs)],
+        Claude = null, Codex = null, Kiro = null, OpenRouter = null, DeepSeek = null,
     };
 
-    public bool Shows(Provider provider) => Tracks(provider) && !Hidden.Contains(provider);
+    /// <summary>平时用的那个，也就是这个工具的第一个账户。</summary>
+    public Tracked? First(Provider provider) => Accounts.FirstOrDefault(a => a.Provider == provider && a.Dir is null);
 
-    public Config Show(Provider provider, bool on) => this with { Hidden = With(Hidden, provider, !on) };
+    public Tracked? Find(string id) => Accounts.FirstOrDefault(a => a.Id == id);
 
-    public Config Mute(Provider provider, bool on) => this with { Muted = With(Muted, provider, on) };
+    public bool Shows(Who who) => !Hidden.Contains(who);
 
-    private static IReadOnlyList<Provider> With(IReadOnlyList<Provider> list, Provider provider, bool on) => on ? [.. list.Where(p => p != provider), provider] : [.. list.Where(p => p != provider)];
+    public Config Show(Who who, bool on) => this with { Hidden = With(Hidden, who, !on) };
+
+    public Config Mute(Who who, bool on) => this with { Muted = With(Muted, who, on) };
+
+    public Config Rename(string id, string name)
+    {
+        if (Find(id) is not { } old) return this;
+        var now = old with { Name = name };
+        IReadOnlyList<Who> Moved(IReadOnlyList<Who> list) => [.. list.Select(w => w == old.Who ? now.Who : w)];
+        return this with { Accounts = [.. Accounts.Select(a => a.Id == id ? now : a)], Hidden = Moved(Hidden), Muted = Moved(Muted) };
+    }
+
+    /// <summary>名字哪里不行，返回 null 表示可以用。</summary>
+    /// <param name="id">改名时是它自己的编号，新加时是空的。</param>
+    public string? ProblemWith(string name, Provider provider, string? id = null)
+    {
+        name = name.Trim();
+        if (name == "") return id is not null && Find(id) is { } own && own == First(provider) ? null : "起个名字，好和另一个分开";
+        if (new StringInfo(name).LengthInTextElements > 12) return "最多 12 个字";
+        if (name.Any(char.IsControl)) return "不能有换行之类的字符";
+        return Accounts.Any(a => a.Provider == provider && a.Id != id && a.Name == name) ? $"已经有一个“{name}”了" : null;
+    }
+
+    private static IReadOnlyList<Who> With(IReadOnlyList<Who> list, Who who, bool on) => on ? [.. list.Where(w => w != who), who] : [.. list.Where(w => w != who)];
+}
+
+/// <summary>装回旧版时，新版存下的东西可能认不出来。跳过那一项，别的设置不受影响。</summary>
+internal sealed class TolerantList<T> : JsonConverter<IReadOnlyList<T>>
+{
+    public override IReadOnlyList<T> Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+    {
+        var items = new List<T>();
+        foreach (var node in JsonNode.Parse(ref reader) as JsonArray ?? [])
+        {
+            try { if (node.Deserialize<T>(options) is { } item) items.Add(item); }
+            catch (JsonException) { /* 认不出，跳过 */ }
+        }
+        return items;
+    }
+
+    public override void Write(Utf8JsonWriter writer, IReadOnlyList<T> value, JsonSerializerOptions options) => JsonSerializer.Serialize(writer, value.ToList(), options);
 }
 
 /// <summary>

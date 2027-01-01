@@ -14,20 +14,20 @@ internal sealed class AccountItem
     private readonly TextBlock _short = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new(8, 0, 4, 0), TextWrapping = TextWrapping.NoWrap };
     private (int Left, Level Level, bool Dark)? _drawn;
 
-    public AccountItem(Provider provider)
+    public AccountItem(Who who)
     {
-        Provider = provider;
+        Who = who;
         var content = new Grid();
         content.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         content.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        content.Children.Add(new TextBlock { Text = provider.Name(), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap });
+        content.Children.Add(new TextBlock { Text = who.Short, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap });
         Grid.SetColumn(_short, 1);
         content.Children.Add(_short);
-        Item = new() { Content = content, HorizontalContentAlignment = HorizontalAlignment.Stretch, Tag = provider.ToString() };
-        if (provider.IsPrepaid()) Item.Icon = new FontIcon { Glyph = AccountView.GlyphOf(provider) };
+        Item = new() { Content = content, HorizontalContentAlignment = HorizontalAlignment.Stretch, Tag = who.ToString() };
+        if (who.Provider.IsPrepaid()) Item.Icon = new FontIcon { Glyph = AccountView.GlyphOf(who.Provider) };
     }
 
-    public Provider Provider { get; }
+    public Who Who { get; }
 
     public NavigationViewItem Item { get; }
 

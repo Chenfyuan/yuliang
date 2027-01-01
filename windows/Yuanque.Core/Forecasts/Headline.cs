@@ -3,13 +3,13 @@ using Yuanque.Model;
 namespace Yuanque.Forecasts;
 
 /// <summary>概览、托盘面板和托盘提示共用的一句话结论：还能用多久，该换哪个。</summary>
-public sealed record Headline(string Title, string Detail, Provider? Tool)
+public sealed record Headline(string Title, string Detail, Who? Tool)
 {
     public static Headline Of(Overview overview, DateTimeOffset now, TimeZoneInfo? zone = null)
     {
         var a = overview.Advice;
-        var name = a.Tool?.Name() ?? "";
-        var lost = overview.Unreadable.Count > 0 ? $"{string.Join("、", overview.Unreadable.Select(p => p.Name()))} 的额度暂时问不到。" : "";
+        var name = a.Tool?.Full ?? "";
+        var lost = overview.Unreadable.Count > 0 ? $"{string.Join("、", overview.Unreadable.Select(w => w.Full))} 的额度暂时问不到。" : "";
         if (a.Kind == AdviceKind.Empty) return lost != "" ? new(lost.TrimEnd('。'), "下面是上次读到的数字。", null) : new("还没有额度数据", "接入一个工具后，这里会显示还能用多久。", null);
 
         var tools = overview.Readable.ToList();
@@ -17,7 +17,7 @@ public sealed record Headline(string Title, string Detail, Provider? Tool)
         var reset = back is { } b ? $"{Format.Clock(b, now, zone, "重置")}。" : "";
         if (a.Kind == AdviceKind.Fine)
         {
-            var tight = tools.FirstOrDefault(t => t.Provider == a.Tool)?.Tightest;
+            var tight = tools.FirstOrDefault(t => t.Who == a.Tool)?.Tightest;
             var left = tight?.LeftPercent is { } l ? $"{Of(tight.Kind)}还剩 {Format.Percent(l)}%" : "";
             // 平时在用的那个问不到，先说眼下能用哪个
             if (lost != "") return new($"先用 {name}{(left == "" ? "" : "，" + left)}", lost, a.Tool);
@@ -29,7 +29,7 @@ public sealed record Headline(string Title, string Detail, Provider? Tool)
             return new(trouble ? $"{name} 够用" : "额度够用", facts + (facts == "" ? "按现在的速度，撑得到重置。" : "按现在的速度撑得到重置。"), a.Tool);
         }
         var exhausted = a.RunsOutAt is null || a.RunsOutAt <= now;
-        var next = a.SwitchTo is { } to ? (exhausted ? $"现在先用 {to.Name()}。" : $"中间先换 {to.Name()}。") : tools.Count < 2 ? "" : "其他工具也不够用。";
+        var next = a.SwitchTo is { } to ? (exhausted ? $"现在先用 {to.Full}。" : $"中间先换 {to.Full}。") : tools.Count < 2 ? "" : "其他工具也不够用。";
         if (exhausted) return new(back is null ? $"{name} 用完了" : $"{name} 用完了，还要等 {Format.Duration(back.Value - now)}", reset + next, a.Tool);
         var gone = Format.Clock(a.RunsOutAt!.Value, now, zone, "用完");
         return new($"{name} 还能用 {Format.Duration(a.RunsOutAt.Value - now)}", (reset == "" ? $"{gone}。" : $"{gone}，{reset}") + next, a.Tool);

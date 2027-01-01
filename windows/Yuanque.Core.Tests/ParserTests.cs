@@ -99,11 +99,47 @@ public class ParserTests
     }
 
     [Fact]
-    public void BalancesFromBothServices()
+    public void GrokPlanUsage()
     {
-        Assert.Equal(74.5, Balances.ParseOpenRouter("""{"data":{"label":"k","limit":100,"limit_remaining":74.5,"usage":25.5}}""", Now).Single().Balance);
-        Assert.Empty(Balances.ParseOpenRouter("""{"data":{"limit":null,"limit_remaining":null}}""", Now));
-        var wallet = Balances.ParseDeepSeek("""{"is_available":true,"balance_infos":[{"currency":"CNY","total_balance":"110.00","granted_balance":"10.00","topped_up_balance":"100.00"},{"currency":"USD","total_balance":"0.00"}]}""", Now).Single();
+        const string ok = """{"status":"ok","plan":"Pro","period":"weekly","usedPercent":42.5,"resetsAt":"2026-06-08T00:00:00Z","payAsYouGo":{"mode":"disabled"},"partialFailure":null}""";
+        var (readings, plan) = GrokUsage.Parse("note\n" + ok, Now);
+        Assert.Equal((Provider.Grok, WindowKind.Week, 42.5, At("2026-06-08T00:00:00Z"), "Pro"), (readings.Single().Provider, readings.Single().Window, readings.Single().UsedPercent, readings.Single().ResetsAt, plan));
+        foreach (var bad in new[] { ok.Replace("\"ok\"", "\"modelEndpoint\""), ok.Replace("weekly", "daily"), ok.Replace("42.5", "null"), ok.Replace("\"partialFailure\":null", "\"partialFailure\":{}"), "error: unknown command", "" })
+            Assert.Empty(GrokUsage.Parse(bad, Now).Readings);
+        Assert.Equal([2, 1, null], new[] { "grok 2.0.25 (abc)", "1.4.0", "no version" }.Select(GrokUsage.MajorOf));
+    }
+
+    [Fact]
+    public void CopilotMonthlyQuota()
+    {
+        const string ok = """{"jsonrpc":"2.0","id":1,"result":{"quotaSnapshots":{"chat":{"isUnlimitedEntitlement":true,"entitlementRequests":-1,"remainingPercentage":100},"premium_interactions":{"isUnlimitedEntitlement":false,"entitlementRequests":300,"usedRequests":75,"remainingPercentage":75,"overage":0,"resetDate":"2027-02-01T00:00:00Z"}}}}""";
+        var got = CopilotUsage.Parse(ok, Now).Single();
+        Assert.Equal((WindowKind.Month, 25.0, 75.0, 300.0, "requests", At("2027-02-01T00:00:00Z")), (got.Window, got.UsedPercent, got.Used, got.Limit, got.Unit, got.ResetsAt));
+        var unlimited = ok.Replace("\"isUnlimitedEntitlement\":false", "\"isUnlimitedEntitlement\":true");
+        Assert.Empty(CopilotUsage.Parse(unlimited, Now));
+        Assert.Equal((false, true), (CopilotUsage.IsUnlimited(ok), CopilotUsage.IsUnlimited(unlimited)));
+        Assert.Empty(CopilotUsage.Parse("""{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Not authenticated"}}""", Now));
+    }
+
+    [Fact]
+    public void KeyedServicesAnswer()
+    {
+        List<Reading> Ask(Provider p, string json, bool global = false) => KeyedServices.Parse(p, json, global, Now);
+        Assert.Equal(74.5, Ask(Provider.OpenRouter, """{"data":{"label":"k","limit":100,"limit_remaining":74.5,"usage":25.5}}""").Single().Balance);
+        Assert.Empty(Ask(Provider.OpenRouter, """{"data":{"limit":null,"limit_remaining":null}}"""));
+        var wallet = Ask(Provider.DeepSeek, """{"is_available":true,"balance_infos":[{"currency":"CNY","total_balance":"110.00","granted_balance":"10.00","topped_up_balance":"100.00"},{"currency":"USD","total_balance":"0.00"}]}""").Single();
         Assert.Equal((Provider.DeepSeek, 110.0, "CNY"), (wallet.Provider, wallet.Balance, wallet.Unit));
+
+        const string kimi = """{"code":0,"data":{"available_balance":49.58894,"voucher_balance":46.58893,"cash_balance":3.00001},"scode":"0x0","status":true}""";
+        Assert.Equal([(49.58894, "CNY"), (49.58894, "USD")], new[] { false, true }.Select(g => Ask(Provider.Moonshot, kimi, g).Single()).Select(r => (r.Balance!.Value, r.Unit!)));
+        Assert.Empty(Ask(Provider.Moonshot, kimi.Replace("\"code\":0", "\"code\":5")));
+        Assert.Equal((88.88, "CNY"), Ask(Provider.SiliconFlow, """{"code":20000,"status":true,"data":{"balance":"0.88","chargeBalance":"88.00","totalBalance":"88.88"}}""").Select(r => (r.Balance!.Value, r.Unit!)).Single());
+
+        const string plan = """{"model_remains":[{"model_name":"general","current_interval_used_percent":"40","current_interval_total_percent":"200","current_interval_status":1,"end_time":1798797600000,"current_weekly_used_percent":"12","current_weekly_total_percent":"100","current_weekly_status":1,"weekly_end_time":1799229600000}],"base_resp":{"status_code":0,"status_msg":"success"}}""";
+        Assert.Equal([(WindowKind.FiveHour, 20.0, At("2027-01-01T10:00:00Z")), (WindowKind.Week, 12.0, At("2027-01-06T10:00:00Z"))], Ask(Provider.MiniMax, plan).Select(r => (r.Window, r.UsedPercent!.Value, r.ResetsAt!.Value)));
+        Assert.Equal([100.0, 12], Ask(Provider.MiniMax, plan.Replace("\"current_interval_status\":1", "\"current_interval_status\":2")).Select(r => r.UsedPercent!.Value));
+        Assert.Equal([WindowKind.Week], Ask(Provider.MiniMax, plan.Replace("\"current_interval_status\":1", "\"current_interval_status\":3")).Select(r => r.Window));
+        const string refused = """{"base_resp":{"status_code":1016,"status_msg":"invalid api key"}}""";
+        Assert.Equal((0, true, false), (Ask(Provider.MiniMax, refused).Count, KeyedServices.IsBadKey(Provider.MiniMax, refused), KeyedServices.IsBadKey(Provider.MiniMax, plan)));
     }
 }

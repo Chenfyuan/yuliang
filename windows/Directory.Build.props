@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- 版本号只在仓库根目录的 VERSION 里写一次 -->
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../VERSION').Trim())</Version>
+  </PropertyGroup>
+</Project>

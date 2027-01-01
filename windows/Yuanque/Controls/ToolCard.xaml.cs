@@ -43,7 +43,7 @@ public sealed partial class ToolCard : UserControl
 
     private void OnTapped(object sender, TappedRoutedEventArgs e)
     {
-        if (Account is { HasQuota: true } account) App.Current.ShowAccount(account.Provider);
+        if (Account is { HasQuota: true } account) App.Current.ShowAccount(account.Who);
     }
 
     private async void OnFix(object sender, RoutedEventArgs e)

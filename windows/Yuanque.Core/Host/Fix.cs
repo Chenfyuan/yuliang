@@ -1,3 +1,5 @@
+using Yuanque.Model;
+
 namespace Yuanque.Host;
 
 /// <summary>状态栏脚本的情况：从没运行过、运行过但没有额度、收到过额度。</summary>
@@ -18,11 +20,22 @@ public sealed record Fix(string Button, string Title, string Explain, string Com
         "会打开一个 PowerShell 窗口，下载 Anthropic 官方的 Claude Code 终端版，再打开浏览器让你登录 Claude 账号。" + After,
         """irm https://claude.ai/install.ps1 | iex; & "$HOME\.local\bin\claude.exe" auth login""");
 
-    public static Fix LoginClaude(Launch program) => new("登录", "用 Claude Code 登录",
-        "会打开一个 PowerShell 窗口，由官方的 Claude Code 打开浏览器，让你登录 Claude 账号。" + After, program.Typed("auth login"));
-
     public static Fix UpdateClaude(Launch program) => new("更新", "更新 Claude Code", "会打开一个 PowerShell 窗口，让 Claude Code 更新到最新版。更新后才能查到套餐额度。", program.Typed("update"));
 
-    public static Fix LoginCodex(Launch program) => new("登录", "用 Codex 登录",
-        "会打开一个 PowerShell 窗口，由官方的 Codex 打开浏览器，让你登录 ChatGPT 账号。登录由它自己完成，圆缺看不到你的密码和令牌。", program.Typed("login"));
+    public static Fix UpdateGrok(Launch program) => new("更新", "更新 Grok", "会打开一个 PowerShell 窗口，让官方的 Grok 更新到最新版。2.0 起才能查到套餐用量。", program.Typed("update"));
+
+    /// <summary>登录一个账户。另外登录的账户写清楚名字，免得在浏览器里选错了人。</summary>
+    public static Fix Login(Provider provider, Launch program, string name = "")
+    {
+        var (command, site) = provider switch
+        {
+            Provider.ClaudeCode => ("auth login", "Claude"),
+            Provider.Codex => ("login", "ChatGPT"),
+            Provider.Copilot => ("login", "GitHub"),
+            _ => ("login", "Grok"),
+        };
+        var which = name == "" ? "" : $"浏览器里可能已经登录着另一个账号，看清楚再点，这次要选的是“{name}”。";
+        return new("登录", $"用 {provider.Name()} 登录{(name == "" ? "" : $"“{name}”")}",
+            $"会打开一个 PowerShell 窗口，由官方的 {provider.Name()} 打开浏览器，让你登录 {site} 账号。{which}{After}", program.Typed(command));
+    }
 }
