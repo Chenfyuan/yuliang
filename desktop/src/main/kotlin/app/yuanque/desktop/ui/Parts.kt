@@ -11,7 +11,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -78,7 +78,7 @@ private fun Modifier.press(shape: Shape, base: Color, enabled: Boolean = true, r
     val touch = remember { MutableInteractionSource() }
     val over by touch.collectIsHoveredAsState()
     val down by touch.collectIsPressedAsState()
-    val focus by touch.collectIsFocusedAsState()
+    val focus by touch.ringed()
     val ink = if (base == look.primary) Color.White else look.text
     val tint by animateColorAsState(if (!enabled) Color.Transparent else if (down) ink.copy(alpha = .14f) else if (over) ink.copy(alpha = .07f) else Color.Transparent, tween(90))
     return clip(shape).background(base).background(tint).ring(focus, shape)
@@ -115,7 +115,7 @@ fun Tag(text: String) = T(text, 12.sp, look.text2, m = Modifier.clip(RoundedCorn
 fun Toggle(on: Boolean, says: String, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     val look = look
     val touch = remember { MutableInteractionSource() }
-    val focus by touch.collectIsFocusedAsState()
+    val focus by touch.ringed()
     val at by animateDpAsState(if (on) 22.dp else 0.dp, tween(120))
     val back by animateColorAsState(if (on) look.primary else look.track, tween(120))
     Box(
@@ -130,7 +130,7 @@ fun Segments(names: List<String>, on: Int, m: Modifier = Modifier, onPick: (Int)
     names.forEachIndexed { i, name ->
         val touch = remember { MutableInteractionSource() }
         val over by touch.collectIsHoveredAsState()
-        val focus by touch.collectIsFocusedAsState()
+        val focus by touch.ringed()
         val shape = RoundedCornerShape(6.dp)
         Box(
             Modifier.defaultMinSize(72.dp).fillMaxHeight().clip(shape).background(if (i == on) (if (look.dark) Color(0xFF5E5E64) else Color.White) else if (over) look.hover else Color.Transparent).ring(focus, shape)
@@ -200,7 +200,7 @@ fun Done(text: String) = Row(verticalAlignment = Alignment.CenterVertically) { I
 fun Banner(title: String, detail: String, warn: Boolean = true, m: Modifier = Modifier, button: String? = null, says: String? = null, onClick: () -> Unit = {}) {
     val shape = RoundedCornerShape(12.dp)
     Row(m.fillMaxWidth().clip(shape).background(if (warn) look.banner else look.control).border(1.dp, look.cardLine, shape).padding(16.dp, 13.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.align(Alignment.Top).padding(top = 2.dp)) { if (warn) Warn(16.dp) else Icon(Glyph.EYE, look.text2, 16.dp) }
+        Box(Modifier.align(Alignment.Top).padding(top = 2.dp)) { if (warn) Warn(16.dp) else Icon(Glyph.INFO, look.text2, 16.dp) }
         Column(Modifier.padding(start = 14.dp).weight(1f)) { T(title, 14.sp, weight = 600); if (detail.isNotEmpty()) T(detail, 13.sp, look.text2, m = Modifier.padding(top = 2.dp)) }
         if (button != null) { Spacer(Modifier.width(16.dp)); Push(button, says = says, onClick = onClick, m = Modifier.widthIn(max = 200.dp)) }
     }
@@ -210,7 +210,7 @@ fun Banner(title: String, detail: String, warn: Boolean = true, m: Modifier = Mo
 fun Field(label: String, value: String, onChange: (String) -> Unit, m: Modifier = Modifier, hint: String = "", secret: Boolean = false, problem: String? = null, note: String? = null, onEnter: () -> Unit = {}) {
     val look = look
     val touch = remember { MutableInteractionSource() }
-    val focus by touch.collectIsFocusedAsState()
+    val focus by touch.ringed()
     val shape = RoundedCornerShape(9.dp)
     Column(m.fillMaxWidth()) {
         T(label, 13.sp, look.text2, m = Modifier.padding(bottom = 5.dp))
@@ -240,12 +240,12 @@ fun Scroll(pad: PaddingValues, m: Modifier = Modifier, state: ScrollState = reme
 @Composable
 fun BoxScope.Bar(state: ScrollState) {
     if (state.maxValue == 0 || state.maxValue == Int.MAX_VALUE) return
-    VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(2.dp), style = ScrollbarStyle(40.dp, 7.dp, CircleShape, 200, look.text.copy(alpha = .18f), look.text.copy(alpha = .4f)))
+    VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(2.dp), style = ScrollbarStyle(40.dp, 5.dp, CircleShape, 200, look.text.copy(alpha = .16f), look.text.copy(alpha = .4f)))
 }
 
 /** 盖在窗口上的对话框。 */
 @Composable
-fun Dialog(title: String, onClose: () -> Unit, width: Dp = 460.dp, closing: String, buttons: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize(), Alignment.Center) {
+fun Dialog(title: String, onClose: () -> Unit, width: Dp = 460.dp, closing: String, buttons: (@Composable RowScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize(), Alignment.Center) {
     val nothing = remember { MutableInteractionSource() }
     Box(Modifier.fillMaxSize().background(Color(0x66000006)).clickable(nothing, null, onClick = onClose))
     val shape = RoundedCornerShape(15.dp)

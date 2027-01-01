@@ -137,7 +137,7 @@ private fun gone(state: AppState, range: UsageRange, now: Instant, w: Wording): 
     val since = (state.ledger.readings.map { it.observedAt } + state.ledger.ranOut.map { it.at }).minOrNull() ?: now
     return times.size to when {
         // 装上之前的不知道，要说清楚从哪天数起
-        kinds.isEmpty() && since > from + 1.days -> since.toLocalDateTime(zone).date.let { day -> w[D.USAGE_SINCE, "day" to when (day) { today -> w.mid(D.USAGE_TODAY_MID); today.minus(1, DateTimeUnit.DAY) -> w.mid(D.USAGE_YESTERDAY_MID); else -> " ${w.day(day)}".let { if (w === Wording.ZH) it else it.trim() } }] }
+        kinds.isEmpty() && since > from + 1.days -> since.toLocalDateTime(zone).date.let { day -> when (day) { today -> w[D.USAGE_SINCE_TODAY]; today.minus(1, DateTimeUnit.DAY) -> w[D.USAGE_SINCE_YESTERDAY]; else -> w[D.USAGE_SINCE, "date" to w.day(day)] } }
         kinds.isEmpty() -> w[W.USAGE_NEVER_OUT]
         kinds.size == 1 -> kinds.single().let { (who, window) -> w[D.USAGE_ALL_ONE, "name" to w.title(who), "quota" to w.inside(w.quota(window))] }
         else -> times.groupBy { it.owner }.map { (who, some) -> "${w.title(who)} ${w.inside(w.count(W.USAGE_TIMES, some.size))}" }.joinToString(if (w === Wording.ZH) "，" else ", ")
@@ -237,7 +237,8 @@ private fun Bars(report: UsageReport, range: UsageRange, colors: List<Color>) {
                 val shape = RoundedCornerShape(9.dp)
                 Column(Modifier.align(if (at < maxWidth / 2) Alignment.TopStart else Alignment.TopEnd).offset(x = if (at < maxWidth / 2) at + 18.dp else at - maxWidth - 18.dp, y = 2.dp).shadow(6.dp, shape).clip(shape).background(look.popover).border(1.dp, look.edge, shape).padding(12.dp, 8.dp)) {
                     T(w.barTitle(bar), 12.sp, weight = 600, lines = 1)
-                    report.accounts.forEachIndexed { k, a -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(colors[k])); T("${w.title(a)}  ${w.tokens(bar.parts[k])}", 12.sp, look.text2, m = Modifier.padding(start = 6.dp), lines = 1) } }
+                    if (bar.total == 0L) T(w[D.USAGE_NOTHING], 12.sp, look.text2, lines = 1)
+                    else report.accounts.forEachIndexed { k, a -> Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(colors[k])); T("${w.title(a)}  ${w.tokens(bar.parts[k])}", 12.sp, look.text2, m = Modifier.padding(start = 6.dp), lines = 1) } }
                 }
             }
         }
@@ -279,7 +280,7 @@ fun TrendChart(lines: List<TrendLine>, ticks: List<Tick>, says: String, scale: B
                 val room = names[i].height
                 val y = ((1 - line.points.last().left / 100) * tall).toInt() + 6.dp.roundToPx() - room / 2
                 val at = y.coerceIn(free, (tall + 12.dp.roundToPx() - room * (order.size - rank)).coerceAtLeast(free))
-                names[i].place(box.maxWidth - names[i].width, at)
+                names[i].place(box.maxWidth - side + 12.dp.roundToPx(), at)
                 free = at + room
             }
         }

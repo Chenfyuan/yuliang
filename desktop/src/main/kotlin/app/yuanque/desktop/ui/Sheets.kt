@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -60,7 +61,7 @@ fun Sheets(ui: Ui, state: AppState, now: Instant) {
 }
 
 @Composable
-private fun Box(ui: Ui, title: String, width: Int = 460, buttons: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) =
+private fun Box(ui: Ui, title: String, width: Int = 460, buttons: (@Composable RowScope.() -> Unit)? = null, content: @Composable () -> Unit) =
     Dialog(title, { ui.sheet = null }, width.dp, words[D.APP_CLOSE], buttons) { content() }
 
 /** GNOME 的首选项是盖在窗口上的对话框。 */
@@ -174,12 +175,13 @@ private fun Repair(ui: Ui, s: Sheet.Repair) {
         Push(w[if (copied) W.BUTTON_COPIED else W.BUTTON_COPY_COMMAND]) { ui.desk.copy(fix.command); copied = true; ui.engine.expect() }
         Push(w[W.BUTTON_OPEN_AND_RUN], main = true) { if (ui.desk.run(fix)) ui.repaired(s, true) else stuck = true }
     }) {
-        T(when (fix.kind) {
-            FixKind.UPDATE -> w[D.FIX_UPDATE_DETAIL, provider]
-            FixKind.INSTALL -> w.sentences(w[D.FIX_INSTALL_DETAIL], w[D.FIX_LOGIN_PRIVATE])
-            else -> w.sentences(w[D.FIX_LOGIN_DETAIL, provider, "site" to siteOf(fix)], name?.let { w[D.FIX_LOGIN_WHICH, "name" to it] }, w[D.FIX_LOGIN_PRIVATE])
-        }, 14.sp)
-        T(w[D.FIX_COMMAND], 12.sp, look.text2, m = Modifier.padding(top = 16.dp, bottom = 6.dp))
+        val says = when (fix.kind) {
+            FixKind.UPDATE -> listOf(w[D.FIX_UPDATE_DETAIL, provider])
+            FixKind.INSTALL -> listOf(w[D.FIX_INSTALL_DETAIL], w[D.FIX_LOGIN_PRIVATE])
+            else -> listOfNotNull(w[D.FIX_LOGIN_DETAIL, provider, "site" to siteOf(fix)], name?.let { w[D.FIX_LOGIN_WHICH, "name" to it] }, w[D.FIX_LOGIN_PRIVATE])
+        }
+        for (one in says) T(one, 14.sp, if (one == says.first()) look.text else look.text2, m = Modifier.padding(bottom = 8.dp))
+        T(w[D.FIX_COMMAND], 12.sp, look.text2, m = Modifier.padding(top = 8.dp, bottom = 6.dp))
         SelectionContainer { T(fix.command, 13.sp, m = Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(look.control).padding(12.dp, 9.dp)) }
         if (stuck) T(w[D.FIX_NO_TERMINAL], 12.sp, look.critical, m = Modifier.padding(top = 10.dp))
     }

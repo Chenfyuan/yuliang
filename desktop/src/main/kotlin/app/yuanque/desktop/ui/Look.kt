@@ -2,13 +2,28 @@
 
 package app.yuanque.desktop.ui
 
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.SpanStyle
@@ -68,6 +83,18 @@ val words: Wording @Composable get() = LocalWords.current
 fun Themed(dark: Boolean, wording: Wording, content: @Composable () -> Unit) =
     CompositionLocalProvider(LocalLook provides if (dark) Look.DARK else Look.LIGHT, LocalWords provides wording, content = content)
 
+/** 正在用键盘。焦点框只在这时画，用鼠标点过的东西不留框，和 GNOME 一样。 */
+private var byKeyboard by mutableStateOf(false)
+
+fun Modifier.watchKeyboard() = onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown && it.key in setOf(Key.Tab, Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)) byKeyboard = true; false }
+    .pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) byKeyboard = false } }
+
+@Composable
+fun InteractionSource.ringed(): State<Boolean> {
+    val focused = collectIsFocusedAsState()
+    return remember(this) { derivedStateOf { focused.value && byKeyboard } }
+}
+
 private fun family(file: String) = FontFamily(listOf(400, 500, 600, 700).map { Font("fonts/$file", weight = FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it))) })
 
 private val latin = family("Inter.ttf")
@@ -82,6 +109,8 @@ fun styled(text: String): AnnotatedString = buildAnnotatedString {
         while (i < text.length && text[i].code >= 0x2E80) i++
         if (i > from) addStyle(SpanStyle(fontFamily = chinese), from, i) else i++
     }
+    // 结尾放一个看不见的字，让纯数字、英文和中文的基线落在同一高度
+    if (text.none { it.code >= 0x2E80 }) { append("\u200B"); addStyle(SpanStyle(fontFamily = chinese), text.length, text.length + 1) }
 }
 
 fun textStyle(size: TextUnit, color: Color, weight: Int = 400, line: Float = 1.4f, align: TextAlign = TextAlign.Start) = TextStyle(

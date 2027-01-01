@@ -24,9 +24,7 @@ import kotlin.time.Instant
 enum class Level { OK, LOW, OUT, OLD }
 
 /** 一个额度窗口在界面上的样子。 */
-data class QuotaView(val kind: WindowKind, val left: Double, val leftText: String, val name: String, val label: String, val hint: String, val detail: String, val level: Level) {
-    val spoken get() = "$name $leftText, $detail"
-}
+data class QuotaView(val kind: WindowKind, val left: Double, val leftText: String, val name: String, val label: String, val hint: String, val detail: String, val level: Level, val spoken: String)
 
 /** 一个账户：概览上的卡片、托盘面板上的一行、侧栏里的一项和详情页，看的都是它。 */
 data class AccountView(
@@ -110,7 +108,7 @@ class Board(
             val main = quotas.firstOrNull { it.kind == tight?.kind }
             val problem = link?.problem
             return AccountView(
-                account, words.title(account), words.shortTitle(account), here, line?.computers.orEmpty(), link?.plan ?: line?.plan, quotas, main,
+                account, words.title(account), if (account.name == null) words.title(account) else words.shortTitle(account), here, line?.computers.orEmpty(), link?.plan ?: line?.plan, quotas, main,
                 amount = if (quotas.size == 1 && tight != null) words.amount(tight) else "",
                 money = balances.joinToString("  ") { Format.money(it.amount, it.unit) }, updated = updated,
                 level = main?.level ?: if (lost) Level.OLD else Level.OK,
@@ -132,7 +130,8 @@ class Board(
                 w.forecast.outlook == Outlook.RUNS_OUT || left <= 20 -> Level.LOW
                 else -> Level.OK
             }
-            return QuotaView(w.kind, left, words.percent(w.leftPercent), words.quota(w.kind), words.window(w.kind), words.hint(w, now, old), words.detail(w, now, old), level)
+            return QuotaView(w.kind, left, words.percent(w.leftPercent), words.quota(w.kind), words.window(w.kind), words.hint(w, now, old), words.detail(w, now, old), level,
+                words[D.QUOTA_SPOKEN, "quota" to words.quota(w.kind), "left" to words.percent(w.leftPercent), "detail" to words.inside(words.detail(w, now, old))])
         }
 
         private fun trouble(state: AppState, account: Account, everything: Overview, now: Instant, words: Wording): TroubleView {

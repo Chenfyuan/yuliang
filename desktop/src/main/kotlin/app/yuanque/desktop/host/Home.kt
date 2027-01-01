@@ -148,7 +148,7 @@ class Home(val dir: Path = System.getenv("YUANQUE_HOME")?.let(Path::of) ?: choos
         private const val FOLDER = ".yuanque"
         private const val OLD_FOLDER = ".yuliang"
 
-        val user: File get() = File(System.getProperty("user.home"))
+        val user: File get() = File(System.getenv("HOME")?.takeIf { it.startsWith("/") } ?: System.getProperty("user.home"))
 
         fun choose(user: Path): Path {
             val now = user.resolve(FOLDER)

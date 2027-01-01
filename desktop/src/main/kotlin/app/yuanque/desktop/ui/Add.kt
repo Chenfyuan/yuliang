@@ -23,11 +23,8 @@ import app.yuanque.desktop.host.FixKind
 import app.yuanque.desktop.host.Problem
 import app.yuanque.desktop.host.keyed
 import app.yuanque.desktop.host.single
-import app.yuliang.model.Format
 import app.yuliang.model.Provider
-import app.yuliang.words.Language
 import app.yuliang.words.W
-import app.yuliang.words.Wording
 
 @Composable
 fun buttonOf(fix: Fix): String = words[when (fix.kind) { FixKind.INSTALL -> W.BUTTON_INSTALL_SIGN_IN; FixKind.LOGIN -> W.BUTTON_SIGN_IN; FixKind.UPDATE -> W.BUTTON_UPDATE; FixKind.KEY -> W.BUTTON_CHANGE_KEY }]
@@ -37,7 +34,7 @@ fun buttonOf(fix: Fix): String = words[when (fix.kind) { FixKind.INSTALL -> W.BU
 fun AddPage(ui: Ui, state: AppState) {
     val w = words
     when (val j = ui.joining) {
-        is Joining.Waiting -> Banner(w[D.JOIN_WAITING, "name" to j.account.name.orEmpty()], w[D.JOIN_WAITING_DETAIL], warn = false, m = Modifier.padding(bottom = 16.dp), button = w[W.BUTTON_CANCEL]) { ui.stopJoining() }
+        is Joining.Waiting -> Banner(w[D.JOIN_WAITING, "name" to j.account.name.orEmpty()], w[D.JOIN_WAITING_DETAIL], warn = false, m = Modifier.padding(bottom = 16.dp), button = w[D.JOIN_STOP]) { ui.stopJoining() }
         is Joining.Done -> Banner(w[D.JOIN_DONE, "name" to w.title(j.account)], w[D.JOIN_DONE_DETAIL], warn = false, m = Modifier.padding(bottom = 16.dp), button = w[W.PAGE_OVERVIEW]) { ui.joining = null; ui.go(Page.Overview) }
         Joining.Failed -> Banner(w[D.JOIN_FAILED], w[D.JOIN_FAILED_DETAIL], m = Modifier.padding(bottom = 16.dp), button = w[D.APP_CLOSE]) { ui.joining = null }
         null -> {}
@@ -108,7 +105,7 @@ fun WelcomePage(ui: Ui, state: AppState, board: Board) {
     val looking = Provider.entries.any { p -> !p.keyed && state.config.of(p).any { it.dir == null && it.id !in state.links } }
     Spacer(Modifier.height(20.dp))
     T(w[W.APP_TAGLINE], 28.sp, weight = 600, line = 1.3f)
-    val said = if (programs > 0) w.count(D.WELCOME_FOUND, programs).let { if (w.language == Language.ZH) w[D.WELCOME_FOUND, "n" to chinese(programs)] else it } else w[if (looking) D.WELCOME_LOOKING else D.WELCOME_NONE]
+    val said = if (programs > 0) w.count(D.WELCOME_FOUND, programs) else w[if (looking) D.WELCOME_LOOKING else D.WELCOME_NONE]
     T(w.sentences(said, w[D.WELCOME_PRIVACY]), 14.sp, look.text2, m = Modifier.padding(top = 4.dp, bottom = 24.dp))
     for (a in found) Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), PaddingValues(16.dp, 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -116,7 +113,7 @@ fun WelcomePage(ui: Ui, state: AppState, board: Board) {
             val q = a.main
             Column(Modifier.padding(horizontal = 14.dp).weight(1f)) {
                 T(a.title, weight = 600, lines = 1)
-                T(if (q != null) w[D.WELCOME_READ, "quota" to w.inside(q.name), "left" to Format.percent(q.left)] else if (a.hasData) moneyNote(a) else if (a.fix?.kind == FixKind.LOGIN) w[D.WELCOME_SIGN_IN, "provider" to w.name(a.provider)] else a.note, 12.sp, look.text2)
+                T(if (q != null) w[D.WELCOME_READ, "quota" to q.name, "left" to q.leftText] else if (a.hasData) w[D.WELCOME_BALANCE, "left" to a.money] else if (a.fix?.kind == FixKind.LOGIN) w[D.WELCOME_SIGN_IN, "provider" to w.name(a.provider)] else a.note, 12.sp, look.text2)
             }
             if (a.hasData) Done(w[D.WELCOME_READY]) else a.fix?.let { fix -> Push(buttonOf(fix), main = true, says = "${buttonOf(fix)} ${a.title}") { ui.repair(fix, a.here) } }
         }
@@ -145,6 +142,3 @@ fun WelcomePage(ui: Ui, state: AppState, board: Board) {
         Push(w[W.BUTTON_TRY_SAMPLE]) { ui.showSample(true) }
     }
 }
-
-/** 一个、两个、三个。 */
-private fun chinese(n: Int) = if (n < 10) "一两三四五六七八九"[n - 1].toString() else " $n "

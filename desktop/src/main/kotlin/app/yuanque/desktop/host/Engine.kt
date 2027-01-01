@@ -132,6 +132,7 @@ class Engine(
     }
 
     fun start() {
+        scope.launch(Dispatchers.IO) { secrets.look() }
         every(3.seconds) { first(Provider.CLAUDE_CODE)?.let { accept(it, statusLine.poll()) } }
         every(15.seconds) { of(Provider.CODEX).forEach { accept(it, codex.pollLogs(it)) } }
         every(30.seconds) { checkAlerts() }
@@ -215,7 +216,7 @@ class Engine(
         configure { c -> c.copy(accounts = c.accounts.filter { it.id != id }, hidden = c.hidden - account.account, muted = c.muted - account.account) }
         synchronized(lock) { book.remove(id); rewrite() }
         _state.update { it.copy(links = it.links - id) }
-        if (!account.provider.metered || account.provider == Provider.MINIMAX) secrets.setKey(account, "")
+        if (account.provider.keyed) secrets.setKey(account, "")
         if (account.owned) { signOut(account); deleteDir(account) }
         publish()
         wake(SERVER)
@@ -284,7 +285,7 @@ class Engine(
     private suspend fun askKeys() {
         val api = BalanceApi(http)
         var failed = false
-        for (account in state.value.config.accounts.filter { it.provider == Provider.MINIMAX || !it.provider.metered }) {
+        for (account in state.value.config.accounts.filter { it.provider.keyed }) {
             val key = secrets.key(account)
             if (key == null) { take(account, Answer(problem = Problem.BAD_KEY, fix = Fix(FixKind.KEY, account.provider))); continue }
             val answer = try {
@@ -374,8 +375,11 @@ class Engine(
 
     val deviceName: String get() = state.value.config.device.ifBlank { hostName }
 
-    /** 先试通再保存。[AddressProblem] 是地址写得不对，[Offline] 是连不上，都为空就成了。空地址是断开。 */
-    suspend fun saveServer(address: String, token: String): Pair<AddressProblem?, Offline?> {
+    /**
+     * 先试通再保存。[AddressProblem] 是地址写得不对，[Offline] 是连不上，都为空就成了。空地址是断开。
+     * [code] 是后端上打印的配对码；已经配过对、地址没换的可以不填。以前用 device add 得到的令牌也认。
+     */
+    suspend fun saveServer(address: String, code: String): Pair<AddressProblem?, Offline?> {
         if (address.isBlank()) {
             secrets.set(Secrets.SERVER, "")
             configure { it.copy(server = "") }
@@ -385,10 +389,17 @@ class Engine(
             return null to null
         }
         YuliangApi.check(address)?.let { return it to null }
-        val secret = token.trim().ifEmpty { secrets.get(Secrets.SERVER) ?: return null to Offline(OfflineKind.NO_TOKEN) }
-        sync.test(address, secret)?.let { return null to it }
-        try { secrets.set(Secrets.SERVER, secret) } catch (_: IllegalArgumentException) { return null to Offline(OfflineKind.STATUS, 401) }
-        configure { it.copy(server = address.trim().trimEnd('/')) }
+        val clean = address.trim().trimEnd('/')
+        val typed = code.filterNot { it.isWhitespace() || it == '-' }
+        val secret = when {
+            typed.isEmpty() -> secrets.get(Secrets.SERVER)?.takeIf { clean == state.value.config.server } ?: return null to Offline(OfflineKind.NO_CODE)
+            CODE.matches(typed.uppercase()) -> sync.claim(clean, typed.uppercase(), deviceName).let { (token, problem) -> token ?: return null to problem }
+            else -> typed
+        }
+        sync.test(clean, secret)?.let { return null to if (typed.isNotEmpty() && it.status == 401) Offline(OfflineKind.OLD_CODE) else it }
+        try { secrets.set(Secrets.SERVER, secret) } catch (_: IllegalArgumentException) { return null to Offline(OfflineKind.OLD_CODE) }
+        configure { it.copy(server = clean) }
+        _state.update { it.copy(offline = null, syncedAt = null) }
         wake(SERVER)
         return null to null
     }
@@ -396,7 +407,7 @@ class Engine(
     private suspend fun syncNow() {
         val config = state.value.config
         val address = config.server.ifEmpty { return }
-        val token = secrets.get(Secrets.SERVER) ?: return _state.update { it.copy(offline = Offline(OfflineKind.NO_TOKEN)) }
+        val token = secrets.get(Secrets.SERVER) ?: return _state.update { it.copy(offline = Offline(OfflineKind.STATUS, 401)) }
         // 手机上也要看用量，所以推之前数一遍，之后只读日志里新加的
         countUsage()
         try {
@@ -445,6 +456,8 @@ class Engine(
         const val KEYS = "keys"
         const val SERVER = "server"
         val KEY_GAP = 5.minutes
+        /** 配对码的样子，不含 0、1、I、O。 */
+        val CODE = Regex("[A-HJ-NP-Z2-9]{10}")
         val hostName: String by lazy { runCatching { InetAddress.getLocalHost().hostName.substringBefore('.') }.getOrNull()?.takeIf { it.isNotBlank() && it != "localhost" } ?: "Linux" }
     }
 }

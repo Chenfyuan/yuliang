@@ -26,6 +26,8 @@ import app.yuanque.desktop.D
 import app.yuanque.desktop.host.AppState
 import app.yuanque.desktop.host.ClaudeSetup
 import app.yuanque.desktop.host.Problem
+import app.yuanque.desktop.host.keyed
+import app.yuanque.desktop.host.single
 import app.yuliang.forecast.Trend
 import app.yuliang.model.Provider
 import app.yuliang.model.WindowKind
@@ -110,13 +112,13 @@ private fun Settings(ui: Ui, state: AppState, a: AccountView) {
         if (here != null && (!a.provider.single)) add {
             val name = a.account.name
             Line(Glyph.TAG, w[W.ACCOUNT_NAME], if (name == null) w[D.ACCOUNT_NAME_NONE] else if (a.computers.isEmpty()) name else w[D.ACCOUNT_NAME_ALSO, "name" to name, "computers" to computers]) {
-                Push(w[W.BUTTON_RENAME]) { ui.sheet = Sheet.Name(here) }
+                Push(w[W.BUTTON_RENAME], says = w[D.ACCOUNT_NAME_CHANGE]) { ui.sheet = Sheet.Name(here) }
             }
         }
         if (here != null && a.provider.keyed) add {
             val region = here.region?.let(w::region)
             Line(Glyph.KEY, w[D.KEY_LABEL], if (!ui.engine.secrets.encrypted) w[D.ACCOUNT_KEY_FILE] else if (region == null) w[D.ACCOUNT_KEY_LOCAL_PLAIN] else w[D.ACCOUNT_KEY_LOCAL, "region" to region]) {
-                Push(w[W.BUTTON_CHANGE_KEY]) { ui.sheet = Sheet.Key(a.provider, here) }
+                Push(w[W.BUTTON_CHANGE_KEY], says = w[D.ACCOUNT_KEY_CHANGE]) { ui.sheet = Sheet.Key(a.provider, here) }
             }
         }
         if (here != null) add {

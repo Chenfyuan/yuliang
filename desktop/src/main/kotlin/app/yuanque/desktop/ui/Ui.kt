@@ -113,6 +113,9 @@ class Ui(val engine: Engine, val desk: Desk, private val scope: CoroutineScope) 
         }
     }
 
+    /** 按 Esc 或点叉关掉对话框。 */
+    fun dismiss() { (sheet as? Sheet.Repair)?.let { repaired(it, false) } ?: run { sheet = null } }
+
     fun stopJoining() { wait?.cancel(); joining = null }
 
     fun remove(account: LocalAccount) {

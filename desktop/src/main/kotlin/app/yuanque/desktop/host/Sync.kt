@@ -5,6 +5,7 @@ import app.yuliang.model.BookData
 import app.yuliang.model.Provider
 import app.yuliang.model.Reading
 import app.yuliang.net.ApiException
+import app.yuliang.net.ClaimRequest
 import app.yuliang.net.DeviceInfo
 import app.yuliang.net.StatePush
 import app.yuliang.net.SyncApi
@@ -22,7 +23,15 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /** 连不上后端的原因。有状态码的写在 [Offline.status] 里。 */
-enum class OfflineKind { NO_HOST, REFUSED, TIMEOUT, CERTIFICATE, STATUS, NO_TOKEN, OTHER }
+enum class OfflineKind {
+    NO_HOST, REFUSED, TIMEOUT, CERTIFICATE, STATUS, OTHER,
+    /** 还没填配对码。 */
+    NO_CODE,
+    /** 配对码不对、过期了或者用过了。 */
+    OLD_CODE,
+    /** 填的是给手机用的码，只能拿数据，不能推。 */
+    PHONE_CODE,
+}
 
 data class Offline(val kind: OfflineKind, val status: Int = 0) {
     companion object {
@@ -41,23 +50,32 @@ data class Offline(val kind: OfflineKind, val status: Int = 0) {
 
 /** 从后端拿来的一份，连同拿到哪、推到哪。存在 server.json 里，重启后接着来。 */
 @Serializable
-private data class Saved(val address: String = "", val cursor: String? = null, val pushedAt: Instant? = null, val pulledAt: Instant? = null, val data: BookData = BookData())
+private data class Saved(val address: String = "", val cursor: String? = null, val pushedAt: Instant? = null, val data: BookData = BookData())
 
 /**
- * 和自己搭的后端来回：推这台电脑的，拿别的电脑的。先用 v2，后端太旧没有 v2 时退回 v1，
- * v1 只有没起名字的账户和最早的五个服务。格式见 docs/同步.md。
+ * 和自己搭的后端来回：推这台电脑的，拿别的电脑的。格式见 docs/同步.md。
  */
 class Sync(private val home: Home, private val http: HttpClient) {
     private var saved = home.read(FILE)?.let { runCatching { wireJson.decodeFromString(Saved.serializer(), it) }.getOrNull() } ?: Saved()
-    private var oldUntil: Instant = Instant.DISTANT_PAST
     private var pushed: StatePush? = null
 
     /** 别的电脑的数据。 */
     val book = Book(saved.data)
 
+    /** 用配对码换一个这台电脑的令牌，换到才算数。 */
+    suspend fun claim(address: String, code: String, device: String): Pair<String?, Offline?> = try {
+        val reply = SyncApi.claim(http, address, ClaimRequest(code, device, "linux"))
+        if (reply.role == "computer") reply.token to null else null to Offline(OfflineKind.PHONE_CODE)
+    } catch (e: Exception) {
+        null to when {
+            e is ApiException && e.status in setOf(400, 401, 410) -> Offline(OfflineKind.OLD_CODE)
+            else -> Offline.of(e) ?: throw e
+        }
+    }
+
     /** 先试通再用。返回 null 表示通了。 */
     suspend fun test(address: String, token: String): Offline? = try {
-        try { SyncApi(http, address, token).state() } catch (e: ApiException) { if (e.status != 404) throw e; YuliangApi(http, address, token).readings(Clock.System.now()) }
+        SyncApi(http, address, token).state()
         null
     } catch (e: Exception) { Offline.of(e) ?: throw e }
 
@@ -67,7 +85,6 @@ class Sync(private val home: Home, private val http: HttpClient) {
         saved = Saved(address)
         book.absorb(BookData())
         pushed = null
-        oldUntil = Instant.DISTANT_PAST
         save()
     }
 
@@ -75,17 +92,7 @@ class Sync(private val home: Home, private val http: HttpClient) {
     suspend fun run(address: String, token: String, mine: BookData, device: DeviceInfo, lock: Any): Boolean {
         if (saved.address != address) synchronized(lock) { reset(address) }
         val now = Clock.System.now()
-        if (now >= oldUntil) {
-            try { return current(SyncApi(http, address, token), mine, device, lock, now) } catch (e: ApiException) {
-                if (e.status != 404) throw e
-                // 后端还没有 v2，过几个钟头再看它升级了没有
-                oldUntil = now + 6.hours
-            }
-        }
-        return old(YuliangApi(http, address, token), mine, lock, now)
-    }
-
-    private suspend fun current(api: SyncApi, mine: BookData, device: DeviceInfo, lock: Any, now: Instant): Boolean {
+        val api = SyncApi(http, address, token)
         // 往回多推一点，和上次挨着的那几条可能刚改过时间；端收到重复的会当没看见
         val since = saved.pushedAt?.minus(10.minutes)
         fun fresh(at: Instant) = since == null || at > since
@@ -102,22 +109,7 @@ class Sync(private val home: Home, private val http: HttpClient) {
         val reply = api.state(saved.cursor)
         return synchronized(lock) {
             val changed = book.absorb(reply.data.copy(accounts = reply.accounts.filter { it.id !in own }))
-            saved = saved.copy(cursor = reply.cursor, pushedAt = now, pulledAt = now)
-            save()
-            changed
-        }
-    }
-
-    private suspend fun old(api: YuliangApi, mine: BookData, lock: Any, now: Instant): Boolean {
-        val unnamed = mine.accounts.filter { it.name == null && it.provider in OLD }.associateBy { it.id }
-        val since = saved.pushedAt?.minus(10.minutes)
-        val news = mine.readings.filter { it.account in unnamed && (since == null || it.observedAt > since) }.sortedBy { it.observedAt }
-        news.chunked(500).forEach { some -> api.push(some.map { it.of(unnamed.getValue(it.account).provider) }) }
-        // 往回多取一点，免得别的电脑晚到的读数漏掉。这台自己推上去的也会拿回来，时间一样的会当没看见
-        val got: List<Reading> = api.readings(saved.pulledAt?.minus(30.minutes))
-        return synchronized(lock) {
-            val changed = book.recordUnnamed(got)
-            saved = saved.copy(cursor = null, pushedAt = now, pulledAt = now)
+            saved = saved.copy(cursor = reply.cursor, pushedAt = now)
             save()
             changed
         }
@@ -128,6 +120,5 @@ class Sync(private val home: Home, private val http: HttpClient) {
 
     private companion object {
         const val FILE = "server.json"
-        val OLD = setOf(Provider.CLAUDE_CODE, Provider.CODEX, Provider.KIRO, Provider.OPENROUTER, Provider.DEEPSEEK)
     }
 }

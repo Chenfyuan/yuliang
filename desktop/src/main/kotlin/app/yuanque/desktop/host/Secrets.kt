@@ -41,12 +41,20 @@ class Secrets(private val home: Home) {
         require(text.none { it.isWhitespace() || it == '"' || it == '\\' || it == '\'' }) { "不能有空格或引号" }
         home.delete("$name.secret")
         if (text.isEmpty()) tool("clear", "app", "yuliang", "name", name)
-        else if (tool("store", "--label=圆缺 $name", "app", "yuliang", "name", name, input = text)?.code != 0 || load(name)?.trim() != text) home.write("$name.secret", text)
+        else if (tool("store", "--label=Yuanque $name", "app", "yuliang", "name", name, input = text)?.code != 0 || load(name)?.trim() != text) home.write("$name.secret", text)
         cache[name] = text.ifEmpty { null }
     }
 
     /** 有没有哪一条是存在文件里的。 */
-    val inFiles: Boolean get() = home.dir.toFile().list().orEmpty().any { it.endsWith(".secret") }
+    private val inFiles: Boolean get() = home.dir.toFile().list().orEmpty().any { it.endsWith(".secret") }
+
+    @Volatile private var keyring = Commands.find("secret-tool") != null
+
+    /** 看看密钥环服务在不在。没有这个服务时它会在错误输出里说，找不到那一条时什么都不说。 */
+    fun look() { keyring = tool("lookup", "app", "yuliang", "name", "probe")?.err?.isBlank() == true }
+
+    /** Key 存在系统的密钥环里，是加密的。没有密钥环时存在文件里，界面上要照实说。 */
+    val encrypted: Boolean get() = keyring && !inFiles
 
     private fun load(name: String): String? = tool("lookup", "app", "yuliang", "name", name)?.takeIf { it.code == 0 }?.out
 

@@ -72,6 +72,7 @@ enum class Glyph(val draw: Pen.() -> Unit) {
     THEME({ circle(8f, 8f, 5.4f); half(2.6f, 2.6f, 10.8f) }),
     GLOBE({ circle(8f, 8f, 5.8f); line(2.4f, 8f, 13.6f, 8f); curve(8f, 2.2f, f(4.6f, 5.6f, 4.6f, 10.4f, 8f, 13.8f), f(11.4f, 10.4f, 11.4f, 5.6f, 8f, 2.2f)) }),
     EYE({ curve(1.6f, 8f, f(4.4f, 3f, 11.6f, 3f, 14.4f, 8f), f(11.6f, 13f, 4.4f, 13f, 1.6f, 8f)); circle(8f, 8f, 2f) }),
+    INFO({ circle(8f, 8f, 5.8f); line(8f, 7.4f, 8f, 11f); circle(8f, 5f, .8f, fill = true) }),
     FOLDER({ line(2f, 12.8f, 2f, 3.6f, 6f, 3.6f, 7.6f, 5.4f, 14f, 5.4f, 14f, 12.8f, close = true) }),
     TAG({ line(2.4f, 2.6f, 7.8f, 2.6f, 13.6f, 8.4f, 8.2f, 13.8f, 2.4f, 8f, close = true); circle(5.2f, 5.4f, .9f) }),
     TRASH({ line(2.8f, 4.4f, 13.2f, 4.4f); line(6f, 4.4f, 6.4f, 2.4f, 9.6f, 2.4f, 10f, 4.4f); line(4.2f, 4.4f, 4.8f, 13.6f, 11.2f, 13.6f, 11.8f, 4.4f) });

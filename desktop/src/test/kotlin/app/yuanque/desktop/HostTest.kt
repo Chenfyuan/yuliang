@@ -14,7 +14,8 @@ import app.yuanque.desktop.host.GrokCollector
 import app.yuanque.desktop.host.Home
 import app.yuanque.desktop.host.KiroCollector
 import app.yuanque.desktop.host.LocalAccount
-import app.yuanque.desktop.host.Look
+import app.yuanque.desktop.host.Shade
+import app.yuanque.desktop.host.OfflineKind
 import app.yuanque.desktop.host.Problem
 import app.yuanque.desktop.host.Secrets
 import app.yuanque.desktop.host.Terminal
@@ -110,7 +111,7 @@ class HostTest {
         home.write("deepseek-key.secret", "sk-old")
         val engine = engine()
         val config = engine.state.value.config
-        assertEquals(listOf(Look.DARK, false, "https://q.example.com", true), listOf(config.look, config.alerts, config.server, config.welcomed))
+        assertEquals(listOf(Shade.DARK, false, "https://q.example.com", true), listOf(config.look, config.alerts, config.server, config.welcomed))
         assertEquals(listOf(Provider.CLAUDE_CODE, Provider.CODEX, Provider.GROK, Provider.COPILOT, Provider.DEEPSEEK), config.accounts.map { it.provider })
         assertEquals(listOf(41.5, null), engine.state.value.ledger.readings.map { it.usedPercent })
         assertEquals("sk-old", engine.secrets.key(config.of(Provider.DEEPSEEK).single()))
@@ -345,52 +346,54 @@ class HostTest {
         assertEquals(listOf("CLAUDE_CODE 95"), notes)
     }
 
-    /** 新格式的端，和还没有 v2 的旧后端。 */
-    @Test fun syncsWithBothKindsOfServer() = runBlocking {
-        for (old in listOf(false, true)) {
-            fakeClaude()
-            Files.writeString(claudeDir.resolve("login"), "")
-            val pushed = CopyOnWriteArrayList<String>()
-            val now = Clock.System.now()
-            val other = """"window":"WEEK","observedAt":"${now - 3.minutes}","source":"CODEX_APP_SERVER","usedPercent":36,"resetsAt":"${now + 40.hours}""""
-            val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
-                createContext("/") { x ->
-                    val body = String(x.requestBody.readAllBytes())
-                    val path = x.requestURI.path
-                    val answer = when {
-                        x.requestHeaders.getFirst("Authorization") != "Bearer t" -> null to 401
-                        old && path.startsWith("/v2") -> null to 404
-                        x.requestMethod == "POST" -> { pushed += body; """{"accepted":1}""" to 200 }
-                        path == "/v2/state" -> """{"name":"s","os":"server","cursor":"1","accounts":[{"id":"zzzzzzzzzz","provider":"CODEX","from":"书房"}],"readings":[{"account":"zzzzzzzzzz",$other}]}""" to 200
-                        else -> """[{"provider":"CODEX",$other}]""" to 200
+    /** 填地址和配对码，换到令牌，推自己的，拿别的电脑的。 */
+    @Test fun pairsAndSyncs() = runBlocking {
+        fakeClaude()
+        Files.writeString(claudeDir.resolve("login"), "")
+        val pushed = CopyOnWriteArrayList<String>()
+        val now = Clock.System.now()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { x ->
+                val body = String(x.requestBody.readAllBytes())
+                val answer = when {
+                    x.requestURI.path == "/v2/pair/claim" -> when {
+                        "ABCDEFGH23" in body && "\"os\":\"linux\"" in body -> """{"token":"t","for":"computer"}""" to 200
+                        "PHNEPHNE22" in body -> """{"token":"p","for":"phone"}""" to 200
+                        else -> """{"error":"gone"}""" to 410
                     }
-                    val bytes = answer.first.orEmpty().toByteArray()
-                    x.responseHeaders.add("Content-Type", "application/json")
-                    x.sendResponseHeaders(answer.second, if (bytes.isEmpty()) -1 else bytes.size.toLong())
-                    x.responseBody.use { it.write(bytes) }
+                    x.requestHeaders.getFirst("Authorization") != "Bearer t" -> null to 401
+                    x.requestMethod == "POST" -> { pushed += body; """{"accepted":1}""" to 200 }
+                    else -> """{"name":"s","os":"server","cursor":"1","accounts":[{"id":"zzzzzzzzzz","provider":"CODEX","from":"书房"}],"readings":[{"account":"zzzzzzzzzz","window":"WEEK","observedAt":"${now - 3.minutes}","source":"CODEX_APP_SERVER","usedPercent":36,"resetsAt":"${now + 40.hours}"}]}""" to 200
                 }
-                start()
+                val bytes = answer.first.orEmpty().toByteArray()
+                x.responseHeaders.add("Content-Type", "application/json")
+                x.sendResponseHeaders(answer.second, if (bytes.isEmpty()) -1 else bytes.size.toLong())
+                x.responseBody.use { it.write(bytes) }
             }
-            try {
-                home.dir.toFile().listFiles()!!.forEach { it.deleteRecursively() }
-                val engine = engine().also { it.start() }
-                val address = "http://127.0.0.1:${server.address.port}"
-                assertEquals(401, engine.saveServer(address, "wrong").second?.status)
-                assertNotNull(engine.saveServer("http://8.8.8.8", "t").first)
-                assertEquals(null to null, engine.saveServer("$address/", "t"))
-                until("拿到了别的电脑的") { engine.state.value.ledger.readings.any { it.provider == Provider.CODEX } }
-                engine.refresh()
-                until("推上去了") { pushed.any { "FIVE_HOUR" in it } }
-                assertNull(engine.state.value.offline)
-                val text = pushed.first { "FIVE_HOUR" in it }
-                if (old) assertTrue("\"provider\":\"CLAUDE_CODE\"" in text && "account" !in text, text)
-                else assertTrue("\"os\":\"linux\"" in text && "\"plan\":\"Max\"" in text && "KIRO" !in text && "不该读" !in text, text)
-                // 重启以后还记得别的电脑的，断开就都清掉
-                assertTrue(engine().state.value.ledger.readings.any { it.provider == Provider.CODEX })
-                engine.saveServer("", "")
-                assertTrue(engine.state.value.ledger.readings.none { it.provider == Provider.CODEX })
-            } finally { server.stop(0) }
+            start()
         }
+        try {
+            val engine = engine().also { it.start() }
+            val address = "http://127.0.0.1:${server.address.port}"
+            suspend fun why(code: String) = engine.saveServer(address, code).second?.kind
+            assertEquals(listOf(OfflineKind.NO_CODE, OfflineKind.OLD_CODE, OfflineKind.OLD_CODE, OfflineKind.PHONE_CODE), listOf(why(""), why("wrong"), why("ABCDEFGH24"), why("PHNEPHNE22")))
+            assertNotNull(engine.saveServer("http://8.8.8.8", "ABCDEFGH23").first)
+            assertEquals("", engine.state.value.config.server)
+            assertEquals(null to null, engine.saveServer("$address/", " abcde-fgh23 "))
+            until("拿到了别的电脑的") { engine.state.value.ledger.readings.any { it.provider == Provider.CODEX } }
+            assertEquals(listOf("书房"), engine.state.value.ledger.line(Account(Provider.CODEX))?.computers)
+            engine.refresh()
+            until("推上去了") { pushed.any { "FIVE_HOUR" in it } }
+            assertNull(engine.state.value.offline)
+            val text = pushed.first { "FIVE_HOUR" in it }
+            assertTrue("\"os\":\"linux\"" in text && "\"plan\":\"Max\"" in text && "KIRO" !in text && "不该读" !in text, text)
+            // 配过对的，地址没换就不用再填码
+            assertNull(why(""))
+            // 重启以后还记得别的电脑的，断开就都清掉
+            assertTrue(engine().state.value.ledger.readings.any { it.provider == Provider.CODEX })
+            engine.saveServer("", "")
+            assertTrue(engine.state.value.ledger.readings.none { it.provider == Provider.CODEX })
+        } finally { server.stop(0) }
     }
 
     @Test fun terminalScriptSurvivesQuotes() {
