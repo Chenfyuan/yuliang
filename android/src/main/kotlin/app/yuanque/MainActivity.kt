@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        clearBars(night)
         if (savedInstanceState == null) open(intent)
         val say = wordingOf(this)
         val maker = Maker(say)
@@ -135,6 +135,8 @@ class MainActivity : ComponentActivity() {
             Intent(context, MainActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK).also { if (account != null) it.putExtra(ACCOUNT, account) }
     }
 }
+
+internal val ComponentActivity.night: Boolean get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
 /** 状态栏和导航栏都透明。不用 auto，它会让系统在三个按钮的导航栏后面垫一块白的。 */
 internal fun ComponentActivity.clearBars(dark: Boolean) = (if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)).let { enableEdgeToEdge(it, it) }

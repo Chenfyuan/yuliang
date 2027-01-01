@@ -8,7 +8,6 @@ import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -32,6 +31,7 @@ import androidx.lifecycle.lifecycleScope
 import app.yuanque.App
 import app.yuanque.R
 import app.yuanque.clearBars
+import app.yuanque.night
 import app.yuanque.ui.Entry
 import app.yuanque.ui.Gauge
 import app.yuanque.ui.Glyph
@@ -66,7 +66,7 @@ class PickActivity : ComponentActivity() {
         // 直接按返回就是用默认的，小组件照样留下
         setResult(Activity.RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
-        enableEdgeToEdge()
+        clearBars(night)
         val app = App.of(this)
         setContent {
             val shot by produceState(app.hub.state.value) { value = app.hub.ready() }
