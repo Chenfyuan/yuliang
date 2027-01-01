@@ -1,3 +1,4 @@
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -30,7 +31,8 @@ public sealed partial class TrayMenu
         Add("设置", "\uE713", () => App.Current.ShowMain(typeof(SettingsPage)));
         _menu.Items.Add(new MenuFlyoutSeparator());
         Add("退出", "\uE7E8", App.Current.Quit);
-        _menu.Closed += (_, _) => _window.AppWindow.Hide();
+        // 点“退出”时窗口可能先没了，这个事件才到
+        _menu.Closed += (_, _) => _window.AppWindow?.Hide();
     }
 
     public void Show(int x, int y)
@@ -49,7 +51,8 @@ public sealed partial class TrayMenu
     private void Add(string text, string glyph, Action action)
     {
         var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
-        item.Click += (_, _) => action();
+        // 等菜单自己收完再做，不然“退出”会在菜单还没关好时把它拆掉
+        item.Click += (_, _) => _window.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => action());
         _menu.Items.Add(item);
     }
 }

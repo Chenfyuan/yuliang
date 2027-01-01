@@ -57,6 +57,12 @@ function Select-Page([IntPtr]$h, [string]$Name) {
   $item = Wait-For { Find-Element $h $Name $Types::ListItem } "导航里的 $Name"
   $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
 }
+# 窄窗口里导航收起来了，先点菜单按钮
+function Select-Page-Narrow([IntPtr]$h, [string]$Name) {
+  Press $h '打开导航'
+  Select-Page $h $Name
+  Start-Sleep -Milliseconds 500
+}
 function Press([IntPtr]$h, [string]$Name) {
   $b = Wait-For { Find-Element $h $Name $Types::Button } "按钮 $Name"
   $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
@@ -65,6 +71,50 @@ function Show-Texts([IntPtr]$h) {
   $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
   $c = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $Types::Text)
   ($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $c) | ForEach-Object { $_.Current.Name } | Where-Object { $_.Trim() }) -join ' | '
+}
+
+# 把界面上每样东西的位置列出来，并检查：文字没有互相压住，没有超出窗口，按钮够大好点
+function Test-Layout([IntPtr]$h, [string]$Name) {
+  $r = [W+R]::new(); [void][W]::DwmGetWindowAttribute($h, 9, [ref]$r, 16)
+  $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
+  $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+  $items = foreach ($e in $all) {
+    $c = $e.Current; $b = $c.BoundingRectangle
+    if ($b.IsEmpty -or $c.IsOffscreen -or $b.Width -le 0) { continue }
+    [pscustomobject]@{ Type = $c.ControlType.ProgrammaticName -replace 'ControlType.', ''; Name = $c.Name; X = [int]($b.X - $r.L); Y = [int]($b.Y - $r.T); W = [int]$b.Width; H = [int]$b.Height; Focus = $c.IsKeyboardFocusable }
+  }
+  "== 布局：$Name（$($r.Rt - $r.L) x $($r.B - $r.T)）"
+  $items | Where-Object Type -in Text, Button, ListItem, ProgressBar, ComboBox, Edit, Image | ForEach-Object { "{0,-12}{1,5},{2,-5}{3,4}x{4,-4}{5}" -f $_.Type, $_.X, $_.Y, $_.W, $_.H, ($_.Name -replace '\s+', ' ') }
+  $texts = @($items | Where-Object { $_.Type -eq 'Text' -and $_.Name.Trim() })
+  for ($i = 0; $i -lt $texts.Count; $i++) {
+    $a = $texts[$i]
+    if ($a.X -lt 0 -or $a.X + $a.W -gt ($r.Rt - $r.L)) { throw "$Name：文字超出窗口：$($a.Name)" }
+    for ($j = $i + 1; $j -lt $texts.Count; $j++) {
+      $b = $texts[$j]
+      $w = [Math]::Min($a.X + $a.W, $b.X + $b.W) - [Math]::Max($a.X, $b.X); $t = [Math]::Min($a.Y + $a.H, $b.Y + $b.H) - [Math]::Max($a.Y, $b.Y)
+      if ($w -gt 2 -and $t -gt 2) { throw "$Name：文字压在一起：$($a.Name) / $($b.Name)" }
+    }
+  }
+  $unnamed = @($items | Where-Object { $_.Focus -and -not $_.Name.Trim() -and $_.Type -notin 'Pane', 'Window', 'Custom', 'Group', 'ScrollBar' })
+  if ($unnamed) { throw "$Name：有 $($unnamed.Count) 个能操作的控件没有名字，读屏软件念不出来：$($unnamed[0].Type) $($unnamed[0].X),$($unnamed[0].Y)" }
+}
+# 看某一点的颜色，用来确认进度条的颜色和深浅色真的换了
+function Get-Pixel([IntPtr]$h, [int]$x, [int]$y) {
+  $r = [W+R]::new(); [void][W]::DwmGetWindowAttribute($h, 9, [ref]$r, 16)
+  $bmp = [System.Drawing.Bitmap]::new(1, 1); $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.CopyFromScreen($r.L + $x, $r.T + $y, 0, 0, $bmp.Size); $p = $bmp.GetPixel(0, 0); $g.Dispose(); $bmp.Dispose()
+  '#{0:X2}{1:X2}{2:X2}' -f $p.R, $p.G, $p.B
+}
+function Show-Bars([IntPtr]$h) {
+  $r = [W+R]::new(); [void][W]::DwmGetWindowAttribute($h, 9, [ref]$r, 16)
+  $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
+  $c = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $Types::ProgressBar)
+  foreach ($e in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $c)) {
+    $b = $e.Current.BoundingRectangle
+    if ($b.IsEmpty -or $e.Current.IsOffscreen) { continue }
+    $y = [int]($b.Y - $r.T + $b.Height / 2)
+    "进度条 {0}：左端 {1}，右端 {2}，卡片底色 {3}" -f $e.Current.Name, (Get-Pixel $h ([int]($b.X - $r.L) + 4) $y), (Get-Pixel $h ([int]($b.X - $r.L + $b.Width) - 4) $y), (Get-Pixel $h ([int]($b.X - $r.L) - 6) $y)
+  }
 }
 
 # ---- 准备数据 ----
@@ -101,16 +151,19 @@ $h = Wait-For { if ($app.HasExited) { throw "一启动就退出了：$($app.Exit
 [void](Wait-For { Find-Element $h '概览' $Types::ListItem } '导航')
 [void](Wait-For { (Show-Texts $h) -match 'Kiro' } 'Codex 和 Kiro 的读数')
 Save-Window $h '1-概览-浅色'
-Show-Texts $h
+Test-Layout $h '概览'
+Show-Bars $h
+"标题栏底色 $(Get-Pixel $h 400 8)，内容区底色 $(Get-Pixel $h 700 60)"
 Select-Page $h '数据来源'
 [void](Wait-For { Find-Element $h '接入 Claude Code' $Types::Button } '接入按钮')
 Save-Window $h '2-数据来源-浅色'
+Test-Layout $h '数据来源'
 Press $h '接入 Claude Code'
 [void](Wait-For { Find-Element $h '断开 Claude Code' $Types::Button } '接入成功')
 Get-Content "$claude\settings.json"
 Select-Page $h '设置'
 Save-Window $h '3-设置-浅色'
-Show-Texts $h
+Test-Layout $h '设置'
 
 # ---- 深色、宽窗口、窄窗口 ----
 $box = Wait-For { Find-Element $h '应用主题' $Types::ComboBox } '主题下拉框'
@@ -126,8 +179,16 @@ Save-Window $h '6-数据来源-深色'
 Select-Page $h '概览'
 [void][W]::SetWindowPos($h, 0, 200, 80, 1240, 820, 4)
 Save-Window $h '7-概览-深色-宽'
+Test-Layout $h '概览，宽窗口'
+Show-Bars $h
+"深色下标题栏底色 $(Get-Pixel $h 400 8)，内容区底色 $(Get-Pixel $h 900 60)"
 [void][W]::SetWindowPos($h, 0, 200, 80, 440, 860, 4)
 Save-Window $h '8-概览-深色-窄'
+Test-Layout $h '概览，窄窗口'
+Select-Page-Narrow $h '数据来源'
+Save-Window $h '8b-数据来源-窄'
+Test-Layout $h '数据来源，窄窗口'
+Select-Page-Narrow $h '概览'
 
 # ---- 托盘 ----
 $tray = [W]::FindWindowW('YuliangTray', $null)
@@ -135,7 +196,8 @@ if ($tray -eq 0) { throw '没有托盘窗口' }
 [void][W]::PostMessageW($tray, 0x8001, 0, 0x0400)
 $panel = Wait-For { $p = [W]::FindWindowW('WinUIDesktopWin32WindowClass', '余量面板'); if ($p -ne 0 -and [W]::IsWindowVisible($p)) { $p } } '托盘面板'
 Save-Window $panel '9-托盘面板-深色' 24
-Show-Texts $panel
+Test-Layout $panel '托盘面板'
+Show-Bars $panel
 [void][W]::PostMessageW($tray, 0x8001, 0, 0x0400)
 [void](Wait-For { -not [W]::IsWindowVisible($panel) } '再点一次面板收起')
 Start-Sleep -Milliseconds 500
@@ -164,6 +226,7 @@ $command = (Get-Content "$claude\settings.json" -Raw | ConvertFrom-Json).statusL
 Start-Sleep 2
 Save-Screen '13-用量提醒'
 Save-Window $h '14-快用完'
+Show-Bars $h
 Get-Content "$data\alerts.json"
 
 # ---- 退出 ----
@@ -173,7 +236,7 @@ Start-Sleep -Milliseconds 800
 $quit = Wait-For { Find-Element ([System.Windows.Automation.AutomationElement]::RootElement.Current.NativeWindowHandle) '退出' $Types::MenuItem } '菜单里的退出'
 $quit.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 if (-not $app.WaitForExit(15000)) { throw '点了退出没有退出' }
-"退出码 $($app.ExitCode)"
+if ($app.ExitCode -ne 0) { Get-Content "$data\last-error.txt" -ErrorAction Ignore; throw "退出码 $($app.ExitCode)" }
 
 # ---- 卸载时还原 ----
 Start-Process $Exe '--uninstall' -Wait

@@ -68,7 +68,9 @@ jobs:
           & $iscc /Qp /DArch=${{ matrix.arch }} windows/installer.iss
           if ($LASTEXITCODE) { exit 1 }
           Get-ChildItem windows/dist/*.exe | Format-Table Name, Length
+      # 不压缩，在运行页面上点一下就能直接下载 exe
       - uses: actions/upload-artifact@v7
         with:
-          name: setup-${{ matrix.arch }}
           path: windows/dist/*.exe
+          archive: false
+          if-no-files-found: error
