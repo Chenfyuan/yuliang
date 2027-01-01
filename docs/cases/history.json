@@ -1,0 +1,100 @@
+{
+ "about": "读数按收到的先后给，看最后留下哪几条。规则在同步.md 的“读数怎么留”。",
+ "cases": [
+  {
+   "name": "闲着的会话报旧数字，丢掉",
+   "readings": [
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:10:00Z", "usedPercent": 30, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "usedPercent": 12, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:19:00Z", "usedPercent": 31, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"}
+   ],
+   "expect": [{"observedAt": "2027-01-15T06:10:00Z", "usedPercent": 30}, {"observedAt": "2027-01-15T06:19:00Z", "usedPercent": 31}]
+  },
+  {
+   "name": "重置时间倒退了，也是旧数字",
+   "readings": [
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:10:00Z", "usedPercent": 5, "resetsAt": "2027-01-15T10:30:00Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "usedPercent": 90, "resetsAt": "2027-01-15T05:20:00Z", "source": "CLAUDE_STATUS_LINE"}
+   ],
+   "expect": [{"observedAt": "2027-01-15T06:10:00Z", "usedPercent": 5}]
+  },
+  {
+   "name": "新窗口从零开始",
+   "readings": [
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:10:00Z", "usedPercent": 90, "resetsAt": "2027-01-15T06:15:00Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:19:00Z", "usedPercent": 2, "resetsAt": "2027-01-15T11:10:00Z", "source": "CLAUDE_STATUS_LINE"}
+   ],
+   "expect": [{"observedAt": "2027-01-15T06:10:00Z", "usedPercent": 90}, {"observedAt": "2027-01-15T06:19:00Z", "usedPercent": 2}]
+  },
+  {
+   "name": "直接问来的，变小也认",
+   "readings": [
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:10:00Z", "usedPercent": 30, "resetsAt": "2027-01-15T07:46:00Z", "source": "OFFICIAL_API"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "usedPercent": 28, "resetsAt": "2027-01-15T07:46:00Z", "source": "OFFICIAL_API"}
+   ],
+   "expect": [{"observedAt": "2027-01-15T06:10:00Z", "usedPercent": 30}, {"observedAt": "2027-01-15T06:15:00Z", "usedPercent": 28}]
+  },
+  {
+   "name": "数字没变，只往后挪，中间至少每 10 分钟留一个点",
+   "readings": [
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:50:00Z", "usedPercent": 30, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:53:00Z", "usedPercent": 30, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:56:00Z", "usedPercent": 30, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:59:00Z", "usedPercent": 30, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:02:00Z", "usedPercent": 30, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:05:00Z", "usedPercent": 30, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:08:00Z", "usedPercent": 30, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:11:00Z", "usedPercent": 30, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:14:00Z", "usedPercent": 30, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:17:00Z", "usedPercent": 30, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:20:00Z", "usedPercent": 30, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"}
+   ],
+   "expect": [
+    {"observedAt": "2027-01-15T05:50:00Z", "usedPercent": 30},
+    {"observedAt": "2027-01-15T05:59:00Z", "usedPercent": 30},
+    {"observedAt": "2027-01-15T06:08:00Z", "usedPercent": 30},
+    {"observedAt": "2027-01-15T06:17:00Z", "usedPercent": 30},
+    {"observedAt": "2027-01-15T06:20:00Z", "usedPercent": 30}
+   ]
+  },
+  {
+   "name": "补来的旧读数插回原位",
+   "readings": [
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:10:00Z", "usedPercent": 30, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:19:00Z", "usedPercent": 40, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "usedPercent": 35, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"}
+   ],
+   "expect": [
+    {"observedAt": "2027-01-15T06:10:00Z", "usedPercent": 30},
+    {"observedAt": "2027-01-15T06:15:00Z", "usedPercent": 35},
+    {"observedAt": "2027-01-15T06:19:00Z", "usedPercent": 40}
+   ]
+  },
+  {
+   "name": "补来的旧读数比它前面的还小，丢掉",
+   "readings": [
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:10:00Z", "usedPercent": 30, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:19:00Z", "usedPercent": 40, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "usedPercent": 25, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"}
+   ],
+   "expect": [{"observedAt": "2027-01-15T06:10:00Z", "usedPercent": 30}, {"observedAt": "2027-01-15T06:19:00Z", "usedPercent": 40}]
+  },
+  {
+   "name": "同一时刻的只留一条",
+   "readings": [
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:10:00Z", "usedPercent": 30, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:10:00Z", "usedPercent": 30, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"}
+   ],
+   "expect": [{"observedAt": "2027-01-15T06:10:00Z", "usedPercent": 30}]
+  },
+  {
+   "name": "重置时间抖动几秒，算同一个窗口",
+   "readings": [
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:10:00Z", "usedPercent": 30, "resetsAt": "2027-01-15T07:46:00Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "usedPercent": 31, "resetsAt": "2027-01-15T07:46:03Z", "source": "CLAUDE_STATUS_LINE"},
+    {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:19:00Z", "usedPercent": 30.5, "resetsAt": "2027-01-15T07:45:54Z", "source": "CLAUDE_STATUS_LINE"}
+   ],
+   "expect": [{"observedAt": "2027-01-15T06:10:00Z", "usedPercent": 30}, {"observedAt": "2027-01-15T06:15:00Z", "usedPercent": 31}]
+  }
+ ]
+}
