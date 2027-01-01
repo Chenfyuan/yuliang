@@ -51,6 +51,8 @@ fun Sheets(ui: Ui, state: AppState, now: Instant) {
         null -> {}
         Sheet.Preferences -> Preferences(ui, state, now)
         Sheet.Server -> Server(ui, state)
+        Sheet.Phones -> PhonesSheet(ui, state, now)
+        is Sheet.Unpair -> Unpair(ui, s)
         is Sheet.Repair -> Repair(ui, s)
         is Sheet.Key -> KeySheet(ui, state, s)
         is Sheet.Name -> Rename(ui, state, s)
@@ -61,7 +63,7 @@ fun Sheets(ui: Ui, state: AppState, now: Instant) {
 }
 
 @Composable
-private fun Box(ui: Ui, title: String, width: Int = 460, buttons: (@Composable RowScope.() -> Unit)? = null, content: @Composable () -> Unit) =
+internal fun Box(ui: Ui, title: String, width: Int = 460, buttons: (@Composable RowScope.() -> Unit)? = null, content: @Composable () -> Unit) =
     Dialog(title, { ui.sheet = null }, width.dp, words[D.APP_CLOSE], buttons) { content() }
 
 /** GNOME 的首选项是盖在窗口上的对话框。 */
@@ -86,7 +88,16 @@ private fun Preferences(ui: Ui, state: AppState, now: Instant) = Box(ui, words[D
         { Line(Glyph.REFRESH, w[W.SETTINGS_ALERTS_BACK], w[W.SETTINGS_ALERTS_BACK_NOTE]) { Toggle(config.back, w[W.SETTINGS_ALERTS_BACK]) { on -> ui.configure { it.copy(back = on) } } } },
     ))
     Head(w[D.PREFS_OTHERS])
-    Group(listOf {
+    Group(listOf({
+        val phones = state.serving.phones.size
+        val said = when {
+            config.server.isNotEmpty() -> w[D.PHONE_OWN]
+            config.phones && phones > 0 -> w.count(D.PHONE_SOME, phones)
+            config.phones -> w[W.SYNC_PHONES_NONE]
+            else -> w[W.SYNC_PHONE_NOTE]
+        }
+        Line(Glyph.QR, w[W.SYNC_PHONE], said) { Push(w[D.PHONE_SHOW]) { ui.sheet = Sheet.Phones } }
+    }, {
         val said = when {
             config.server.isEmpty() -> w[D.SYNC_OWN_OFF]
             state.offline != null -> w.say(state.offline)
@@ -94,7 +105,7 @@ private fun Preferences(ui: Ui, state: AppState, now: Instant) = Box(ui, words[D
             else -> w[D.SYNC_OWN_NOW]
         }
         Line(Glyph.CLOUD, w[D.SYNC_OWN], said) { Push(w[if (config.server.isEmpty()) D.SYNC_OWN_SET_UP else W.BUTTON_CHANGE_KEY], says = "${w[if (config.server.isEmpty()) D.SYNC_OWN_SET_UP else W.BUTTON_CHANGE_KEY]} ${w[D.SYNC_OWN]}") { ui.sheet = Sheet.Server } }
-    })
+    }))
     Head(w[W.SETTINGS_ABOUT])
     Group(listOf(
         {

@@ -7,6 +7,7 @@ import app.yuliang.model.Reading
 import app.yuliang.net.ApiException
 import app.yuliang.net.ClaimRequest
 import app.yuliang.net.DeviceInfo
+import app.yuliang.net.PairCode
 import app.yuliang.net.StatePush
 import app.yuliang.net.SyncApi
 import app.yuliang.net.YuliangApi
@@ -72,6 +73,9 @@ class Sync(private val home: Home, private val http: HttpClient) {
             else -> Offline.of(e) ?: throw e
         }
     }
+
+    /** 向后端要一个给手机用的配对码。 */
+    suspend fun pair(address: String, token: String): PairCode = SyncApi(http, address, token).pair()
 
     /** 先试通再用。返回 null 表示通了。 */
     suspend fun test(address: String, token: String): Offline? = try {

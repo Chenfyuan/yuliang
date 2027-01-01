@@ -68,6 +68,8 @@ enum class Glyph(val draw: Pen.() -> Unit) {
     NEXT({ line(6.2f, 3.4f, 10.8f, 8f, 6.2f, 12.6f) }),
     BELL({ curve(3f, 11.6f, f(4.2f, 9.8f), f(4.2f, 7f), f(4.2f, 1.6f, 11.8f, 1.6f, 11.8f, 7f), f(11.8f, 9.8f), f(13f, 11.6f)); line(6.6f, 13.6f, 9.4f, 13.6f) }),
     LAPTOP({ box(3f, 3.2f, 10f, 7f, 1.2f); line(1.6f, 12.8f, 14.4f, 12.8f) }),
+    QR({ for ((x, y) in listOf(2.2f to 2.2f, 9.4f to 2.2f, 2.2f to 9.4f)) box(x, y, 4.4f, 4.4f, 1f); line(9.4f, 9.4f, 9.4f, 11.2f); line(13.8f, 9.4f, 11.8f, 9.4f, 11.8f, 11.6f); line(9.4f, 13.8f, 11.4f, 13.8f); line(13.8f, 11.8f, 13.8f, 13.8f) }),
+    PHONE({ box(4.4f, 1.8f, 7.2f, 12.4f, 1.6f); line(7.2f, 11.8f, 8.8f, 11.8f) }),
     CLOUD({ curve(4.6f, 12.2f, f(.6f, 12.2f, 1f, 7.4f, 4.4f, 7.4f), f(4.8f, 2.6f, 11.2f, 2.8f, 11.4f, 7.2f), f(15.2f, 7.2f, 15f, 12.2f, 11.8f, 12.2f)) }),
     THEME({ circle(8f, 8f, 5.4f); half(2.6f, 2.6f, 10.8f) }),
     GLOBE({ circle(8f, 8f, 5.8f); line(2.4f, 8f, 13.6f, 8f); curve(8f, 2.2f, f(4.6f, 5.6f, 4.6f, 10.4f, 8f, 13.8f), f(11.4f, 10.4f, 11.4f, 5.6f, 8f, 2.2f)) }),

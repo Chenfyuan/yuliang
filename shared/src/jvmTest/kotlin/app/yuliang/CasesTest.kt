@@ -4,13 +4,31 @@ import app.yuliang.forecast.AlertEngine
 import app.yuliang.forecast.AlertMemory
 import app.yuliang.forecast.Overview
 import app.yuliang.forecast.Timeline
+import app.yuliang.forecast.UsageRange
+import app.yuliang.forecast.UsageReport
 import app.yuliang.model.Account
+import app.yuliang.model.Book
 import app.yuliang.model.Format
 import app.yuliang.model.History
+import app.yuliang.model.Ledger
 import app.yuliang.model.Provider
+import app.yuliang.model.RanOut
 import app.yuliang.model.Reading
 import app.yuliang.model.Source
+import app.yuliang.model.Spend
+import app.yuliang.model.Trouble
 import app.yuliang.model.WindowKind
+import app.yuliang.net.StateReply
+import app.yuliang.net.wireJson
+import app.yuliang.parse.Balances
+import app.yuliang.parse.ClaudeStatusLine
+import app.yuliang.parse.ClaudeUsage
+import app.yuliang.parse.Codex
+import app.yuliang.parse.Copilot
+import app.yuliang.parse.Grok
+import app.yuliang.parse.KiroUsage
+import app.yuliang.parse.Plans
+import app.yuliang.parse.Region
 import app.yuliang.words.Language
 import app.yuliang.words.Wording
 import kotlinx.datetime.TimeZone
@@ -18,6 +36,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.double
@@ -148,5 +167,100 @@ class CasesTest {
             val inside = case.text("do") in setOf("resets", "runsOut", "usableAgain", "updated")
             assertEquals(if (inside && language == "en") wanted.replaceFirstChar { it.uppercase() } else wanted, got, "$case")
         }
+    }
+
+    // ---- 官方程序和接口的回复 ----
+
+    private fun ask(from: String, reply: String, now: Instant, region: Region): Pair<List<Reading>, String?> = when (from) {
+        "claude statusline" -> ClaudeStatusLine.parse(reply, now) to null
+        "claude usage" -> ClaudeUsage.parse(reply, now).orEmpty() to null
+        "codex log" -> Codex.parseLogLine(reply) to null
+        "codex app-server" -> Codex.parseRateLimitsResponse(reply, now) to Plans.ofCodex(reply)
+        "kiro" -> KiroUsage.parse(reply, now) to null
+        "grok" -> Grok.parse(reply, now) ?: (emptyList<Reading>() to null)
+        "copilot" -> Copilot.parse(reply, now) to null
+        "minimax" -> Balances.parseMiniMax(reply, now) to null
+        "moonshot" -> Balances.parseMoonshot(reply, region, now) to null
+        "siliconflow" -> Balances.parseSiliconFlow(reply, region, now) to null
+        "openrouter" -> Balances.parseOpenRouter(reply, now) to null
+        "deepseek" -> Balances.parseDeepSeek(reply, now) to null
+        else -> fail("不认识的服务：$from")
+    }
+
+    @Test fun serviceReplies() {
+        val file = file("services")
+        val now = file.time("now")!!
+        for (case in cases(file)) {
+            val what = "${case.text("from")}，${case.text("name")}"
+            val reply = case["reply"]!!.let { if (it is JsonPrimitive) it.content else it.toString() }
+            val expect = case["expect"]!!
+            val (readings, plan) = ask(case.text("from")!!, reply, now, if (case["global"] != null) Region.GLOBAL else Region.CHINA)
+            assertEquals(expect.list("readings").map { it.text("window") to it.text("unit") }, readings.map { it.window.name to it.unit }, what)
+            expect.list("readings").zip(readings).forEach { (wanted, got) ->
+                near(wanted.time("observedAt") ?: now, got.observedAt, "$what，时间")
+                near(wanted.time("resetsAt"), got.resetsAt, "$what，重置")
+                near(wanted.number("usedPercent"), got.usedPercent, "$what，百分比")
+                assertEquals(listOf(wanted.number("used"), wanted.number("limit"), wanted.number("balance")), listOf(got.used, got.limit, got.balance), what)
+            }
+            assertEquals(expect.text("plan"), plan, what)
+            if (case.text("from") == "claude usage") assertEquals(expect["tooOld"] != null, ClaudeUsage.isTooOld(reply), what)
+            if (case.text("from") == "minimax") assertEquals(expect["badKey"] != null, Balances.troubleOfMiniMax(reply) == Trouble.BAD_KEY, what)
+        }
+    }
+
+    // ---- 几台电脑合成一份 ----
+
+    @Test fun merges() {
+        for (case in cases(file("merge"))) {
+            val (name, now) = case.text("name")!! to case.time("now")!!
+            val state = case["state"]!!.let { if (it is JsonPrimitive) generateSequence(File("").absoluteFile) { f -> f.parentFile }.map { f -> File(f, "docs/cases/${it.content}") }.first { f -> f.exists() }.readText() else it.toString() }
+            val all = Ledger.of(Book().apply { absorb(wireJson.decodeFromString<StateReply>(state).data) })
+            val overview = Overview.from(all, now)
+            assertEquals(case.list("expect").map { it.text("account") }, all.lines.map { key(it.account) }, name)
+            case.list("expect").zip(all.lines).forEach { (wanted, line) ->
+                val what = "$name，${key(line.account)}"
+                assertEquals(listOf(wanted.text("plan"), wanted.text("trouble")), listOf(line.plan, line.trouble?.name), what)
+                assertEquals(wanted["from"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet(), line.computers.toSet(), what)
+                assertEquals(wanted["unreadable"] != null, line.account in overview.unreadable, what)
+                val windows = overview.tool(line.account)?.windows.orEmpty().associate { it.kind to it.leftPercent }
+                assertEquals(wanted["left"]?.jsonObject?.keys.orEmpty(), windows.keys.map { it.name }.toSet(), what)
+                wanted["left"]?.jsonObject?.forEach { (window, left) -> near(left.jsonPrimitive.double, windows[WindowKind.valueOf(window)], "$what $window") }
+                assertEquals(wanted["tokens"]?.jsonPrimitive?.long ?: 0, all.usage.filter { it.owner == line.account }.sumOf { it.tokens }, what)
+                assertEquals(wanted["balance"]?.jsonArray?.map { it.jsonArray[0].jsonPrimitive.double to it.jsonArray[1].jsonPrimitive.content }.orEmpty(), overview.balances.filter { it.owner == line.account }.map { it.amount to it.unit }, what)
+                // 我们这边它是标题，末尾不写句号
+                for ((language, say) in languages) assertEquals(wanted["note"]?.text(language)?.trimEnd('。', '.'), line.trouble?.let { say.troubleThere(it, line.account, line.troubleAt!!) }, what)
+            }
+        }
+    }
+
+    // ---- 用量 ----
+
+    private fun owner(text: String) = text.split('/', limit = 2).let { Account(Provider.valueOf(it[0]), it.getOrNull(1)) }
+
+    @Test fun usages() {
+        val file = file("usage")
+        for (case in cases(file)) {
+            val name = case.text("name")!!
+            val range = UsageRange.valueOf(case.text("range")!!)
+            val report = UsageReport.of(case.list("usage").map { u -> owner(u.text("account")!!).let { Spend(it.provider, u.time("hour")!!, u["tokens"]!!.jsonPrimitive.long, it.name) } }, range, case.time("now")!!, zone(file))
+            val expect = case["expect"]!!
+            assertEquals(expect["accounts"]!!.jsonArray.map { it.jsonPrimitive.content }, report.accounts.map(::key), name)
+            assertEquals(listOf(expect["total"], expect["dailyAverage"]).map { it!!.jsonPrimitive.long }, listOf(report.total, report.dailyAverage), name)
+            val busiest = expect["busiest"] as? JsonObject
+            assertEquals(busiest?.get("from")?.jsonPrimitive?.long?.toInt(), report.busiest?.from, name)
+            busiest?.let { assertTrue(abs(it.number("share")!! - report.busiest!!.share) < 0.001, name) }
+            assertEquals(
+                expect.list("bars").map { b -> listOf(b["at"]!!.jsonPrimitive.long.toInt(), b["parts"]!!.jsonArray.map { it.jsonPrimitive.long }, b["title"]!!.text("zh"), b["title"]!!.text("en")) },
+                report.bars.withIndex().filter { it.value.total > 0 }.map { (i, b) -> listOf(i, b.parts) + languages.values.map { it.barTitle(b) } }, name,
+            )
+            for ((language, say) in languages) assertEquals(
+                expect["labels"]!![language]!!.jsonObject.map { it.key.toInt() to it.value.jsonPrimitive.content }, report.bars.mapIndexed { i, b -> i to say.barLabel(b, range) }.filter { it.second.isNotEmpty() }, name,
+            )
+        }
+    }
+
+    @Test fun ranOuts() = cases(file("ran-out")).forEach { case ->
+        val items = case.list("items").map { i -> owner(i.text("account")!!).let { RanOut(it.provider, WindowKind.valueOf(i.text("window")!!), i.time("at")!!, i.time("resetsAt"), it.name) } }
+        assertEquals(case.list("expect").map { Triple(it.text("account"), it.text("window"), it.time("at")) }, RanOut.join(items).map { Triple(key(it.owner), it.window.name, it.at) }, case.text("name"))
     }
 }

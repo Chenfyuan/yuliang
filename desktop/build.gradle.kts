@@ -19,6 +19,7 @@ dependencies {
     implementation(libs.jna)
     implementation(libs.dbus.core)
     implementation(libs.dbus.socket)
+    implementation(libs.zxing)
     testImplementation(kotlin("test"))
 }
 
@@ -42,7 +43,7 @@ compose.desktop.application {
     mainClass = "app.yuanque.desktop.MainKt"
     jvmArgs += listOf("-Xmx256m") + opens.map { "--add-opens=$it=ALL-UNNAMED" }
     nativeDistributions {
-        modules("java.instrument", "java.management", "java.net.http", "jdk.crypto.ec", "jdk.security.auth", "jdk.unsupported")
+        modules("java.instrument", "java.management", "java.net.http", "jdk.crypto.ec", "jdk.httpserver", "jdk.security.auth", "jdk.unsupported")
         packageName = "yuanque"
         packageVersion = project.version.toString()
         linux { iconFile.set(file("linux/icons/512.png")) }
