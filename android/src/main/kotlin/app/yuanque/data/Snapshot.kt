@@ -6,7 +6,9 @@ import app.yuliang.model.Book
 import app.yuliang.model.Ledger
 import app.yuliang.model.Line
 import app.yuliang.model.Provider
+import app.yuliang.model.Reading
 import app.yuliang.model.SampleData
+import app.yuliang.model.Trouble
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
@@ -51,8 +53,15 @@ class Snapshot(
         return last.takeIf { now - (alive[it] ?: Instant.DISTANT_PAST) > QUIET }
     }
 
-    /** 数字还能不能当真：问不到的、电脑没动静的都不能。 */
-    fun lost(line: Line, now: Instant): Boolean = line.trouble != null || quiet(line.account, now) != null
+    /**
+     * 数字还能不能当真。电脑没动静的不能；读不到的，数字旧了才算，偶尔一次没读到不折腾人。
+     * 换了供应商是例外：问到的已经不是这个订阅的额度了，马上就不能用。
+     */
+    fun lost(line: Line, now: Instant): Boolean = when {
+        quiet(line.account, now) != null || line.trouble == Trouble.OTHER_PROVIDER -> true
+        line.trouble == null -> false
+        else -> ledger.readings.filter { it.owner == line.account }.maxOfOrNull { it.observedAt }.let { it == null || now - it > Reading.STALE_AFTER }
+    }
 
     fun overview(now: Instant): Overview =
         Overview.from(ledger.readings, now, ledger.order) { account -> ledger.line(account)?.let { lost(it, now) } ?: false }

@@ -143,7 +143,7 @@ fun LinkPage(link: PairLink, ask: Boolean, insets: PaddingValues, onConnect: sus
             Group(link.at.map { a -> @Composable { Entry(a.substringAfter("://"), say(if (a.startsWith("https", true)) A.LINK_PUBLIC else A.LINK_NEAR), lead = Lead(R.drawable.g_laptop)) } })
             GroupNote(say(A.LINK_WARN))
             Spacer(Modifier.height(24.dp))
-            Act(say(W.BUTTON_CONNECT), { agreed = true }, wide = true)
+            Act(say(A.LINK_GO), { agreed = true }, wide = true)
         }
         !allowed -> {
             Hero(say(A.LINK_LAN_TITLE), null, say(if (refused) A.LINK_LAN_REFUSED else A.LINK_LAN_WHY))
@@ -177,7 +177,7 @@ fun ManualPage(insets: PaddingValues, check: (String) -> String?, onLink: (PairL
     if (problem != null) T(problem!!, 14.sp, Modifier.padding(start = 4.dp, top = 12.dp), tones.critical)
     Spacer(Modifier.height(24.dp))
     val badCode = say(A.MANUAL_CODE_WRONG)
-    Act(say(W.BUTTON_CONNECT), {
+    Act(say(A.LINK_GO), {
         val at = PairLink.address(address)
         val clean = PairLink.code(code)
         problem = check(at) ?: if (clean == null) badCode else null

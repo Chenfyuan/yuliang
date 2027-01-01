@@ -3,6 +3,7 @@ package app.yuanque.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,11 +30,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -47,27 +51,32 @@ import app.yuanque.words.say
 
 /** 字放在它所指的那个位置上，居中对齐，不会伸出两头。 */
 @Composable
-fun Marks(marks: List<Mark>, size: TextUnit, color: Color, modifier: Modifier = Modifier, first: String? = null, last: String? = null, edge: Color = color) = Layout(
+fun Marks(marks: List<Mark>, size: TextUnit, color: Color, modifier: Modifier = Modifier, first: String? = null, last: String? = null, edge: Color = color, strong: Int = -1) = Layout(
     content = {
         if (first != null) T(first, size, color = edge, maxLines = 1)
         if (last != null) T(last, size, color = edge, maxLines = 1)
-        marks.forEach { T(it.text, size, color = color, maxLines = 1) }
+        marks.forEachIndexed { i, m -> T(m.text, size, color = if (i == strong) edge else color, maxLines = 1) }
     },
     modifier = modifier.fillMaxWidth(),
 ) { items, c ->
     val all = items.map { it.measure(Constraints()) }
     val fixed = (if (first != null) 1 else 0) + (if (last != null) 1 else 0)
-    layout(c.maxWidth, all.maxOfOrNull { it.height } ?: 0) {
-        var left = 0
-        var right = c.maxWidth
+    // 中文和数字的行高不一样，按基线对齐
+    val line = all.maxOfOrNull { it[FirstBaseline] } ?: 0
+    layout(c.maxWidth, all.maxOfOrNull { line - it[FirstBaseline] + it.height } ?: 0, mapOf(FirstBaseline to line)) {
         val gap = 6.dp.roundToPx()
-        if (first != null) { all[0].place(0, 0); left = all[0].width + gap }
-        if (last != null) { val p = all[fixed - 1]; p.place(c.maxWidth - p.width, 0); right = c.maxWidth - p.width - gap }
-        // 放不下的刻度不写，不和旁边的字叠在一起
-        marks.forEachIndexed { i, m ->
+        val taken = mutableListOf<IntRange>()
+        fun put(p: Placeable, x: Int) {
+            // 放不下的刻度不写，不和旁边的字叠在一起
+            if (taken.any { x - gap < it.last && x + p.width + gap > it.first }) return
+            taken += x..x + p.width
+            p.place(x, line - p[FirstBaseline])
+        }
+        if (first != null) put(all[0], 0)
+        if (last != null) all[fixed - 1].let { put(it, c.maxWidth - it.width) }
+        marks.indices.sortedByDescending { it == strong }.forEach { i ->
             val p = all[fixed + i]
-            val x = (c.maxWidth * m.at - p.width / 2f).toInt().coerceIn(0, maxOf(0, c.maxWidth - p.width))
-            if (x >= left && x + p.width <= right) { p.place(x, 0); left = x + p.width + gap }
+            put(p, (c.maxWidth * marks[i].at - p.width / 2f).toInt().coerceIn(0, maxOf(0, c.maxWidth - p.width)))
         }
     }
 }
@@ -76,25 +85,45 @@ fun Marks(marks: List<Mark>, size: TextUnit, color: Color, modifier: Modifier = 
 @Composable
 fun Ahead(lanes: List<Lane>, ticks: List<Mark>, row: Dp = 25.dp, size: TextUnit = 13.sp, thick: Dp = 4.dp) {
     val t = tones
+    val span = say(A.LANES_SPAN)
+    val spoken = Modifier.clearAndSetSemantics { contentDescription = lanes.joinToString("。") { it.spoken } }
+    val scale = LocalDensity.current
     // 字放大时行高跟着长
-    val high = with(LocalDensity.current) { maxOf(row, (size * 1.5f).toDp()) }
-    val label = with(LocalDensity.current) { 92.sp.toDp() }.coerceAtMost(150.dp)
-    Column(Modifier.clearAndSetSemantics { contentDescription = lanes.joinToString("。") { it.spoken } }) {
-        Row(Modifier.padding(bottom = 2.dp)) {
-            T(say(A.LANES_SPAN), size, Modifier.width(label), t.text2, maxLines = 1)
-            Marks(ticks, size, t.text3, first = say(A.NOW), edge = t.text2)
+    val high = with(scale) { maxOf(row, (size * 1.5f).toDp()) }
+    if (scale.fontScale > 1.3f) Column(spoken) {
+        // 字大了，名字和线排在一行会挤，名字放到线的上面
+        T(span, size, color = t.text2, maxLines = 1)
+        Marks(ticks, size, t.text3, first = say(A.NOW), edge = t.text2)
+        val bar = 16.dp
+        Box {
+            Canvas(Modifier.matchParentSize()) { lanes.forEachIndexed { i, lane -> grid(ticks, high.toPx() * (i + 1) + bar.toPx() * i, bar.toPx(), t); lane(lane, high.toPx() * (i + 1) + bar.toPx() * (i + .5f), thick.toPx(), t.accent, t.caution, t.text3) } }
+            Column(Modifier.fillMaxWidth()) { lanes.forEach { Box(Modifier.height(high + bar).padding(bottom = bar), Alignment.CenterStart) { T(it.name, size, maxLines = 1) } } }
         }
-        Row {
-            Column(Modifier.width(label)) { lanes.forEach { Box(Modifier.height(high).padding(end = 8.dp), Alignment.CenterStart) { T(it.name, size, maxLines = 1) } } }
-            Canvas(Modifier.fillMaxWidth().height(high * lanes.size)) {
-                val w = this.size.width
-                val d = 1.dp.toPx()
-                ticks.forEach { drawLine(t.divider, Offset(w * it.at, 0f), Offset(w * it.at, this.size.height), d) }
-                drawLine(t.text3, Offset(0f, 0f), Offset(0f, this.size.height), d)
-                lanes.forEachIndexed { i, lane -> lane(lane, high.toPx() * (i + .5f), thick.toPx(), t.accent, t.caution, t.text3) }
+    } else BoxWithConstraints(spoken) {
+        val ruler = rememberTextMeasurer()
+        val style = styleOf(size, t.text)
+        val widest = remember(lanes, span, style) { (lanes.map { it.name } + span).maxOf { ruler.measure(it, style, maxLines = 1).size.width } }
+        val label = with(scale) { (widest.toDp() + 12.dp).coerceIn(92.sp.toDp(), maxWidth * .42f) }
+        Column {
+            Row(Modifier.padding(bottom = 2.dp)) {
+                T(span, size, Modifier.width(label).alignByBaseline(), t.text2, maxLines = 1)
+                Marks(ticks, size, t.text3, Modifier.alignByBaseline(), first = say(A.NOW), edge = t.text2)
+            }
+            Row {
+                Column(Modifier.width(label)) { lanes.forEach { Box(Modifier.height(high).padding(end = 8.dp), Alignment.CenterStart) { T(it.name, size, maxLines = 1) } } }
+                Canvas(Modifier.fillMaxWidth().height(high * lanes.size)) {
+                    grid(ticks, 0f, this.size.height, t)
+                    lanes.forEachIndexed { i, lane -> lane(lane, high.toPx() * (i + .5f), thick.toPx(), t.accent, t.caution, t.text3) }
+                }
             }
         }
     }
+}
+
+private fun DrawScope.grid(ticks: List<Mark>, top: Float, high: Float, t: Tones) {
+    val d = 1.dp.toPx()
+    ticks.forEach { drawLine(t.divider, Offset(size.width * it.at, top), Offset(size.width * it.at, top + high), d) }
+    drawLine(t.text3, Offset(0f, top), Offset(0f, top + high), d)
 }
 
 private fun DrawScope.lane(lane: Lane, y: Float, thick: Float, free: Color, tight: Color, gone: Color) {
@@ -186,9 +215,8 @@ fun Bars(bars: List<Bar>, top: Long, topText: String, high: Dp, spoken: String) 
             T(topText, 11.sp, color = t.text3, line = 1f)
         }
         Box(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            // 一根柱子的宽度放得下字就一一对齐，放不下的按位置写，挤的自动省掉
-            if (bars.size <= 7) Row { bars.forEach { T(it.label, 12.sp, Modifier.weight(1f), if (it.now) t.text else t.text2, align = TextAlign.Center, maxLines = 1) } }
-            else Marks(bars.mapIndexedNotNull { i, b -> if (b.label.isNotEmpty()) Mark((i + .5f) / bars.size, b.label) else null }, 12.sp, t.text2)
+            val named = bars.withIndex().filter { it.value.label.isNotEmpty() }
+            Marks(named.map { Mark((it.index + .5f) / bars.size, it.value.label) }, 12.sp, t.text2, edge = t.text, strong = named.indexOfFirst { it.value.now })
         }
     }
 }
