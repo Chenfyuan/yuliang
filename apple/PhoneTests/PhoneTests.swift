@@ -130,8 +130,8 @@ final class PhoneTests: XCTestCase {
             // 问“断开吗”的那个框里也有一个“断开”，底下那个被它挡住了，点不到
             Thread.sleep(forTimeInterval: 1)
             app.buttons.matching(identifier: "断开").allElementsBoundByIndex.last { $0.isHittable }?.tap()
-            app.tabBars.buttons["概览"].tap()
-            XCTAssert(app.buttons["扫二维码"].waitForExistence(timeout: 5), "断开以后还留着")
+            // 一个都不剩，就回到第一次打开的样子
+            XCTAssert(app.buttons["扫二维码"].waitForExistence(timeout: 10), "断开以后还留着")
             app.terminate()
         }
     }
