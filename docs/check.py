@@ -47,7 +47,8 @@ def shape(text):
         "表格行数": [len(t.strip().splitlines()) for t in re.findall(r"(?:^\|.*\n)+", text, flags=re.M)],
         "列表条数": len(re.findall(r"^(?:-|\d+\.) ", text, flags=re.M)),
         "常见问题": text.count("<summary>"),
-        "图片": re.findall(r'docs/images/[\w.-]+', text),
+        # 英文界面的图叫 xxx-en-light.webp，和 xxx-light.webp 算同一张
+        "图片": [p.replace("-en-", "-") for p in re.findall(r'docs/images/[\w.-]+', text)],
         "代码": re.findall(r"```.*?```", text, flags=re.S),
         "网址": sorted(set(re.findall(r"\]\((https?:[^)]+)\)", text))),
         "藏起来的下载表": text.count("<!--"),
