@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using static Yuliang.Tests.Samples;
 using Yuliang.Host;
 using Yuliang.Net;
 
@@ -67,6 +68,67 @@ public sealed class HostTests : IDisposable
         }
         await _setup.Disconnect();
         Assert.Equal(before, JsonNode.Parse(File.ReadAllText(_settings))!.ToJsonString());
+    }
+
+    /// <summary>接上了但没有额度（刚开始的会话，或者不是订阅账号），要能说得出来。</summary>
+    [Fact]
+    public async Task NoticesSessionsWithoutLimits()
+    {
+        await _setup.Connect();
+        var collector = new ClaudeCollector(_home);
+        foreach (var shell in Shells())
+        {
+            Assert.False(collector.Silent);
+            await StatusLine(shell, input: """{"model":{"id":"opus"}}""");
+            Assert.True(collector.Silent);
+            await StatusLine(shell);
+            Assert.False(collector.Silent);
+            File.Delete(_home.File("claude-status.json"));
+        }
+        await StatusLine(Shells().Last(), input: "{}");
+        await _setup.Disconnect();
+        Assert.False(collector.Silent);
+    }
+
+    [Fact]
+    public async Task RenewsScriptFromAnOlderVersion()
+    {
+        await _setup.Connect();
+        var name = Windows ? "claude-statusline.ps1" : "claude-statusline.sh";
+        var current = _home.Read(name);
+        _home.Write(name, "旧的");
+        await _setup.Renew();
+        Assert.Equal(current, _home.Read(name));
+        Assert.Equal(ClaudeState.Connected, await _setup.State());
+    }
+
+    /// <summary>首页：没数据的工具要说明原因，没装的不占地方，关掉的不再出现。</summary>
+    [Fact]
+    public void HomeSaysWhatIsMissing()
+    {
+        var codex = Of(Provider.Codex, WindowKind.FiveHour, 0, default, Hours(5));
+        var start = new AppState(new Config()) { Readings = [codex] };
+        static List<Slot> Home(AppState s, bool hide = false) => Slots.Of(s, s.Overview(Now), hide);
+        Assert.Equal([Provider.Codex], Home(start).Select(s => s.Provider));
+
+        var ready = start with { Claude = ClaudeState.Ready, Links = start.Links.SetItem(Engine.Kiro, new("没找到 kiro-cli 命令", Missing: true)) };
+        var got = Home(ready);
+        Assert.Equal([Provider.ClaudeCode, Provider.Codex], got.Select(s => s.Provider));
+        Assert.True(got[0] is { CanConnect: true, CanHide: true, Tool: null, Distro: null });
+        Assert.StartsWith("还没接入。", got[0].Note);
+        Assert.Equal([Provider.Codex], Home(ready, hide: true).Select(s => s.Provider));
+
+        Assert.True(Home(start with { Claude = ClaudeState.NotFound, WslClaude = start.WslClaude.SetItem("Ubuntu", ClaudeState.Ready) })[0] is { CanConnect: true, Distro: "Ubuntu" });
+        Assert.Contains("先打开 Ubuntu", Home(start with { Claude = ClaudeState.NotFound, SleepingWsl = ["Ubuntu"] })[0].Note);
+        Assert.Contains("没找到", Home(start with { Claude = ClaudeState.NotFound })[0].Note);
+
+        var connected = start with { Claude = ClaudeState.Connected };
+        Assert.Contains("在等第一条数据", Home(connected, hide: true)[0].Note);
+        Assert.Contains("Pro、Max 和 Ultra", Home(connected with { ClaudeSilent = true })[0].Note);
+
+        var broken = ready with { Links = ready.Links.SetItem(Engine.Kiro, new("没认出 kiro-cli 打印的用量")) };
+        Assert.Equal((Provider.Kiro, "没认出 kiro-cli 打印的用量。"), (Home(broken)[2].Provider, Home(broken)[2].Note));
+        Assert.Equal([Provider.ClaudeCode], Home(broken with { Config = new() { Codex = false, Kiro = false } }).Select(s => s.Provider));
     }
 
     [Fact]
@@ -329,7 +391,7 @@ public sealed class HostTests : IDisposable
         }
         finally { Environment.SetEnvironmentVariable("PATH", path); }
 
-        lock (notes) Assert.Single(notes, n => n.StartsWith("Claude Code 的5 小时额度只剩 4%|") && n.Contains("可以先换 Codex。"));
+        lock (notes) Assert.Single(notes, n => n.StartsWith("Claude Code 的 5 小时额度只剩 4%|") && n.Contains("可以先换 Codex。"));
         Assert.DoesNotContain(server.Seen, s => s == "openrouter.ai yl_good" || s == "q.example.com or-key");
         Assert.Equal(engine.State.Readings.Count, new Engine(_home, Http.Create(server), (_, _) => { }).State.Readings.Count);
         Assert.Equal("https://q.example.com", _home.LoadConfig().Server);

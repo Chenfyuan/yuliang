@@ -24,7 +24,7 @@
     <SelfContained>true</SelfContained>
     <PublishReadyToRun>true</PublishReadyToRun>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Product>余量</Product>
     <Company>Yuliang</Company>
     <AssemblyTitle>余量</AssemblyTitle>

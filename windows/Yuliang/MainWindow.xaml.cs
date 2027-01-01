@@ -13,6 +13,7 @@ namespace Yuliang;
 public sealed partial class MainWindow : Window
 {
     private readonly nint _handle;
+    private double _fitted;
 
     public MainWindow()
     {
@@ -23,7 +24,24 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "yuliang.ico"));
         Place();
         ApplyLook();
+        Root.Loaded += (_, _) =>
+        {
+            FitCaptionButtons();
+            Root.XamlRoot.Changed += (_, _) => FitCaptionButtons();
+        };
         Closed += (_, _) => Remember();
+    }
+
+    /// <summary>
+    /// 换过显示比例、又没有重新登录 Windows 时，系统画的最小化、关闭按钮会停在旧的比例，和标题对不齐。
+    /// 改一下标题栏高度再改回来，它就按现在的比例重画。
+    /// </summary>
+    private void FitCaptionButtons()
+    {
+        if (Root.XamlRoot is not { } root || root.RasterizationScale == _fitted) return;
+        _fitted = root.RasterizationScale;
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Standard;
     }
 
     private double Scale => Native.GetDpiForWindow(_handle) / 96.0;
@@ -83,7 +101,12 @@ public sealed partial class MainWindow : Window
         if (Pages.CurrentSourcePageType != page) Pages.Navigate(page, null, args.RecommendedNavigationTransitionInfo);
     }
 
-    private void OnNavigated(object sender, NavigationEventArgs e) => Select(e.SourcePageType);
+    private void OnNavigated(object sender, NavigationEventArgs e)
+    {
+        // 概览是首页，回到这里就没有上一页了，返回按钮跟着收起来
+        if (e.SourcePageType == typeof(OverviewPage)) Pages.BackStack.Clear();
+        Select(e.SourcePageType);
+    }
 
     private void Select(Type page) => Navigation.SelectedItem = page == typeof(SettingsPage) ? Navigation.SettingsItem : page == typeof(SourcesPage) ? SourcesItem : OverviewItem;
 

@@ -6,40 +6,66 @@
     xmlns:controls="using:Yuliang.Controls"
     xmlns:shell="using:Yuliang.Shell"
     IsTabStop="False">
-    <Grid RowSpacing="12" Style="{StaticResource CardStyle}">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-        <Grid ColumnSpacing="12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+    <Grid Style="{StaticResource CardStyle}">
+        <StackPanel Spacing="12">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    AutomationProperties.HeadingLevel="Level2"
+                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                    Text="{x:Bind Tool.Name, Mode=OneWay}" />
+                <TextBlock
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource SecondaryCaptionStyle}"
+                    Text="{x:Bind Tool.Updated, Mode=OneWay}" />
+            </Grid>
+            <!--  只有一个工具时卡片很宽，两个额度就左右排  -->
+            <ItemsControl
+                IsTabStop="False"
+                ItemsSource="{x:Bind Tool.Windows, Mode=OneWay}"
+                Visibility="{x:Bind Tool.HasWindows, Mode=OneWay}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <controls:CardGrid
+                            Gap="32"
+                            MinItemWidth="240"
+                            RowGap="16" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="shell:QuotaView">
+                        <controls:QuotaBar Quota="{x:Bind}" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
             <TextBlock
-                AutomationProperties.HeadingLevel="Level3"
-                Style="{StaticResource BodyStrongTextBlockStyle}"
-                Text="{x:Bind Tool.Name, Mode=OneWay}" />
-            <TextBlock
-                Grid.Column="1"
-                VerticalAlignment="Center"
-                Style="{StaticResource SecondaryCaptionStyle}"
-                Text="{x:Bind Tool.Updated, Mode=OneWay}" />
-        </Grid>
-        <ItemsControl
-            Grid.Row="1"
-            IsTabStop="False"
-            ItemsSource="{x:Bind Tool.Windows, Mode=OneWay}">
-            <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <StackPanel Spacing="16" />
-                </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="shell:QuotaView">
-                    <controls:QuotaBar Quota="{x:Bind}" />
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+                MaxWidth="560"
+                HorizontalAlignment="Left"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{StaticResource BodyTextBlockStyle}"
+                Text="{x:Bind Tool.Note, Mode=OneWay}"
+                Visibility="{x:Bind Tool.HasNote, Mode=OneWay}" />
+            <StackPanel
+                Margin="0,4,0,0"
+                Orientation="Horizontal"
+                Spacing="8"
+                Visibility="{x:Bind Tool.CanHide, Mode=OneWay}">
+                <Button
+                    AutomationProperties.Name="{x:Bind Tool.ConnectName, Mode=OneWay}"
+                    Click="OnConnect"
+                    Content="接入"
+                    IsEnabled="{x:Bind Tool.Idle, Mode=OneWay}"
+                    Style="{StaticResource AccentButtonStyle}"
+                    Visibility="{x:Bind Tool.CanConnect, Mode=OneWay}" />
+                <Button
+                    AutomationProperties.Name="{x:Bind Tool.HideName, Mode=OneWay}"
+                    Click="OnHide"
+                    Content="不显示" />
+            </StackPanel>
+        </StackPanel>
     </Grid>
 </UserControl>

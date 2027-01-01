@@ -6,7 +6,10 @@ input=$(cat)
 umask 077
 case "$input" in
   *'"rate_limits"'*)
-    printf '%s' "$input" > "$data.$$" && mv -f "$data.$$" "$data"
+    printf '%s' "$input" > "$data.$$" && mv -f "$data.$$" "$data" && rm -f "${data%.json}.seen"
+    ;;
+  *)
+    [ -e "$data" ] || : > "${data%.json}.seen"
     ;;
 esac
 if [ -s "$dir/previous-statusline" ]; then

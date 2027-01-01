@@ -59,6 +59,10 @@ public class ParserTests
         const string json = """{"id":2,"result":{"ordinaryUsageAllowed":null,"rateLimits":{"limitId":"codex","primary":{"usedPercent":12,"windowDurationMins":300,"resetsAt":1774686045},"secondary":{"usedPercent":36,"windowDurationMins":10080,"resetsAt":1775186466}}}}""";
         Assert.Equal([12, 36], CodexUsage.ParseRateLimits(json, Now).Select(r => r.UsedPercent!.Value));
         Assert.Empty(CodexUsage.ParseRateLimits("""{"id":2,"error":{"code":-32600,"message":"no"}}""", Now));
+        // 没给出用了多少就当没读到，不能当成一点没用
+        Assert.Empty(CodexUsage.ParseRateLimits("""{"id":2,"result":{"rateLimits":{"primary":{"windowDurationMins":300},"secondary":null}}}""", Now));
+        Assert.Empty(CodexUsage.ParseRateLimits("""{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":null,"windowDurationMins":300}}}}""", Now));
+        Assert.Equal(0, CodexUsage.ParseRateLimits("""{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":0,"windowDurationMins":300}}}}""", Now).Single().UsedPercent);
         Assert.Equal(2, CodexUsage.ReplyId(json));
         Assert.Null(CodexUsage.ReplyId("""{"id":2,"method":"something/asked"}"""));
     }

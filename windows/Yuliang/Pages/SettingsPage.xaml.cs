@@ -15,7 +15,7 @@ public sealed partial class SettingsPage : Page
 
     public SettingsPage() => InitializeComponent();
 
-    private string Version { get; } = "1.0.0";
+    private string Version { get; } = "1.0.1";
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {

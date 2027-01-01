@@ -16,7 +16,9 @@
                 x:Key="SectionHeaderStyle"
                 BasedOn="{StaticResource BodyStrongTextBlockStyle}"
                 TargetType="TextBlock">
-                <Setter Property="Margin" Value="1,24,0,6" />
+                <Setter Property="Margin" Value="0,24,0,6" />
+                <!--  和页面标题一样去掉字形左边的空隙，左边缘才对得齐  -->
+                <Setter Property="OpticalMarginAlignment" Value="TrimSideBearings" />
                 <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
             </Style>
 

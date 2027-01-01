@@ -8,20 +8,23 @@ using Yuliang.Parse;
 
 namespace Yuliang.Host;
 
-/// <summary>一个数据来源的状态。Problem 为空就是正常。</summary>
-public sealed record Link(string? Problem = null, DateTimeOffset? OkAt = null);
+/// <summary>一个数据来源的状态。Problem 为空就是正常，Missing 是这台电脑上没装。</summary>
+public sealed record Link(string? Problem = null, DateTimeOffset? OkAt = null, bool Missing = false);
 
 public sealed record AppState(Config Config)
 {
     public IReadOnlyList<Reading> Readings { get; init; } = [];
-    public ClaudeState Claude { get; init; } = ClaudeState.NotFound;
+    /// <summary>还没找过时是 null。</summary>
+    public ClaudeState? Claude { get; init; }
+    /// <summary>Claude Code 连上了，但它给的内容里没有额度。</summary>
+    public bool ClaudeSilent { get; init; }
     /// <summary>WSL 发行版里的 Claude Code，只列找得到的。</summary>
     public ImmutableSortedDictionary<string, ClaudeState> WslClaude { get; init; } = ImmutableSortedDictionary<string, ClaudeState>.Empty;
     /// <summary>装了但没在运行的发行版，没法去看里面有什么。</summary>
     public IReadOnlyList<string> SleepingWsl { get; init; } = [];
     public ImmutableDictionary<string, Link> Links { get; init; } = ImmutableDictionary<string, Link>.Empty;
 
-    public Overview Overview(DateTimeOffset now) => Forecasts.Overview.From(Readings, now);
+    public Overview Overview(DateTimeOffset now) => Forecasts.Overview.From(Readings.Where(r => Config.Shows(r.Provider)).ToList(), now);
 
     public DateTimeOffset? LastSeen(Provider provider) => Readings.Where(r => r.Provider == provider).Select(r => (DateTimeOffset?)r.ObservedAt).Max();
 }
@@ -44,6 +47,7 @@ public sealed class Engine : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Dictionary<string, Channel<bool>> _wakes = [];
     private readonly Lock _gate = new();
+    private readonly HashSet<string> _renewed = [];
     private AlertMemory _alerts;
     private AppState _state;
     private DateTimeOffset? _lastPull;
@@ -70,7 +74,12 @@ public sealed class Engine : IDisposable
 
     public void Start()
     {
-        Every(TimeSpan.FromSeconds(3), () => Do(() => Accept(_claude.Poll())));
+        Every(TimeSpan.FromSeconds(3), () => Do(() =>
+        {
+            Accept(_claude.Poll());
+            var silent = _claude.Silent;
+            if (silent != State.ClaudeSilent) Update(s => s with { ClaudeSilent = silent });
+        }));
         Every(TimeSpan.FromSeconds(15), () => Do(() => { if (State.Config.Codex) Accept(_codex.PollLogs()); }));
         Every(TimeSpan.FromSeconds(30), () => Do(CheckAlerts));
         Every(TimeSpan.FromMinutes(1), LookForClaude, "claude");
@@ -166,18 +175,28 @@ public sealed class Engine : IDisposable
 
     private async Task LookForClaude()
     {
-        var local = await _claudeSetup.State();
+        var local = await Check(_claudeSetup, "");
         var installed = _wsl.Installed();
         var running = await _wsl.Running();
         var found = State.WslClaude.RemoveRange(State.WslClaude.Keys.Where(k => !installed.Contains(k)));
         foreach (var distro in running)
         {
-            var state = await new WslClaudeSetup(_home, _wsl, distro).State();
+            var state = await Check(new WslClaudeSetup(_home, _wsl, distro), distro);
             found = state == ClaudeState.NotFound ? found.Remove(distro) : found.SetItem(distro, state);
         }
         var sleeping = installed.Where(d => !running.Contains(d) && !found.ContainsKey(d)).ToList();
         if (State.Claude == local && State.WslClaude.SequenceEqual(found) && State.SleepingWsl.SequenceEqual(sleeping)) return;
         Update(s => s with { Claude = local, WslClaude = found, SleepingWsl = sleeping });
+    }
+
+    /// <summary>每次启动顺便把接入时放进去的脚本换成新版的。</summary>
+    private async Task<ClaudeState> Check(ClaudeSetup setup, string name)
+    {
+        var state = await setup.State();
+        if (state != ClaudeState.Connected || !_renewed.Add(name)) return state;
+        try { await setup.Renew(); }
+        catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException) { /* 旧脚本照样能用 */ }
+        return state;
     }
 
     private async Task FetchBalances()
@@ -230,10 +249,11 @@ public sealed class Engine : IDisposable
     private void Take(string name, Answer answer)
     {
         Accept(answer.Readings);
-        Mark(name, answer.Problem);
+        Mark(name, answer.Problem, answer.Missing);
     }
 
-    private void Mark(string name, string? problem) => Update(s => s with { Links = s.Links.SetItem(name, new(problem, problem is null ? DateTimeOffset.UtcNow : s.Links.GetValueOrDefault(name)?.OkAt)) });
+    private void Mark(string name, string? problem, bool missing = false) =>
+        Update(s => s with { Links = s.Links.SetItem(name, new(problem, problem is null ? DateTimeOffset.UtcNow : s.Links.GetValueOrDefault(name)?.OkAt, missing)) });
 
     private void Accept(List<Reading> readings, bool fromServer = false)
     {
@@ -261,7 +281,7 @@ public sealed class Engine : IDisposable
         List<Alert> fired;
         lock (_gate)
         {
-            (var next, fired) = AlertEngine.Evaluate(_alerts, _history.Latest, now);
+            (var next, fired) = AlertEngine.Evaluate(_alerts, _history.Latest.Where(r => State.Config.Shows(r.Provider)), now);
             if (!next.Entries.SequenceEqual(_alerts.Entries)) _home.Write("alerts.json", JsonSerializer.Serialize(next, Json.Wire));
             _alerts = next;
         }

@@ -17,10 +17,30 @@ public static class W {
   [DllImport("user32", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettingsW(string d, int m, ref DM dm);
   [DllImport("user32", CharSet = CharSet.Unicode)] public static extern int ChangeDisplaySettingsW(ref DM dm, int f);
   [DllImport("user32")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+  [DllImport("user32")] public static extern uint GetDpiForWindow(IntPtr h);
+  [DllImport("user32")] public static extern uint GetDpiForSystem();
+  [DllImport("user32")] static extern int GetDisplayConfigBufferSizes(uint f, out uint p, out uint m);
+  [DllImport("user32")] static extern int QueryDisplayConfig(uint f, ref uint p, byte[] paths, ref uint m, byte[] modes, IntPtr t);
+  [DllImport("user32")] static extern int DisplayConfigGetDeviceInfo(byte[] b);
+  [DllImport("user32")] static extern int DisplayConfigSetDeviceInfo(byte[] b);
+  static readonly int[] Scales = { 100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500 };
+  // 和“设置 > 屏幕 > 缩放”做的是同一件事
+  public static string Scale(int percent) {
+    uint p, m; GetDisplayConfigBufferSizes(2, out p, out m);
+    var paths = new byte[72 * p]; var modes = new byte[64 * m];
+    int r = QueryDisplayConfig(2, ref p, paths, ref m, modes, IntPtr.Zero); if (r != 0 || p == 0) return "查不到屏幕 " + r;
+    var get = new byte[32]; BitConverter.GetBytes(-3).CopyTo(get, 0); BitConverter.GetBytes(32).CopyTo(get, 4); Array.Copy(paths, 0, get, 8, 12);
+    r = DisplayConfigGetDeviceInfo(get); if (r != 0) return "查不到缩放 " + r;
+    int min = BitConverter.ToInt32(get, 20), max = BitConverter.ToInt32(get, 28), want = Array.IndexOf(Scales, percent) + min;
+    if (want > max) return "最大只到 " + Scales[max - min];
+    var set = new byte[24]; BitConverter.GetBytes(-4).CopyTo(set, 0); BitConverter.GetBytes(24).CopyTo(set, 4); Array.Copy(paths, 0, set, 8, 12); BitConverter.GetBytes(want).CopyTo(set, 20);
+    r = DisplayConfigSetDeviceInfo(set); return r == 0 ? "" : "改不了 " + r;
+  }
   public static int Resize(int w, int h) { var m = new DM(); m.size = (short)Marshal.SizeOf(typeof(DM)); EnumDisplaySettingsW(null, -1, ref m); m.w = w; m.h = h; m.fields = 0x180000; return ChangeDisplaySettingsW(ref m, 0); }
 }
 '@
-[void][W]::SetProcessDPIAware()
+[void][W]::SetProcessDPIAware(); [void][W]::SetThreadDpiAwarenessContext(-4)
 "分辨率调整：$([W]::Resize(1920, 1080))，现在 $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
 $Shots = (New-Item -ItemType Directory -Force $Shots).FullName
 $Exe = (Resolve-Path $Exe).Path
@@ -117,6 +137,71 @@ function Show-Bars([IntPtr]$h) {
   }
 }
 
+# 找一段文字的左边缘
+function Left-Of([IntPtr]$h, [string]$Name) {
+  $r = [W+R]::new(); [void][W]::DwmGetWindowAttribute($h, 9, [ref]$r, 16)
+  $e = Find-Element $h $Name $Types::Text
+  if (-not $e) { throw "没有这段文字：$Name" }
+  [int]($e.Current.BoundingRectangle.X - $r.L)
+}
+# 标题和卡片的左边要对齐，宽窗口两边要留够空
+function Test-Edges([IntPtr]$h, [string]$Title, [string]$InCard) {
+  $a = Left-Of $h $Title; $b = (Left-Of $h $InCard) - 17
+  "左边缘：标题 $a，卡片 $b"
+  if ([Math]::Abs($a - $b) -gt 1) { throw "标题和卡片没对齐：$a / $b" }
+  if ($a -lt 80) { throw "页面边距没生效：$a" }
+}
+function Claude-Says([string]$Claude, [string]$Json) { $Json | & 'C:\Program Files\Git\bin\bash.exe' -c (Get-Content "$Claude\settings.json" -Raw | ConvertFrom-Json).statusLine.command }
+
+# ---- 第一次打开：Codex 一点没用，Claude Code 还没接入，没装 Kiro ----
+$root = Join-Path ([IO.Path]::GetTempPath()) "yuliang-first-$PID"
+$data, $claude, $bin = "$root\.yuliang", "$root\.claude", "$root\bin"
+New-Item -ItemType Directory -Force $data, $claude, $bin, "$root\.codex" | Out-Null
+'{"model":"opus"}' | Set-Content "$claude\settings.json"
+@"
+require('readline').createInterface({input: process.stdin}).on('line', l => {
+  const m = JSON.parse(l), now = Math.floor(Date.now() / 1000);
+  if (m.id === 1) console.log(JSON.stringify({id: 1, result: {}}));
+  if (m.id === 2) console.log(JSON.stringify({id: 2, result: {rateLimits: {primary: {usedPercent: 0, windowDurationMins: 300, resetsAt: now + 18000}, secondary: {usedPercent: 0, windowDurationMins: 10080, resetsAt: now + 604800}}}}));
+});
+"@ | Set-Content "$bin\codex.js"
+"@node `"%~dp0codex.js`" %*" | Set-Content -Encoding ascii "$bin\codex.cmd"
+$path = $env:PATH
+$env:YULIANG_HOME = $data; $env:CLAUDE_CONFIG_DIR = $claude; $env:CODEX_HOME = "$root\.codex"; $env:PATH = "$bin;$path"
+$app = Start-Process $Exe -PassThru
+$h = Wait-For { if ($app.HasExited) { throw "一启动就退出了：$($app.ExitCode) $(Get-Content "$data\last-error.txt" -ErrorAction Ignore)" }; Main-Window } '主窗口'
+[void](Wait-For { Find-Element $h '接入 Claude Code' $Types::Button } '首页上的接入按钮')
+[void](Wait-For { (Show-Texts $h) -match '额度是满的' } 'Codex 的读数')
+Save-Window $h 'A-第一次打开-浅色'
+Test-Layout $h '第一次打开'
+Test-Edges $h '额度是满的' 'Codex'
+$texts = Show-Texts $h
+if ($texts -match 'Kiro') { throw '没装的 Kiro 不该出现在首页' }
+if ($texts -notmatch '还没开始用，用了才计时') { throw '没用过的额度不该写重置时间' }
+if (Find-Element $h '返回' $Types::Button) { throw '首页不该有返回按钮' }
+Press $h '不显示 Claude Code'
+[void](Wait-For { (Show-Texts $h) -notmatch 'Claude Code' } '不再显示 Claude Code')
+Save-Window $h 'B-只有一个工具'
+Test-Layout $h '只有一个工具'
+Select-Page $h '数据来源'
+Press $h '接入 Claude Code'
+[void](Wait-For { Find-Element $h '断开 Claude Code' $Types::Button } '接入成功')
+Press $h '返回'
+[void](Wait-For { (Show-Texts $h) -match '在等第一条数据' } '首页说明在等数据')
+Start-Sleep -Milliseconds 400
+if (Find-Element $h '返回' $Types::Button) { throw '回到首页后返回按钮还在' }
+Save-Window $h 'C-已接入等数据'
+Test-Layout $h '已接入等数据'
+[void](Claude-Says $claude '{"model":{"id":"opus"}}')
+[void](Wait-For { (Show-Texts $h) -match '还没给出额度' } '首页说明没给出额度')
+"状态栏显示：" + (Claude-Says $claude ('{"rate_limits":{"five_hour":{"used_percentage":39,"resets_at":' + [DateTimeOffset]::UtcNow.AddMinutes(90).ToUnixTimeSeconds() + '}}}'))
+[void](Wait-For { (Show-Texts $h) -match '\b61%' } '首页出现 Claude Code 的额度')
+Save-Window $h 'D-有数据'
+Test-Layout $h '有数据'
+if (Test-Path "$data\last-error.txt") { Get-Content "$data\last-error.txt"; throw '运行中出过错' }
+Stop-Process $app; $app.WaitForExit()
+$env:PATH = $path
+
 # ---- 准备数据 ----
 $root = Join-Path ([IO.Path]::GetTempPath()) "yuliang-check-$PID"
 $data, $claude, $bin = "$root\.yuliang", "$root\.claude", "$root\bin"
@@ -152,6 +237,7 @@ $h = Wait-For { if ($app.HasExited) { throw "一启动就退出了：$($app.Exit
 [void](Wait-For { (Show-Texts $h) -match 'Kiro' } 'Codex 和 Kiro 的读数')
 Save-Window $h '1-概览-浅色'
 Test-Layout $h '概览'
+Test-Edges $h 'Claude Code 还能用' 'Claude Code'
 Show-Bars $h
 "标题栏底色 $(Get-Pixel $h 400 8)，内容区底色 $(Get-Pixel $h 700 60)"
 Select-Page $h '数据来源'
@@ -258,6 +344,36 @@ if (Main-Window) { throw '后台启动时弹出了窗口' }
 [void][W]::PostMessageW($tray, 0x8001, 0, 0x0400)
 [void](Wait-For { $p = [W]::FindWindowW('WinUIDesktopWin32WindowClass', '余量面板'); $p -ne 0 -and [W]::IsWindowVisible($p) } '后台启动后能打开面板')
 Stop-Process $app; $app.WaitForExit()
+
+# ---- 改过显示比例、没有重新登录：标题栏按钮要跟着变 ----
+function Test-Scale([IntPtr]$h, [string]$When) {
+  Start-Sleep 2
+  $close = @('关闭', 'Close' | ForEach-Object { Find-Element $h $_ $Types::Button } | Where-Object { $_ })[0].Current.BoundingRectangle
+  $item = (Find-Element $h '概览' $Types::ListItem).Current.BoundingRectangle
+  $title = (Find-Element $h '余量' $Types::Text).Current.BoundingRectangle
+  $r = [W+R]::new(); [void][W]::DwmGetWindowAttribute($h, 9, [ref]$r, 16)
+  $scale = [W]::GetDpiForWindow($h) / 96
+  "{0}：窗口 {1:P0}，系统 {2:P0}，关闭按钮 {3}x{4}，导航项 {5}x{6}，标题中线 {7}，按钮中线 {8}" -f $When, $scale, ([W]::GetDpiForSystem() / 96), $close.Width, $close.Height, $item.Width, $item.Height, ($title.Y + $title.Height / 2 - $r.T), ($close.Y + $close.Height / 2 - $r.T)
+  $script:off = [Math]::Abs($close.Height - 32 * $scale) -gt 3 -or [Math]::Abs($close.Width - 46 * $scale) -gt 3
+}
+$app = Start-Process $Exe -PassThru
+$h = Wait-For { Main-Window } '主窗口'
+Test-Scale $h '原来的比例'
+$wrong = @()
+$no = [W]::Scale(150)
+if ($no) { "这台机器换不了显示比例：$no" } else {
+  Test-Scale $h '开着时换成 150%'; if ($off) { $wrong += '开着时换成 150%' }
+  Save-Window $h '15-换成 150%'
+  [void][W]::Scale(125); Test-Scale $h '开着时换成 125%'; if ($off) { $wrong += '开着时换成 125%' }
+  Stop-Process $app; $app.WaitForExit()
+  $app = Start-Process $Exe -PassThru
+  $h = Wait-For { Main-Window } '主窗口'
+  Test-Scale $h '125% 下重新打开'; if ($off) { $wrong += '125% 下重新打开' }
+  Save-Window $h '16-125% 下重新打开'
+  "换回来：$([W]::Scale(100))"
+}
+Stop-Process $app; $app.WaitForExit()
+if ($wrong) { throw "标题栏按钮的大小不对：$($wrong -join '、')" }
 
 # ---- 卸载时还原 ----
 Start-Process $Exe '--uninstall' -Wait

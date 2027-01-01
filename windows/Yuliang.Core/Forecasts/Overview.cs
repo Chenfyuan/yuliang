@@ -2,7 +2,8 @@ using Yuliang.Model;
 
 namespace Yuliang.Forecasts;
 
-public sealed record WindowState(WindowKind Kind, double? LeftPercent, double? Used, double? Limit, DateTimeOffset? ResetsAt, Forecast Forecast);
+/// <param name="Idle">这个窗口还没开始计时：刚重置，或者一直没用过。</param>
+public sealed record WindowState(WindowKind Kind, double? LeftPercent, double? Used, double? Limit, DateTimeOffset? ResetsAt, Forecast Forecast, bool Idle = false);
 
 /// <param name="UsedAt">最近一次用量真的涨了的时间。定时查询会让 ObservedAt 一直是新的，看不出你在用谁。</param>
 public sealed record ToolState(Provider Provider, IReadOnlyList<WindowState> Windows, DateTimeOffset ObservedAt, bool Stale, DateTimeOffset? UsedAt = null)
@@ -49,7 +50,7 @@ public sealed record Overview(IReadOnlyList<ToolState> Tools, IReadOnlyList<Bala
             var states = windows.Where(w => seen - w.Latest.ObservedAt < TimeSpan.FromHours(24)).Select(w =>
             {
                 var current = w.Latest.At(now);
-                return new WindowState(w.Latest.Window, current.UsedShare is { } used ? 100 - used : null, current.Used, current.Limit, current.ResetsAt, Forecaster.Run(w.Readings, now));
+                return new WindowState(w.Latest.Window, current.UsedShare is { } used ? 100 - used : null, current.Used, current.Limit, current.ResetsAt, Forecaster.Run(w.Readings, now), IsIdle(w.Latest, now));
             }).ToList();
             tools.Add(new(provider, states, seen, now - seen > Reading.StaleAfter, windows.Max(w => LastRise(w.Readings))));
         }
@@ -59,6 +60,14 @@ public sealed record Overview(IReadOnlyList<ToolState> Tools, IReadOnlyList<Bala
             .Select(latest => new BalanceState(provider, latest.Balance!.Value, latest.Unit ?? "USD", latest.ObservedAt))).ToList();
         return new(tools, balances, Advisor.Advise(tools, now), history.Count == 0 ? null : history.Max(r => r.ObservedAt));
     }
+
+    /// <summary>
+    /// 一点没用时，服务端给的重置时间总是“现在起满一个窗口”，每问一次都往后挪。
+    /// 这个时间不能当真，真正的倒计时从第一次用才开始。
+    /// </summary>
+    private static bool IsIdle(Reading latest, DateTimeOffset now) =>
+        latest.ResetsAt is { } reset && latest.Window != WindowKind.Balance &&
+        (reset <= now || (latest.UsedShare == 0 && latest.Window.Length() is { } length && (reset - latest.ObservedAt - length).Duration() < TimeSpan.FromMinutes(2)));
 
     private static DateTimeOffset? LastRise(IEnumerable<Reading> readings)
     {

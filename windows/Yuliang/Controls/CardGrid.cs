@@ -12,6 +12,9 @@ public sealed partial class CardGrid : Panel
     /// <summary>内容之间的间距，微软的规范是 12。</summary>
     public double Gap { get; set; } = 12;
 
+    /// <summary>上下两行的间距，不设就和左右一样。</summary>
+    public double RowGap { get => field > 0 ? field : Gap; set; }
+
     private (int Columns, double Width) Plan(double available)
     {
         var width = double.IsFinite(available) ? available : MinItemWidth * Math.Max(1, Children.Count);
@@ -26,7 +29,7 @@ public sealed partial class CardGrid : Panel
         foreach (var row in Children.Chunk(columns))
         {
             foreach (var child in row) child.Measure(new(width, double.PositiveInfinity));
-            height += (height > 0 ? Gap : 0) + row.Max(c => c.DesiredSize.Height);
+            height += (height > 0 ? RowGap : 0) + row.Max(c => c.DesiredSize.Height);
         }
         return new(width * columns + Gap * (columns - 1), height);
     }
@@ -39,7 +42,7 @@ public sealed partial class CardGrid : Panel
         {
             var height = row.Max(c => c.DesiredSize.Height);
             for (var i = 0; i < row.Length; i++) row[i].Arrange(new(i * (width + Gap), top, width, height));
-            top += height + Gap;
+            top += height + RowGap;
         }
         return finalSize;
     }

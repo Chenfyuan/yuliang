@@ -51,6 +51,7 @@ public static class AlertEngine
     {
         var name = alert.Provider.Name();
         var window = alert.Window switch { WindowKind.FiveHour => "5 小时额度", WindowKind.Week => "周额度", _ => "月额度" };
+        var gap = alert.Window == WindowKind.FiveHour ? " " : "";
         var back = alert.ResetsAt > now ? $"{Format.Clock(alert.ResetsAt.Value, now, zone)} 重置。" : "";
         // 两次读数之间可能一下跳过好几个点，通知里写真实的剩余，不写档位
         var left = overview.Tools.FirstOrDefault(t => t.Provider == alert.Provider)?.Windows.FirstOrDefault(w => w.Kind == alert.Window)?.LeftPercent ?? 100 - alert.Level;
@@ -59,8 +60,8 @@ public static class AlertEngine
         return alert.Level switch
         {
             0 => ($"{name} 额度回来了", $"{window}已重置，可以接着用。"),
-            100 => ($"{name} 的{window}用完了", body == "" ? "先换别的工具。" : body),
-            _ => ($"{name} 的{window}只剩 {Format.Percent(left)}%", body == "" ? "注意用量。" : body),
+            100 => ($"{name} 的{gap}{window}用完了", body == "" ? "先换别的工具。" : body),
+            _ => ($"{name} 的{gap}{window}只剩 {Format.Percent(left)}%", body == "" ? "注意用量。" : body),
         };
     }
 }

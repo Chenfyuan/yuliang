@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Yuliang.Model;
 using Yuliang.Parse;
 
 namespace Yuliang.Host;
@@ -19,6 +20,9 @@ public sealed record Config
     public string Server { get; init; } = "";
     public bool Alerts { get; init; } = true;
     public Look Look { get; init; } = Look.System;
+
+    /// <summary>关掉的工具不再查，以前的读数也不再显示和提醒。</summary>
+    public bool Shows(Provider provider) => provider switch { Provider.Codex => Codex, Provider.Kiro => Kiro, _ => true };
 }
 
 /// <summary>所有数据都在用户目录下的 .yuliang 里，和通用电脑版用同一份。</summary>

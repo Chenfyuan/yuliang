@@ -5,24 +5,24 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls">
     <ScrollViewer>
+        <!--  自适应的状态要放在页面最外层才会生效。宽窗口的边距和 WinUI Gallery 一样，窄窗口是规范里的 12  -->
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState>
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="641" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="Body.Padding" Value="36,24,36,36" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
         <StackPanel
             x:Name="Body"
-            MaxWidth="1064"
+            MaxWidth="1136"
             Padding="12,12,12,24"
             Spacing="{StaticResource SettingsCardSpacing}">
-            <VisualStateManager.VisualStateGroups>
-                <VisualStateGroup>
-                    <VisualState>
-                        <VisualState.StateTriggers>
-                            <AdaptiveTrigger MinWindowWidth="641" />
-                        </VisualState.StateTriggers>
-                        <VisualState.Setters>
-                            <Setter Target="Body.Padding" Value="24" />
-                        </VisualState.Setters>
-                    </VisualState>
-                </VisualStateGroup>
-            </VisualStateManager.VisualStateGroups>
-
             <TextBlock
                 AutomationProperties.HeadingLevel="Level1"
                 Style="{StaticResource TitleTextBlockStyle}"
@@ -64,13 +64,13 @@
                     Toggled="OnKiro" />
             </toolkit:SettingsCard>
             <TextBlock
-                Margin="1,8,0,0"
+                Margin="0,8,0,0"
                 Style="{StaticResource SecondaryCaptionStyle}"
                 Text="只取用量数字，不碰登录令牌。对话内容不会保存，也不会上传。"
                 TextWrapping="Wrap" />
             <TextBlock
                 x:Name="WslNote"
-                Margin="1,0,0,0"
+                Margin="0"
                 Style="{StaticResource SecondaryCaptionStyle}"
                 TextWrapping="Wrap"
                 Visibility="Collapsed" />
@@ -107,7 +107,7 @@
                 </StackPanel>
             </toolkit:SettingsCard>
             <TextBlock
-                Margin="1,8,0,0"
+                Margin="0,8,0,0"
                 Style="{StaticResource SecondaryCaptionStyle}"
                 Text="Key 加密后存在这台电脑上，只发给它自己的服务商。"
                 TextWrapping="Wrap" />

@@ -105,6 +105,35 @@ public class ForecastTests
         Assert.Equal("还没有额度数据", Line().Item1);
     }
 
+    /// <summary>不用操心时只说一句话，快用完时才放大数字。</summary>
+    [Fact]
+    public void CalmUntilItMatters()
+    {
+        static (string?, string) Calm(params Reading[] r)
+        {
+            var h = Headline.Of(Overview.From(r, Now), Now, Singapore);
+            return (h.Calm, h.Detail);
+        }
+        Assert.Equal(("额度是满的", "还没开始用。用起来以后，这里会告诉你几点用完。"), Calm(Of(Codex, FiveHour, 0, default, Hours(5)), Of(Codex, Week, 0, default, Days(7))));
+        Assert.Equal(("额度够用", "再用一会儿，就能估出几点用完。"), Calm(Of(ClaudeCode, FiveHour, 3, default, Hours(4.9))));
+        Assert.Equal(("额度够用", "按现在的速度，撑得到重置。"), Calm(Of(ClaudeCode, FiveHour, 30, default, Hours(1))));
+        Assert.Null(Calm(Of(ClaudeCode, FiveHour, 85, default, Hours(4.9))).Item1);
+        Assert.Null(Calm([.. Steady(78, 22, Min(86))]).Item1);
+        Assert.Equal("还没有额度数据", Calm().Item1);
+    }
+
+    /// <summary>一点没用过时，服务端给的重置时间是“现在起满一个窗口”，不是真的倒计时。</summary>
+    [Fact]
+    public void UntouchedWindowIsNotCounting()
+    {
+        static bool Idle(Reading r, TimeSpan later = default) => Overview.From([r], Now + later).Tools.Single().Windows.Single().Idle;
+        Assert.True(Idle(Of(Codex, FiveHour, 0, default, Hours(5))));
+        Assert.True(Idle(Of(Codex, Week, 0, default, Days(7)), Min(9)));
+        Assert.False(Idle(Of(Codex, FiveHour, 0, default, Hours(4))));
+        Assert.False(Idle(Of(Codex, FiveHour, 2, default, Hours(5))));
+        Assert.True(Idle(Of(Codex, FiveHour, 60, default, Hours(1)), Hours(2)));
+    }
+
     [Fact]
     public void ExhaustedMeansSwitchNow()
     {
@@ -157,7 +186,7 @@ public class ForecastTests
         var readings = new[] { Of(ClaudeCode, FiveHour, 88, resetsIn: Hours(1)) }.Concat(CodexOk).ToList();
         var (_, fired) = AlertEngine.Evaluate(AlertMemory.None, readings, Now);
         var (title, text) = AlertEngine.Describe(fired.Single(), Overview.From(readings, Now), Now, Singapore);
-        Assert.Equal("Claude Code 的5 小时额度只剩 12%", title);
+        Assert.Equal("Claude Code 的 5 小时额度只剩 12%", title);
         Assert.StartsWith("15:20 重置。", text);
     }
 

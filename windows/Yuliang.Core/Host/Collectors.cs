@@ -5,15 +5,19 @@ using Yuliang.Parse;
 namespace Yuliang.Host;
 
 /// <summary>问一次的结果。Problem 为空就是拿到了读数。</summary>
-public sealed record Answer(List<Reading> Readings, string? Problem = null)
+/// <param name="Missing">这台电脑上没装这个工具，不算出错。</param>
+public sealed record Answer(List<Reading> Readings, string? Problem = null, bool Missing = false)
 {
-    public static Answer Fail(string problem) => new([], problem);
+    public static Answer Fail(string problem, bool missing = false) => new([], problem, missing);
 }
 
 /// <summary>读状态栏脚本存下的最新用量。Windows 和每个 WSL 各写一份。</summary>
 public sealed class ClaudeCollector(Home home)
 {
     private readonly Dictionary<string, DateTime> _seen = [];
+
+    /// <summary>Claude Code 跑过状态栏脚本，但给的内容里没有额度。</summary>
+    public bool Silent => Directory.EnumerateFiles(home.Dir, "claude-status*.seen").Any();
 
     public List<Reading> Poll()
     {
@@ -71,7 +75,7 @@ public sealed class CodexCollector(Wsl wsl, string? dir = null)
     /// <summary>问官方 CLI 自带的 app-server 要当前额度，登录由 Codex 自己处理，我们拿不到也不需要令牌。</summary>
     public async Task<Answer> Ask()
     {
-        if ((Commands.Find("codex") ?? await wsl.Find("codex")) is not { } program) return Answer.Fail(Installed ? "没找到 codex 命令，只读会话日志" : "没找到 Codex");
+        if ((Commands.Find("codex") ?? await wsl.Find("codex")) is not { } program) return Answer.Fail(Installed ? "没找到 codex 命令，只读会话日志" : "没找到 Codex", missing: !Installed);
         using var process = Commands.Start(program.With("app-server"));
         if (process is null) return Answer.Fail("codex 启动不了");
         process.ErrorDataReceived += static (_, _) => { };
@@ -79,7 +83,7 @@ public sealed class CodexCollector(Wsl wsl, string? dir = null)
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(25));
         try
         {
-            await Send(process, """{"id":1,"method":"initialize","params":{"clientInfo":{"name":"yuliang","title":"Yuliang","version":"1.0.0"}}}""");
+            await Send(process, """{"id":1,"method":"initialize","params":{"clientInfo":{"name":"yuliang","title":"Yuliang","version":"1.0.1"}}}""");
             if (await WaitFor(process, 1, limit.Token) is null) return Answer.Fail("codex 没有回应");
             await Send(process, """{"method":"initialized"}""");
             await Send(process, """{"id":2,"method":"account/rateLimits/read"}""");
@@ -112,7 +116,7 @@ public sealed class KiroCollector(Wsl wsl)
 {
     public async Task<Answer> Ask()
     {
-        if ((Commands.Find("kiro-cli") ?? await wsl.Find("kiro-cli")) is not { } program) return Answer.Fail("没找到 kiro-cli 命令");
+        if ((Commands.Find("kiro-cli") ?? await wsl.Find("kiro-cli")) is not { } program) return Answer.Fail("没找到 kiro-cli 命令", missing: true);
         if (await Commands.Run(program.With("chat", "--no-interactive", "/usage", "--v2"), TimeSpan.FromSeconds(40)) is not { } result) return Answer.Fail("kiro-cli 没有回应");
         var readings = KiroUsage.Parse(result.Out + "\n" + result.Err, DateTimeOffset.UtcNow);
         if (readings.Count > 0) return new(readings);

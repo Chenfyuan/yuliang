@@ -42,14 +42,15 @@ public sealed partial class SourcesPage : Page
         ShowKey(DeepSeekCard, DeepSeekKey, DeepSeekButton, SecretName.DeepSeek, Trouble(Engine.DeepSeek) ?? Seen(Provider.DeepSeek));
     }
 
-    private static void ShowClaude(SettingsCard card, Button button, ClaudeState state, string? seen)
+    private static void ShowClaude(SettingsCard card, Button button, ClaudeState? state, string? seen)
     {
         card.Description = state switch
         {
-            ClaudeState.Connected => seen is null ? "已接入，在 Claude Code 里发一条消息就有数据" : $"已接入，{seen}",
+            ClaudeState.Connected => seen is null ? "已接入，在终端里打开 Claude Code，发一条消息就有数据" : $"已接入，{seen}",
             ClaudeState.Ready => "接入会改它的状态栏设置，你原来的状态栏照常显示",
             ClaudeState.Broken => "它的 settings.json 不是有效的 JSON，先修好再接入",
-            _ => "这台电脑上没找到 Claude Code",
+            null => "正在找",
+            _ => "这台电脑上没找到它的命令行版",
         };
         button.Content = state == ClaudeState.Connected ? "断开" : "接入";
         button.Visibility = state is ClaudeState.Connected or ClaudeState.Ready ? Visibility.Visible : Visibility.Collapsed;

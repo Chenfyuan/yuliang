@@ -14,6 +14,8 @@ public enum ClaudeState { NotFound, Ready, Connected, Broken }
 public abstract class ClaudeSetup
 {
     internal const string Data = "claude-status.json";
+    /// <summary>脚本被调用过、但没收到额度时留下的空文件。</summary>
+    internal static string SeenOf(string data) => Path.ChangeExtension(data, ".seen");
     private const string Previous = "previous-statusline";
     private const string PreviousJson = "previous-statusline.json";
     private const string Backup = "claude-settings-backup.json";
@@ -56,6 +58,13 @@ public abstract class ClaudeSetup
         current["command"] = ours;
         if (current.Parent is null) root["statusLine"] = current;
         await WriteSettings(root.ToJsonString(Pretty) + "\n");
+    }
+
+    /// <summary>已经接入的，把脚本换成这一版的，别的都不动。</summary>
+    public async Task Renew()
+    {
+        var (script, _) = await Script();
+        if (await Read(ScriptName) != script) await Write(ScriptName, script);
     }
 
     public async Task Disconnect()
@@ -138,7 +147,7 @@ public sealed class LocalClaudeSetup(Home home, string? claudeDir = null, bool? 
     protected override Task Delete(params string[] names)
     {
         foreach (var name in names) home.Delete(name);
-        if (names.Contains(ScriptName)) home.Delete(Data);
+        if (names.Contains(ScriptName)) { home.Delete(Data); home.Delete(SeenOf(Data)); }
         return Task.CompletedTask;
     }
 
@@ -180,7 +189,7 @@ public sealed class WslClaudeSetup(Home home, Wsl wsl, string distro) : ClaudeSe
     protected override async Task Delete(params string[] names)
     {
         foreach (var name in names) await Do("rm -f \"$HOME/.yuliang/$1\"", null, name);
-        if (names.Contains(ScriptName)) home.Delete(DataName);
+        if (names.Contains(ScriptName)) { home.Delete(DataName); home.Delete(SeenOf(DataName)); }
     }
 
     protected override async Task<(string, string)> Script()

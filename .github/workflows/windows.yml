@@ -78,20 +78,29 @@ jobs:
           $iscc = (Get-Command iscc -ErrorAction Ignore).Source ?? 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
           & $iscc /Qp /DArch=${{ matrix.arch }} windows/installer.iss
           if ($LASTEXITCODE) { exit 1 }
+          # 再打一个版本号更旧的，只用来检查升级
+          & $iscc /Qp /DArch=${{ matrix.arch }} /DVersion=1.0.0 /DQuick /Oold windows/installer.iss
+          if ($LASTEXITCODE) { exit 1 }
           Get-ChildItem windows/dist/*.exe | Format-Table Name, Length
-      - name: 装一遍，打开，再卸掉
+      - name: 从旧版升级，打开，再卸掉
         timeout-minutes: 4
         run: |
           $dir = "$env:LOCALAPPDATA\Programs\Yuliang"; $link = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\余量.lnk"
-          Start-Process (Get-ChildItem windows/dist/*-setup.exe).FullName '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          $app = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E1C6F5B-5C0B-4E0B-9B64-7B1D0C7E4A55}_is1'
+          Start-Process (Get-ChildItem old/*-setup.exe, windows/old/*-setup.exe -ErrorAction Ignore).FullName '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          "先装的是 $((Get-ItemProperty $app).DisplayVersion)"
           if (-not (Test-Path "$dir\Yuliang.exe") -or -not (Test-Path $link)) { throw '没装上' }
           Invoke-Item $link
           $end = (Get-Date).AddSeconds(30)
           while (-not (Get-Process Yuliang -ErrorAction Ignore | Where-Object MainWindowTitle -eq '余量')) { if ((Get-Date) -gt $end) { throw '从开始菜单打不开' }; Start-Sleep 1 }
           '装好了，从开始菜单能打开'
-          # 开着的时候再装一遍，就是升级的样子
+          # 旧版开着的时候直接装新版，用户的设置要留着
+          '{"alerts":false}' | Set-Content "$HOME\.yuliang\config.json"
           Start-Process (Get-ChildItem windows/dist/*-setup.exe).FullName '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
           if (Get-Process Yuliang -ErrorAction Ignore) { throw '升级时没有退出旧的' }
+          $now = (Get-ItemProperty $app).DisplayVersion; "升级后是 $now"
+          if ($now -ne (Get-Item "$dir\Yuliang.exe").VersionInfo.ProductVersion.Split('+')[0]) { throw '升级后的版本号不对' }
+          if (-not (Select-String -Quiet 'alerts' "$HOME\.yuliang\config.json")) { throw '升级把设置弄丢了' }
           Invoke-Item $link; Start-Sleep 4
           Start-Process "$dir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
           $end = (Get-Date).AddSeconds(30)

@@ -21,9 +21,15 @@
             SizeChanged="OnBodySizeChanged">
             <StackPanel Padding="16,16,16,20" Spacing="2">
                 <TextBlock
+                    Style="{StaticResource SubtitleTextBlockStyle}"
+                    Text="{x:Bind Board.Title, Mode=OneWay}"
+                    TextWrapping="Wrap"
+                    Visibility="{x:Bind Board.HasNoFigure, Mode=OneWay}" />
+                <TextBlock
                     Style="{StaticResource BodyTextBlockStyle}"
-                    Text="{x:Bind Board.Label, Mode=OneWay}"
-                    TextWrapping="Wrap" />
+                    Text="{x:Bind Board.Title, Mode=OneWay}"
+                    TextWrapping="Wrap"
+                    Visibility="{x:Bind Board.HasFigure, Mode=OneWay}" />
                 <TextBlock Style="{StaticResource TitleLargeTextBlockStyle}" Visibility="{x:Bind Board.HasFigure, Mode=OneWay}">
                     <!--  注释把换行包住，数字和单位之间才不会多出空格  -->
                     <Run Text="{x:Bind Board.Number, Mode=OneWay}" /><!--
@@ -46,7 +52,15 @@
                             BorderThickness="0,1,0,0"
                             Spacing="8">
                             <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Name}" />
-                            <ItemsControl IsTabStop="False" ItemsSource="{x:Bind Windows}">
+                            <TextBlock
+                                Style="{StaticResource SecondaryCaptionStyle}"
+                                Text="{x:Bind Note, Mode=OneWay}"
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind HasNote, Mode=OneWay}" />
+                            <ItemsControl
+                                IsTabStop="False"
+                                ItemsSource="{x:Bind Windows}"
+                                Visibility="{x:Bind HasWindows, Mode=OneWay}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <StackPanel Spacing="12" />

@@ -4,7 +4,9 @@
 #ifndef Arch
   #define Arch "x64"
 #endif
-#define Version "1.0.0"
+#ifndef Version
+  #define Version "1.0.1"
+#endif
 
 [Setup]
 AppId={{6E1C6F5B-5C0B-4E0B-9B64-7B1D0C7E4A55}
@@ -32,8 +34,13 @@ SetupIconFile=Yuliang\Assets\yuliang.ico
 UninstallDisplayIcon={app}\Yuliang.exe
 UninstallDisplayName=余量
 WizardStyle=modern
+#ifdef Quick
+; 只在检查升级时用，打得快
+Compression=none
+#else
 Compression=lzma2/max
 SolidCompression=yes
+#endif
 CloseApplications=no
 
 [Languages]

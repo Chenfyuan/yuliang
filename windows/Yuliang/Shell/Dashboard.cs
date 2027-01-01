@@ -45,7 +45,7 @@ public sealed partial class QuotaView(WindowKind kind) : Observable
             Outlook.RunsOut => $"{Format.Clock(w.Forecast.RunsOutAt!.Value, now)} 用完",
             _ => w.Used is { } used && w.Limit is { } limit ? $"剩 {limit - used:#,0}，共 {limit:#,0}" : null,
         };
-        Hint = (fate, reset) switch
+        Hint = w.Idle && w.ResetsAt is not null ? "还没开始用，用了才计时" : (fate, reset) switch
         {
             (null, null) => "刚重置，还没开始用",
             (null, _) => reset,
@@ -61,12 +61,26 @@ public sealed partial class ToolView(Provider provider) : Observable
     public Provider Provider { get; } = provider;
     public string Name { get; } = provider.Name();
     public string Updated { get; private set => Set(ref field, value); } = "";
+    public string ConnectName { get; } = $"接入 {provider.Name()}";
+    public string HideName { get; } = $"不显示 {provider.Name()}";
     public ObservableCollection<QuotaView> Windows { get; } = [];
+    public bool HasWindows { get; private set => Set(ref field, value); }
+    public string Note { get; private set => Set(ref field, value); } = "";
+    public bool HasNote { get; private set => Set(ref field, value); }
+    public bool CanConnect { get; private set => Set(ref field, value); }
+    public bool CanHide { get; private set => Set(ref field, value); }
+    public string? Distro { get; private set; }
+    /// <summary>正在接入时是 false，按钮先不能再点。</summary>
+    public bool Idle { get; set => Set(ref field, value); } = true;
 
-    internal void Update(ToolState tool, DateTimeOffset now)
+    internal void Update(Slot slot, string? problem, DateTimeOffset now)
     {
-        Updated = Format.Ago(tool.ObservedAt, now);
-        Lists.Sync(Windows, tool.Windows, v => v.Kind, w => w.Kind, w => new(w.Kind), (v, w) => v.Update(w, now));
+        Updated = slot.Tool is { } tool ? Format.Ago(tool.ObservedAt, now) : "";
+        Note = slot.CanConnect && problem is not null ? $"没接上：{problem}。" : slot.Note;
+        HasNote = Note != "";
+        (CanConnect, CanHide, Distro) = (slot.CanConnect, slot.CanHide, slot.Distro);
+        HasWindows = slot.Tool is not null;
+        Lists.Sync(Windows, slot.Tool?.Windows ?? [], v => v.Kind, w => w.Kind, w => new(w.Kind), (v, w) => v.Update(w, now));
     }
 }
 
@@ -87,15 +101,15 @@ public sealed partial class BalanceView(Provider provider, string unit) : Observ
 /// <summary>主窗口和托盘面板看的是同一份。就地更新，界面不会闪。</summary>
 public sealed partial class Dashboard : Observable
 {
-    public string Label { get; private set => Set(ref field, value); } = "";
+    public string Title { get; private set => Set(ref field, value); } = "";
     public string Number { get; private set => Set(ref field, value); } = "";
     public string Unit { get; private set => Set(ref field, value); } = "";
     public string SecondNumber { get; private set => Set(ref field, value); } = "";
     public string SecondUnit { get; private set => Set(ref field, value); } = "";
     public string Detail { get; private set => Set(ref field, value); } = "";
     public bool HasFigure { get; private set => Set(ref field, value); }
-    public bool HasData { get; private set => Set(ref field, value); }
-    public bool HasTools { get; private set => Set(ref field, value); }
+    public bool HasNoFigure { get; private set => Set(ref field, value); } = true;
+    public bool HasCards { get; private set => Set(ref field, value); } = true;
     public bool HasBalances { get; private set => Set(ref field, value); }
     public string Tooltip { get; private set => Set(ref field, value); } = "余量";
     public ObservableCollection<ToolView> Tools { get; } = [];
@@ -104,24 +118,29 @@ public sealed partial class Dashboard : Observable
     /// <summary>首屏说的那个工具还剩多少，托盘图标画的就是它。没有数据是 null。</summary>
     public double? TightestLeft { get; private set; }
 
-    public void Update(AppState state, DateTimeOffset now)
+    /// <summary>上次接入 Claude Code 为什么没成。</summary>
+    public string? ConnectProblem { get; set; }
+
+    public void Update(AppState state, bool hideClaude, DateTimeOffset now)
     {
         var overview = state.Overview(now);
         var headline = Headline.Of(overview, now);
-        Label = headline.Label;
+        Title = headline.Calm ?? headline.Label;
         Detail = headline.Detail;
         var figures = headline.Figures;
         Number = figures.ElementAtOrDefault(0)?.Number ?? "";
         Unit = Pad(figures.ElementAtOrDefault(0)?.Unit);
         SecondNumber = figures.ElementAtOrDefault(1) is { } second ? " " + second.Number : "";
         SecondUnit = Pad(figures.ElementAtOrDefault(1)?.Unit);
-        HasFigure = figures.Count > 0;
-        HasTools = overview.Tools.Count > 0;
+        HasFigure = figures.Count > 0 && headline.Calm is null;
+        HasNoFigure = !HasFigure;
         HasBalances = overview.Balances.Count > 0;
-        HasData = HasTools || HasBalances;
-        Tooltip = HasTools ? $"{headline.Line}\n{headline.Detail}" : "余量：还没有额度数据";
+        Tooltip = overview.Tools.Count > 0 ? $"{headline.Line}\n{headline.Detail}" : "余量：还没有额度数据";
         TightestLeft = overview.Tools.FirstOrDefault(t => t.Provider == headline.Tool)?.Tightest?.LeftPercent;
-        Lists.Sync(Tools, overview.Tools, v => v.Provider, t => t.Provider, t => new(t.Provider), (v, t) => v.Update(t, now));
+        var slots = Slots.Of(state, overview, hideClaude);
+        // 刚启动还没找完时先不说“没有”，不然会闪一下
+        HasCards = state.Claude is null || slots.Count > 0 || HasBalances;
+        Lists.Sync(Tools, slots, v => v.Provider, s => s.Provider, s => new(s.Provider), (v, s) => v.Update(s, ConnectProblem, now));
         Lists.Sync(Balances, overview.Balances, v => v.Key, b => (b.Provider, b.Unit), b => new(b.Provider, b.Unit), (v, b) => v.Update(b, now));
     }
 
