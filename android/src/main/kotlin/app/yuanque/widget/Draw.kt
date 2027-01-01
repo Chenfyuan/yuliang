@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
+import android.graphics.Typeface
 import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
@@ -41,9 +42,23 @@ private val Plain = Paint(ColorProvider(R.color.plain_card), ColorProvider(R.col
 
 internal fun paint(wall: Boolean): Paint = if (wall && Build.VERSION.SDK_INT >= 31) Wall else Plain
 
+/** 小组件的格子不会跟着系统字号变大，字最多放大到这么多，再大就要被切掉了。 */
+private const val LARGEST = 1.15f
+
+@Composable
+private fun zoom(): Float = LocalContext.current.resources.configuration.fontScale.coerceAtMost(LARGEST)
+
 @Composable
 internal fun Say(text: String, size: Int, color: ColorProvider, weight: FontWeight = FontWeight.Normal, modifier: GlanceModifier = GlanceModifier, lines: Int = 1, center: Boolean = false) =
-    Text(text, modifier, TextStyle(color = color, fontSize = size.sp, fontWeight = weight, textAlign = if (center) TextAlign.Center else TextAlign.Start), maxLines = lines)
+    Text(text, modifier, TextStyle(color = color, fontSize = (size * zoom() / LocalContext.current.resources.configuration.fontScale).sp, fontWeight = weight, textAlign = if (center) TextAlign.Center else TextAlign.Start), maxLines = lines)
+
+/** 这行字有多宽，单位是 dp。 */
+@Composable
+internal fun wide(text: String, size: Int): Float = Pen().apply { textSize = size * 10f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }.measureText(text) / 10 * zoom()
+
+/** 从 [size] 往小里试，直到一行放得下。 */
+@Composable
+internal fun fit(text: String, size: Int, room: Float, least: Int): Int = (size * room / wide(text, size)).toInt().coerceIn(least, size)
 
 @Composable
 internal fun Glyph(@DrawableRes id: Int, size: Int, color: ColorProvider) = Image(ImageProvider(id), null, GlanceModifier.size(size.dp), colorFilter = ColorFilter.tint(color))

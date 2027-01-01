@@ -129,6 +129,7 @@
   "live.left": {"zh": "{quota}剩 {left}%", "en": "{quota}: {left}% left"},
   "open": {"zh": "打开", "en": "Open"},
   "widget.wait": {"zh": "打开圆缺连接电脑", "en": "Open Yuanque to connect"},
+  "widget.lead": {"zh": "{name} {lead}", "en": "{name}: {lead}"},
   "widget.pick": {"zh": "选一个账户", "en": "Pick an account"},
   "widget.auto": {"zh": "自动：最近在用的", "en": "Automatic: the one in use"},
   "widget.auto.note": {"zh": "哪个快用完就显示哪个", "en": "Shows whichever is closest to running out"},

@@ -51,9 +51,11 @@ import app.yuanque.view.AccountView
 import app.yuanque.view.Board
 import app.yuanque.view.Maker
 import app.yuanque.view.Mood
+import app.yuanque.view.QuotaView
 import app.yuanque.view.WidgetFace
 import app.yuanque.words.A
 import app.yuanque.words.Tongue
+import app.yuanque.words.down
 import app.yuanque.words.wordingOf
 import app.yuliang.words.Wording
 import kotlin.time.Clock
@@ -129,12 +131,15 @@ class OneWidget : Widget(DpSize(165.dp, 165.dp)) {
     @Composable
     override fun Body(g: Glimpse) {
         val chosen = currentState<Preferences>()[ACCOUNT]
-        One(g, chosen?.let(g.board::account) ?: g.board.account(g.board.head.account.orEmpty()) ?: g.board.accounts.firstOrNull())
+        One(g, chosen?.let(g.board::account) ?: g.board.account(g.board.head.account.orEmpty()) ?: telling(g.board))
     }
 
     /** 预览里没有“选了哪个账户”可读。 */
-    @Composable override fun Example(g: Glimpse) = One(g, g.board.accounts.firstOrNull())
+    @Composable override fun Example(g: Glimpse) = One(g, telling(g.board))
 }
+
+/** 有数字的里面排最前的那个。 */
+private fun telling(board: Board): AccountView? = board.accounts.firstOrNull { it.main != null || it.money != null } ?: board.accounts.firstOrNull()
 
 @Composable
 internal fun One(g: Glimpse, a: AccountView?) {
@@ -142,31 +147,35 @@ internal fun One(g: Glimpse, a: AccountView?) {
     val q = a?.main
     if (a == null) { Box(GlanceModifier.fillMaxSize().padding(16.dp), Alignment.Center) { Say(g.board.head.first, 14, p.text2, lines = 3, center = true) }; return }
     val size = LocalSize.current
-    val box = GlanceModifier.fillMaxSize().opens(a.id).padding(horizontal = 16.dp, vertical = 15.dp)
+    val low = size.height < 140.dp
+    val room = size.width.value - 32
+    val box = GlanceModifier.fillMaxSize().opens(a.id).padding(horizontal = 16.dp, vertical = if (low) 11.dp else 15.dp)
     if (q == null) Column(box) {
-        Header(a, p, size.width.value.toInt() - 32)
+        Header(a, p, room)
         Spacer(GlanceModifier.defaultWeight())
         Say(a.note, 13, p.text2)
-        Say(a.money ?: "", 25, p.text, FontWeight.Medium)
+        a.money?.let { Say(it, fit(it, 25, room, 15), p.text, FontWeight.Medium) }
     } else if (g.face == WidgetFace.LEFT) Column(box, Alignment.Vertical.CenterVertically, Alignment.Horizontal.CenterHorizontally) {
         val ring = minOf(size.width.value - 48, size.height.value - 68).coerceIn(48f, 120f).toInt()
         Ring(q.left, ring, ring / 13f, p, p.of(q.mood, a.faded)) { Say(q.percent, ring / 4, p.text, FontWeight.Medium, center = true) }
         Spacer(GlanceModifier.height(9.dp))
         Say(a.title, 14, p.text, FontWeight.Medium, center = true)
     } else Column(box) {
-        Header(a, p, size.width.value.toInt() - 32)
+        Header(a, p, room)
         Spacer(GlanceModifier.defaultWeight())
         Say(q.lead, 13, p.text2)
-        Say(q.hero, if (q.hero.length > 11) 20 else 25, p.text, FontWeight.Medium)
+        Say(q.hero, fit(q.hero, if (low) 22 else 25, room, 15), p.text, FontWeight.Medium)
         Say(q.tail, 13, if (q.mood == Mood.OK || a.faded) p.text2 else p.of(q.mood, false), lines = if (size.height > 150.dp) 2 else 1)
     }
 }
 
 @Composable
-private fun Header(a: AccountView, p: Paint, width: Int) = Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+private fun Header(a: AccountView, p: Paint, room: Float) = Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     val q = a.main
-    if (q != null) { Ring(q.left, 22, 2.4f, p, p.of(q.mood, a.faded)); Spacer(GlanceModifier.width(8.dp)) }
-    Say(if (a.label != null && width < 150) a.label else a.title, 14, p.text, FontWeight.Medium, GlanceModifier.defaultWeight())
+    // 名字比圆环要紧：挤不下时先写短名，再不行就不画圆环
+    val name = if (a.label != null && wide(a.title, 14) > room - 30) a.label else a.title
+    if (q != null && wide(name, 14) <= room - 30) { Ring(q.left, 22, 2.4f, p, p.of(q.mood, a.faded)); Spacer(GlanceModifier.width(8.dp)) }
+    Say(name, 14, p.text, FontWeight.Medium, GlanceModifier.defaultWeight())
 }
 
 /** 中：一句结论，下面是接下来 6 小时。 */
@@ -183,8 +192,8 @@ internal fun Ahead(g: Glimpse) {
     if (g.face == WidgetFace.LEFT) { Rings(g); return }
     val q = about.main!!
     Column(GlanceModifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 15.dp)) {
-        Say("${about.title} ${q.lead}", 13, p.text2)
-        Say(q.hero, 26, p.text, FontWeight.Medium)
+        Say(g.say[A.WIDGET_LEAD, "name" to about.title, "lead" to q.lead.down()], 13, p.text2)
+        Say(q.hero, fit(q.hero, 26, size.width.value - 36, 18), p.text, FontWeight.Medium)
         Spacer(GlanceModifier.defaultWeight())
         // 一行 21，标题占去 52；放不下的不画半截
         val rows = ((size.height.value - 30 - 54) / 21).toInt().coerceIn(1, g.board.lanes.size)
@@ -238,12 +247,18 @@ class AllWidget : Widget(DpSize(350.dp, 290.dp)) {
 internal fun All(g: Glimpse) {
     val p = paint(g.wall)
     val size: DpSize = LocalSize.current
-    val money = g.board.money.take(if (size.width < 320.dp) 2 else 3)
-    val room = size.height.value - 32 - 50 - (if (money.isEmpty()) 0 else 24)
+    val across = size.width.value - 36
+    // 余额一行放得下几个就写几个，不写半个
+    var left = across
+    val money = if (g.board.quotas.isEmpty()) emptyList() else g.board.money.take(3).filter { a -> left -= wide(a.label ?: a.name, 13) + wide(a.money!!, 13) + 24; left > -18 }
+    val two = wide(g.board.head.detail, 13) > across
+    val room = size.height.value - 32 - (if (two) 68 else 50) - (if (money.isEmpty()) 0 else 24)
     val rows = (room / 50).toInt().coerceAtLeast(0)
+    // 窄的时候右边只留百分比，什么时候用完写到名字下面
+    val narrow = size.width < 300.dp
     Column(GlanceModifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)) {
-        Say(g.board.head.rough, 17, p.text, FontWeight.Medium)
-        Say(g.board.head.detail, 13, p.text2)
+        Say(g.board.head.rough, fit(g.board.head.rough, 17, across, 13), p.text, FontWeight.Medium)
+        Say(g.board.head.detail, 13, p.text2, lines = if (two) 2 else 1)
         Spacer(GlanceModifier.defaultWeight())
         g.board.quotas.take(rows).forEach { a ->
             val q = a.main!!
@@ -252,13 +267,23 @@ internal fun All(g: Glimpse) {
                 Spacer(GlanceModifier.width(13.dp))
                 Column(GlanceModifier.defaultWeight()) {
                     Say(a.title, 15, if (a.faded) p.text2 else p.text, FontWeight.Medium)
-                    Say(a.note, 13, p.text2)
+                    if (narrow) Fate(a, q, p) else Say(a.note, 13, p.text2)
                 }
                 Spacer(GlanceModifier.width(8.dp))
                 Column(horizontalAlignment = Alignment.End) {
                     Say(q.percent, 19, if (a.faded) p.text2 else p.text, FontWeight.Medium)
-                    Say(if (a.faded) q.resets else q.fate, 13, if (q.mood == Mood.OK || a.faded) p.text2 else p.of(q.mood, false))
+                    if (!narrow) Fate(a, q, p)
                 }
+            }
+        }
+        // 只查余额的，余额自己占一行
+        if (g.board.quotas.isEmpty()) g.board.money.take(rows).forEach { a ->
+            Row(GlanceModifier.fillMaxWidth().height(50.dp).opens(a.id), verticalAlignment = Alignment.CenterVertically) {
+                Ring(null, 32, 2.6f, p, p.accent) { Glyph(a.glyph, 14, if (a.faded) p.text3 else p.text) }
+                Spacer(GlanceModifier.width(13.dp))
+                Say(a.title, 15, if (a.faded) p.text2 else p.text, FontWeight.Medium, GlanceModifier.defaultWeight())
+                Spacer(GlanceModifier.width(8.dp))
+                Say(a.money!!, 19, if (a.faded) p.text2 else p.text, FontWeight.Medium)
             }
         }
         if (money.isNotEmpty()) {
@@ -274,6 +299,9 @@ internal fun All(g: Glimpse) {
         }
     }
 }
+
+@Composable
+private fun Fate(a: AccountView, q: QuotaView, p: Paint) = Say(if (a.faded) q.resets else q.fate, 13, if (q.mood == Mood.OK || a.faded) p.text2 else p.of(q.mood, false))
 
 class OneReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget = OneWidget() }
 class AheadReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget = AheadWidget() }
