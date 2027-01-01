@@ -36,11 +36,11 @@
                         Text="{x:Bind Board.Label, Mode=OneWay}"
                         TextWrapping="Wrap" />
                     <TextBlock Style="{StaticResource DisplayTextBlockStyle}" Visibility="{x:Bind Board.HasFigure, Mode=OneWay}">
-                        <Run Text="{x:Bind Board.Number, Mode=OneWay}" /><Run
-                            FontSize="{StaticResource TitleTextBlockFontSize}"
-                            Text="{x:Bind Board.Unit, Mode=OneWay}" /><Run Text="{x:Bind Board.SecondNumber, Mode=OneWay}" /><Run
-                            FontSize="{StaticResource TitleTextBlockFontSize}"
-                            Text="{x:Bind Board.SecondUnit, Mode=OneWay}" />
+                        <!--  注释把换行包住，数字和单位之间才不会多出空格  -->
+                        <Run Text="{x:Bind Board.Number, Mode=OneWay}" /><!--
+                        --><Run FontSize="{StaticResource TitleTextBlockFontSize}" Text="{x:Bind Board.Unit, Mode=OneWay}" /><!--
+                        --><Run Text="{x:Bind Board.SecondNumber, Mode=OneWay}" /><!--
+                        --><Run FontSize="{StaticResource TitleTextBlockFontSize}" Text="{x:Bind Board.SecondUnit, Mode=OneWay}" />
                     </TextBlock>
                     <TextBlock
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
