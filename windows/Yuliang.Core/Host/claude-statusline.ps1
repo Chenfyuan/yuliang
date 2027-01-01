@@ -10,6 +10,16 @@ if ($text.Contains('"rate_limits"')) {
   [IO.File]::WriteAllText($tmp, $text, $utf8)
   Move-Item -Force $tmp (Join-Path $dir 'claude-status.json')
 }
+# 输入一个字节不差地转过去，输出直接交给 Claude Code，不经过 PowerShell 转手，颜色和中文都不会变
+function Invoke-Previous($program, $arguments) {
+  $info = New-Object Diagnostics.ProcessStartInfo $program, $arguments
+  $info.UseShellExecute = $false
+  $info.RedirectStandardInput = $true
+  $process = [Diagnostics.Process]::Start($info)
+  $bytes = $utf8.GetBytes($text)
+  try { $process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length); $process.StandardInput.Close() } catch { }
+  $process.WaitForExit()
+}
 $previous = Join-Path $dir 'previous-statusline'
 if (Test-Path $previous) {
   # 和 Claude Code 自己一样：有 Git Bash 就用它执行，没有才用 PowerShell
@@ -20,11 +30,11 @@ if (Test-Path $previous) {
     while ($up) { $up = Split-Path -Parent $up; if ($up) { $places += $up } }
     $bash = $places | ForEach-Object { "$_\bin\bash.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
   }
-  if ($bash -and (Test-Path $bash)) { $text | & $bash ($previous -replace '\\', '/') }
+  if ($bash -and (Test-Path $bash)) { Invoke-Previous $bash ('"' + ($previous -replace '\\', '/') + '"') }
   else {
     # 命令里可能有引号，编码后再传才不会被拆坏
-    $command = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes([IO.File]::ReadAllText($previous, $utf8)))
-    $text | powershell -NoProfile -OutputFormat Text -EncodedCommand $command
+    $command = "`$ProgressPreference = 'SilentlyContinue'`n" + [IO.File]::ReadAllText($previous, $utf8)
+    Invoke-Previous 'powershell' ('-NoProfile -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command)))
   }
 } else {
   $limits = ($text | ConvertFrom-Json).rate_limits
