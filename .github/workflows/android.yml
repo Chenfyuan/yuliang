@@ -27,6 +27,7 @@ on:
       - gradlew
       - gradle.properties
       - "*.gradle.kts"
+      - .github/checks/android.sh
       - .github/workflows/android.yml
   pull_request:
     paths: *paths

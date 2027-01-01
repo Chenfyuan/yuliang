@@ -14,6 +14,7 @@ on:
       - gradlew
       - gradle.properties
       - "*.gradle.kts"
+      - .github/checks/server.sh
       - .github/workflows/server.yml
   pull_request:
     paths: *paths
