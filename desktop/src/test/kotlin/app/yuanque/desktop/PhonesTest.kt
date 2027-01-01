@@ -1,5 +1,7 @@
 package app.yuanque.desktop
 
+import app.yuanque.desktop.host.Endpoint
+import app.yuanque.desktop.host.Said
 import app.yuanque.desktop.host.Home
 import app.yuanque.desktop.host.Lan
 import app.yuanque.desktop.host.Lan.Card
@@ -21,8 +23,10 @@ import java.net.ConnectException
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.net.URI
 import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -91,7 +95,7 @@ class PhonesTest {
         val token = join(phones.invite().code)
         // 手机只能读
         assertEquals(listOf(403, 403, 404, 405), listOf(raw("/v2/push", "POST", token, "{}"), raw("/v2/pair", "POST", token, ""), raw("/v1/readings", token = token), raw("/v2/state", "POST", token, "{}")))
-        assertEquals(listOf(400, 400, 413), listOf("不是 JSON", """{"code":"ABCDEFGH23","name":" ","os":"ios"}""", "x".repeat(5000)).map { raw("/v2/pair/claim", "POST", body = it) })
+        assertEquals(listOf(400, 400, 413), listOf("不是 JSON", """{"code":"ABCDEFGH23","name":" ","os":"ios"}""", "x".repeat(70_000)).map { raw("/v2/pair/claim", "POST", body = it) })
         // 盘上没有令牌本身
         assertFalse(token in home.read("phones.json")!!)
         phones.remove(phones.state.value.phones.single().id)
@@ -176,8 +180,64 @@ class PhonesTest {
         """.trimIndent()),
     )
 
+    /** IPv6 不听，所以也不认。 */
     @Test fun onlyNeighboursMayAsk() = assertEquals(
-        listOf(true, true, true, true, true, true, false, false, false),
-        listOf("192.168.1.9", "10.1.2.3", "172.20.0.1", "100.100.1.1", "fe80::1", "fd00::1", "8.8.8.8", "100.200.1.1", "2001:db8::1").map { Lan.isNear(InetAddress.getByName(it)) },
+        listOf(true, true, true, true, true, false, false, false, false, false),
+        listOf("192.168.1.9", "10.1.2.3", "172.20.0.1", "100.100.1.1", "127.0.0.1", "8.8.8.8", "100.200.1.1", "169.254.3.4", "fd00::1", "2001:db8::1").map { Lan.isNear(InetAddress.getByName(it)) },
     )
+
+    // ---- 直接读写连接 ----
+
+    /** 发过去 [parts]，隔一下发一段，返回收到的全部。 */
+    private fun talk(port: Int, vararg parts: String): String = Socket("127.0.0.1", port).use { s ->
+        s.soTimeout = 5000
+        for (part in parts) { runCatching { s.getOutputStream().write(part.toByteArray()) }; Thread.sleep(30) }
+        runCatching { String(s.getInputStream().readAllBytes()) }.getOrDefault("")
+    }
+
+    /** 外面来的接上就断开，一个字节也不回，发什么都一样。 */
+    @Test fun outsidersHearNothing() {
+        val asked = CopyOnWriteArrayList<String>()
+        val door = Endpoint.open(0, { false }) { asked += it.path; Said(200, "ok") }!!
+        try {
+            for (sent in listOf("", "GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n", "乱写一通\r\n\r\n")) assertEquals("", talk(door.port, sent), sent)
+            assertEquals(emptyList<String>(), asked)
+        } finally { door.close() }
+    }
+
+    @Test fun understandsOddlySentRequests() {
+        val door = Endpoint.open(0) { Said(200, "${it.method} ${it.path} ${it.query} ${it.token} ${it.body}") }!!
+        fun said(vararg parts: String) = talk(door.port, *parts).let { it.substringBefore("\r\n").split(' ')[1] to it.substringAfter("\r\n\r\n") }
+        try {
+            assertEquals("200" to "GET /a after=1:2 t ", said("GET /a?after=1:2 HTT", "P/1.1\r\nauthorization: bearer t\r\n", "\r\n"))
+            assertEquals("200" to "POST /b null null 你好", said("POST /b HTTP/1.1\r\nContent-Length: 6\r\n\r\n", "你好"))
+            assertEquals("200" to "POST /c null null 你好吗", said("POST /c HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n6;x=1\r\n你好\r\n", "3\r\n吗\r\n0\r\n\r\n"))
+            assertEquals(
+                listOf("400", "400", "400", "413", "413", "400"),
+                listOf("GET /\r\n\r\n", "GET / HTTP/1.1\r\nbad\r\n\r\n", "POST / HTTP/1.1\r\nContent-Length: -1\r\n\r\n", "POST / HTTP/1.1\r\nContent-Length: 99999999999\r\n\r\n", "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\nfffff\r\n", "GET /${"x".repeat(20_000)} HTTP/1.1\r\n\r\n").map { sent ->
+                    Socket("127.0.0.1", door.port).use { s -> s.soTimeout = 5000; s.getOutputStream().write(sent.toByteArray()); s.shutdownOutput(); String(s.getInputStream().readAllBytes()).split(' ')[1] }
+                },
+            )
+        } finally { door.close() }
+    }
+
+    /** 关掉时，正连着还没说完的也马上断开。 */
+    @Test fun closingCutsEveryoneOff() {
+        val door = Endpoint.open(0) { Said(200) }!!
+        Socket("127.0.0.1", door.port).use { s ->
+            s.soTimeout = 3000
+            s.getOutputStream().write("GET / HTTP/1.1\r\n".toByteArray())
+            Thread.sleep(100)
+            door.close()
+            assertEquals("", runCatching { String(s.getInputStream().readAllBytes()) }.getOrElse { if (it is java.net.SocketTimeoutException) throw it else "" })
+        }
+        assertFailsWith<ConnectException> { Socket("127.0.0.1", door.port) }
+    }
+
+    @Test fun listensOnIpv4Only() {
+        val six = InetAddress.getByName("::1")
+        if (runCatching { ServerSocket(0, 1, six).close() }.isFailure) return
+        val door = Endpoint.open(0) { Said(200) }!!
+        try { assertFailsWith<ConnectException> { Socket(six, door.port) } } finally { door.close() }
+    }
 }
