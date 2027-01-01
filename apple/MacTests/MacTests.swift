@@ -1,6 +1,6 @@
 import XCTest
 
-/// 把每一页都打开一遍，中英文、深浅色，截图存到 SHOTS 指的文件夹。用的是示例数据，不碰这台电脑上真的工具。
+/// 把每一页都打开一遍，中英文、深浅色，截图放进测试结果。用的是示例数据，不碰这台电脑上真的工具。
 final class MacTests: XCTestCase {
     private let words: [String: [String: String]] = [
         "zh": ["home": "概览", "usage": "用量", "add": "添加账户", "general": "通用", "sync": "同步", "about": "关于", "sample": "先用示例数据看看", "ahead": "接下来 6 小时"],
@@ -19,9 +19,14 @@ final class MacTests: XCTestCase {
 
     @MainActor private func shoot(_ element: XCUIElement, _ name: String) {
         Thread.sleep(forTimeInterval: 0.8)
-        guard let folder = ProcessInfo.processInfo.environment["SHOTS"] else { return }
-        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        try? element.screenshot().pngRepresentation.write(to: URL(filePath: folder).appending(path: "mac-\(name).png"))
+        keep(element.screenshot(), "mac-\(name)")
+    }
+
+    /// 测试程序不能随便写文件，截图放在测试结果里，由 build.sh 取出来。
+    @MainActor private func keep(_ shot: XCUIScreenshot, _ name: String) {
+        let picture = XCTAttachment(data: shot.pngRepresentation, uniformTypeIdentifier: "public.png")
+        (picture.name, picture.lifetime) = (name, .keepAlways)
+        add(picture)
     }
 
     @MainActor func testPages() {
@@ -65,7 +70,7 @@ final class MacTests: XCTestCase {
             item.click()
             Thread.sleep(forTimeInterval: 1)
             shoot(XCUIApplication(bundleIdentifier: "io.github.chenfyuan.yuanque").dialogs.firstMatch.exists ? app.dialogs.firstMatch : app.windows.firstMatch, "menu-\(language)")
-            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: ProcessInfo.processInfo.environment["SHOTS"] ?? NSTemporaryDirectory()).appending(path: "mac-screen-\(language).png"))
+            keep(XCUIScreen.main.screenshot(), "mac-screen-\(language)")
             app.terminate()
         }
     }

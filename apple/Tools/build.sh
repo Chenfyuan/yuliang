@@ -27,8 +27,21 @@ build() { # 方案 目的地
 }
 
 run() { # 方案 目的地
-    export TEST_RUNNER_SHOTS=$shots TEST_RUNNER_SERVER=${YUANQUE_PHONES:-}
+    export TEST_RUNNER_SERVER=${YUANQUE_PHONES:-}
     quiet "test-$1" xcodebuild test-without-building -project apple/Yuanque.xcodeproj -scheme "$1" -configuration Release -destination "$2" -derivedDataPath build/apple -resultBundlePath "build/$1.xcresult" && ok=1 || ok=
+    # 测试结果里的截图取出来，名字换回测试里起的
+    local all
+    all=$(mktemp -d)
+    xcrun xcresulttool export attachments --path "build/$1.xcresult" --output-path "$all" > /dev/null || true
+    python3 - "$all" "$shots" << 'P' || true
+import json, pathlib, re, shutil, sys
+box, shots = map(pathlib.Path, sys.argv[1:])
+for test in json.loads((box / "manifest.json").read_text()):
+    for one in test["attachments"]:
+        name = re.sub(r"_\d+_[0-9A-Fa-f-]{36}(?=\.\w+$)", "", one["suggestedHumanReadableName"])
+        if name.endswith(".png"): shutil.copy(box / one["exportedFileName"], shots / name)
+P
+    echo "截图 $(ls "$shots" | wc -l | tr -d ' ') 张"
     grep -E "^配对 |Test Case.*(passed|failed)" "build/test-$1.log" || true
     [ -n "$ok" ]
 }

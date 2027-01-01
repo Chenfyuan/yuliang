@@ -1,6 +1,6 @@
 import XCTest
 
-/// 在模拟器里把每一页都打开一遍：中英文、深浅色、特大字号，截图存到 SHOTS 指的文件夹。
+/// 在模拟器里把每一页都打开一遍：中英文、深浅色、特大字号，截图放进测试结果，由 build.sh 取出来。
 /// 真的连后端要给 SERVER：几组“地址 配对码”，用逗号隔开。
 final class PhoneTests: XCTestCase {
     private let words: [String: [String: String]] = [
@@ -20,9 +20,9 @@ final class PhoneTests: XCTestCase {
     @MainActor private func shoot(_ name: String) {
         // 等动画停下来
         Thread.sleep(forTimeInterval: 0.8)
-        guard let folder = ProcessInfo.processInfo.environment["SHOTS"] else { return }
-        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: folder).appending(path: "iphone-\(name).png"))
+        let picture = XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
+        (picture.name, picture.lifetime) = ("iphone-\(name)", .keepAlways)
+        add(picture)
     }
 
     @MainActor func testPages() {
