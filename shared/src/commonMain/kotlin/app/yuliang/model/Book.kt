@@ -89,6 +89,10 @@ class Book(data: BookData = BookData()) {
         if (items.isNotEmpty()) gone[id] = RanOut.join(gone[id].orEmpty() + items)
     }
 
+    /** 最近一次读到的时间。 */
+    fun lastSeen(id: String): Instant? = histories[id]?.latest?.maxOfOrNull { it.observedAt }
+    fun ranOutCount(id: String): Int = gone[id]?.size ?: 0
+
     internal fun readings(id: String): List<Reading> = histories[id]?.all.orEmpty()
     internal fun spends(id: String): Map<Instant, Long> = spends[id].orEmpty()
     internal fun ranOut(id: String): List<RanOut> = gone[id].orEmpty()
@@ -99,8 +103,8 @@ class Book(data: BookData = BookData()) {
     }
 }
 
-/** 界面上的一个账户。[trouble] 是读不到的原因，[troubleAt] 是出问题的那台电脑；只要有一台读得到就没有。 */
-data class Line(val account: Account, val ids: List<String>, val plan: String?, val trouble: Trouble?, val troubleAt: String?)
+/** 界面上的一个账户。[trouble] 是读不到的原因，[troubleAt] 是出问题的那台电脑；只要有一台读得到就没有。[computers] 是还有哪些别的电脑在报它。 */
+data class Line(val account: Account, val ids: List<String>, val plan: String?, val trouble: Trouble?, val troubleAt: String?, val computers: List<String> = emptyList())
 
 /**
  * 几个来源合在一起以后的样子，给界面、预测和提醒用。服务和名字都相同的当成一个账户：
@@ -138,7 +142,7 @@ class Ledger(val lines: List<Line>, val readings: List<Reading>, val usage: List
                     .groupBy({ it.first }, { it.second }).mapTo(usage) { (hour, tokens) -> Spend(account.provider, hour, tokens.sum(), account.name) }
                 ranOut += RanOut.join(members.flatMap { same -> same.flatMap { (book, t) -> book.ranOut(t.id) } }.map { it.copy(account = account.name) })
                 val stuck = recent.first().takeIf { recent.all { it.trouble != null } }
-                Line(account, members.map { it.first().second.id }, recent.firstNotNullOfOrNull { it.plan }, stuck?.trouble, stuck?.from)
+                Line(account, members.map { it.first().second.id }, recent.firstNotNullOfOrNull { it.plan }, stuck?.trouble, stuck?.from, recent.mapNotNull { it.from }.distinct())
             }
             val order = Account.orderOf(lines.map { it.account })
             return Ledger(lines.sortedWith(compareBy(order) { it.account }), history.all, usage.sortedBy { it.hour }, ranOut.sortedBy { it.at })
