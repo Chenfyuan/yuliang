@@ -28,6 +28,7 @@ import app.yuliang.model.WindowKind.FIVE_HOUR
 import app.yuliang.model.WindowKind.MONTH
 import app.yuliang.model.WindowKind.WEEK
 import kotlinx.datetime.TimeZone
+import app.yuliang.words.Wording
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -39,6 +40,8 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
 class ForecastTest {
+    private val zh = Wording.ZH
+
     private val sg = TimeZone.of("Asia/Singapore")
 
     /** 每 5 分钟一个点，匀速用到 [end]。 */
@@ -223,8 +226,8 @@ class ForecastTest {
         assertEquals(listOf(Triple(0, 360, StretchKind.GONE)), lane(reading(CLAUDE_CODE, FIVE_HOUR, 100.0, resetsIn = 30.minutes), reading(CLAUDE_CODE, WEEK, 100.0, resetsIn = 2.days)))
         assertEquals(listOf(Triple(0, 360, StretchKind.FREE)), lane(reading(CODEX, WEEK, 10.0, resetsIn = 2.days)))
         val t = Timeline.of(Overview.from(steady(78.0, 22.0, 86.minutes) + codex, NOW), NOW, sg)
-        assertEquals(listOf("Claude Code：15:20 用完，15:46 又能用", "Codex：接下来 6 小时都能用"), t.lanes.map { it.spoken })
-        assertEquals(listOf("16:00" to 100, "18:00" to 220, "20:00" to 340), t.ticks.map { it.text to minutes(it.at) })
+        assertEquals(listOf("Claude Code：15:20 用完，15:46 又能用", "Codex：接下来 6 小时都能用"), t.lanes.map { zh.lane(it, NOW, sg) })
+        assertEquals(listOf("16:00" to 100, "18:00" to 220, "20:00" to 340), t.ticks.map { zh.tick(it) to minutes(it.at) })
     }
 
     @Test fun trendDropsToZeroAndJumpsBackOnReset() {
@@ -237,8 +240,8 @@ class ForecastTest {
         )
         assertEquals(listOf(0.0 to 10.0, .6 to 10.0, .6 to 100.0, 1.0 to 100.0), points(listOf(old.copy(observedAt = NOW - 9.hours))))
         assertTrue(points(emptyList()).isEmpty())
-        assertEquals(listOf("06:00", "09:00", "12:00"), Trend.ticks(NOW - 10.hours, NOW, sg).map { it.text })
-        assertEquals(listOf("1/9", "1/10", "1/11", "1/12", "1/13", "1/14", "1/15"), Trend.ticks(NOW - 7.days, NOW, sg).map { it.text })
+        assertEquals(listOf("06:00", "09:00", "12:00"), Trend.ticks(NOW - 10.hours, NOW, sg).map(zh::tick))
+        assertEquals((9..15).map { "1 月 $it 日" }, Trend.ticks(NOW - 7.days, NOW, sg).map(zh::tick))
     }
 
     /** 一点没用过时，服务端给的重置时间是“现在起满一个窗口”，不是真的倒计时。 */
@@ -273,17 +276,16 @@ class ForecastTest {
         // NOW 是新加坡 1 月 15 日（周五）14:20
         val spends = listOf(s(CLAUDE_CODE, 1, 400), s(CODEX, 2, 100), s(CLAUDE_CODE, 24, 300), s(CLAUDE_CODE, 24 * 8, 200), s(CLAUDE_CODE, 12, 200))
         val week = UsageReport.of(spends, UsageRange.WEEK, NOW, sg)
-        assertEquals(listOf("周六", "周日", "周一", "周二", "周三", "周四", "今天"), week.bars.map { it.label })
+        assertEquals(listOf("周六", "周日", "周一", "周二", "周三", "周四", "今天"), week.bars.map { zh.barLabel(it, UsageRange.WEEK) })
         assertEquals(listOf(Account(CLAUDE_CODE), Account(CODEX)), week.accounts)
         assertEquals(1000L to 142L, week.total to week.dailyAverage)
         assertEquals(listOf(600L, 100L), week.bars.last().parts)
-        assertEquals("12:00 到 15:00" to "八成", week.busiest!!.text to UsageReport.tenths(week.busiest!!.share))
+        assertEquals("12:00 到 15:00" to "八成", week.busiest!!.let { zh.hours(it.from, it.to) to zh.share(it.share) })
         assertEquals(1200L, UsageReport.of(spends, UsageRange.MONTH, NOW, sg).total)
         val today = UsageReport.of(spends, UsageRange.TODAY, NOW, sg)
-        assertEquals(Triple(24, 700L, "13:00 到 14:00"), Triple(today.bars.size, today.total, today.bars[13].title))
+        assertEquals(Triple(24, 700L, "13:00 到 14:00"), Triple(today.bars.size, today.total, zh.barTitle(today.bars[13])))
         assertNull(UsageReport.of(emptyList(), UsageRange.WEEK, NOW, sg).busiest)
         assertEquals(7, UsageReport.of(SampleData.usage(NOW, sg), UsageRange.WEEK, NOW, sg).bars.count { it.total > 0 })
-        assertEquals(listOf("一成", "四成", "一半", "几乎全部"), listOf(.04, .41, .5, 1.0).map(UsageReport::tenths))
     }
 
     @Test fun countsEachTimeItRanOutOnce() {
@@ -301,21 +303,5 @@ class ForecastTest {
         assertEquals(AdviceKind.SWITCH_SOON to CODEX, o.advice.kind to o.advice.switchTo)
         assertEquals(listOf(22, 64, 41), o.tools.map { Format.percent(it.tightest!!.leftPercent!!) })
         assertEquals(2, o.balances.size)
-    }
-
-    @Test fun formatting() {
-        assertEquals("48 分钟", Format.duration(48.minutes))
-        assertEquals("1 小时 26 分", Format.duration(86.minutes))
-        assertEquals("2 小时", Format.duration(2.hours))
-        assertEquals("3 天", Format.duration(3.days + 5.hours))
-        assertEquals("1:06", Format.shortDuration(66.minutes))
-        assertEquals("15:46", Format.clock(NOW + 86.minutes, NOW, sg))
-        assertEquals("明天 00:20", Format.clock(NOW + 10.hours, NOW, sg))
-        assertEquals("周一 14:20 重置", Format.clock(NOW + 72.hours, NOW, sg, "重置"))
-        assertEquals("2 月 1 日重置", Format.clock(kotlin.time.Instant.parse("2027-02-01T00:00:00Z"), NOW, sg, "重置"))
-        assertEquals(listOf("今天 14:08", "昨天 14:20", "1 月 5 日 14:20"), listOf(12.minutes, 1.days, 10.days).map { Format.past(NOW - it, NOW, sg) })
-        assertEquals(listOf("9,321", "1.6 万", "159 万", "1,112 万", "1.2 亿"), listOf(9_321L, 16_000, 1_590_000, 11_120_000, 123_000_000).map(Format::tokens))
-        assertEquals("$12.40" to "¥36.80", Format.money(12.4, "USD") to Format.money(36.8, "CNY"))
-        assertEquals(listOf(22, 1, 0, 100), listOf(22.0, 0.4, 0.0, 100.0).map(Format::percent))
     }
 }

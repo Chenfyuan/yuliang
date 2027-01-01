@@ -1,6 +1,7 @@
 {
   "app.name": {"zh": "圆缺", "en": "Yuanque"},
   "app.tagline": {"zh": "额度还能用多久，一眼看到", "en": "Know how long your quota will last"},
+  "name.short": {"zh": "{provider} · {name}", "en": "{provider} · {name}", "note": "没起名字的只写 {provider}"},
   "provider.siliconflow": {"zh": "硅基流动", "en": "SiliconFlow", "note": "别的服务名两种语言一样"},
 
   "window.fiveHour.quota": {"zh": "5 小时额度", "en": "5-hour limit"},
@@ -44,6 +45,7 @@
   "headline.useFirst.detail": {"zh": "{names} 的额度暂时问不到。", "en": "Can't check {names} right now."},
   "headline.full.title": {"zh": "额度是满的", "en": "All full"},
   "headline.full.detail": {"zh": "还没开始用。用起来以后，这里会告诉你几点用完。", "en": "Nothing used yet. Once you start, you'll see when it runs out."},
+  "headline.idle.detail": {"zh": "{name} 的{quota}是满的，用了才计时。", "en": "{name}'s {quota} is full. The clock starts when you use it.", "note": "看的那个窗口还没开始计时，别的工具在用"},
   "headline.fine.title": {"zh": "额度够用", "en": "You have enough left"},
   "headline.fine.titleOne": {"zh": "{name} 够用", "en": "{name} has enough left"},
   "headline.fine.detail": {"zh": "{name} 的{quota}还剩 {left}%，按现在的速度撑得到重置。", "en": "{name} has {left}% of its {quota} left. At this pace, it lasts until the reset."},
@@ -75,6 +77,7 @@
   "timeline.title": {"zh": "接下来 6 小时", "en": "Next 6 hours"},
   "timeline.now": {"zh": "现在", "en": "Now"},
   "timeline.allFree": {"zh": "接下来 6 小时都能用", "en": "available for the next 6 hours"},
+  "timeline.spoken": {"zh": "{name}：{what}", "en": "{name}: {what}", "note": "读屏软件念的一整行，几段之间用“，”或 “, ”隔开"},
   "timeline.notBack": {"zh": "6 小时内回不来", "en": "not back within 6 hours"},
 
   "quota.left": {"zh": "剩 {left}%", "en": "{left}% left"},
@@ -154,6 +157,7 @@
   "usage.hours": {"zh": "{from} 到 {to}", "en": "{from} to {to}"},
   "usage.busiestToday": {"zh": "今天{share}的用量", "en": "{share} of today's tokens"},
   "usage.busiestShare": {"zh": "一天里{share}的用量", "en": "{share} of a day's tokens"},
+  "usage.tenths": {"zh": "一成|二成|三成|四成|一半|六成|七成|八成|九成|几乎全部", "en": "10%|20%|30%|40%|half|60%|70%|80%|90%|almost all"},
   "usage.byHour": {"zh": "每小时用了多少", "en": "Tokens by hour"},
   "usage.byDay": {"zh": "每天用了多少", "en": "Tokens by day"},
   "usage.noneToday": {"zh": "今天还没用", "en": "Nothing used today"},
@@ -218,5 +222,10 @@
   "sync.connected": {"zh": "已连上“{computer}”", "en": "Connected to “{computer}”"},
   "sync.error.code": {"zh": "这个码过期了，在电脑上换一个新的", "en": "This code has expired. Get a new one on your computer"},
   "sync.error.reach": {"zh": "连不上“{computer}”。看看它有没有睡着，手机和它是不是连着同一个 Wi-Fi", "en": "Can't reach “{computer}”. Check that it's awake and on the same Wi-Fi as this phone"},
+  "server.address.invalid": {"zh": "地址不对，要写成 https://example.com 这样", "en": "That address isn't valid. It should look like https://example.com"},
+  "server.address.public": {"zh": "外网的地址要用 https，不然传的内容别人看得到", "en": "Use https for an address on the internet, or others could read what's sent"},
+  "server.error.notFound": {"zh": "这个地址上没有圆缺后端，或者它太旧了", "en": "There's no Yuanque server at this address, or it needs an update"},
+  "server.error.disconnected": {"zh": "和后端断开了，要重新配对", "en": "Disconnected from the server. Pair it again"},
+  "server.error.status": {"zh": "后端出错了（{status}）", "en": "The server had a problem ({status})"},
   "sync.error.revoked": {"zh": "“{computer}”断开了这部手机，想再看要重新扫码", "en": "“{computer}” disconnected this phone. Scan a new code to connect again"}
 }

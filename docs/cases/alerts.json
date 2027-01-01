@@ -1,0 +1,468 @@
+{
+ "about": "一步一步给读数，看每一步该弹出哪几条提醒、写什么。记住哪一档提醒过的那份记录，从一步传到下一步。level：SOON 快用完，LOW 只剩 5%，OUT 用完了，BACK 回来了。",
+ "zone": "Asia/Singapore",
+ "cases": [
+  {
+   "name": "每一档只提醒一次，回来时再说一声",
+   "steps": [
+    {
+     "now": "2027-01-15T06:20:00Z",
+     "accounts": [
+      {
+       "provider": "CLAUDE_CODE",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:20:00Z", "usedPercent": 54.7, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:25:00Z", "usedPercent": 56.6417, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:30:00Z", "usedPercent": 58.5833, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:35:00Z", "usedPercent": 60.525, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 62.4667, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:45:00Z", "usedPercent": 64.4083, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:50:00Z", "usedPercent": 66.35, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:55:00Z", "usedPercent": 68.2917, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:00:00Z", "usedPercent": 70.2333, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:05:00Z", "usedPercent": 72.175, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:10:00Z", "usedPercent": 74.1167, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "usedPercent": 76.0583, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:20:00Z", "usedPercent": 78.0, "resetsAt": "2027-01-15T07:46:00Z"}
+       ]
+      },
+      {
+       "provider": "CODEX",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 12, "resetsAt": "2027-01-15T09:50:00Z"},
+        {"window": "WEEK", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 36, "resetsAt": "2027-01-18T06:20:00Z"}
+       ]
+      }
+     ]
+    },
+    {
+     "now": "2027-01-15T06:20:00Z",
+     "accounts": [
+      {
+       "provider": "CLAUDE_CODE",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:20:00Z", "usedPercent": 54.7, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:25:00Z", "usedPercent": 56.6417, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:30:00Z", "usedPercent": 58.5833, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:35:00Z", "usedPercent": 60.525, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 62.4667, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:45:00Z", "usedPercent": 64.4083, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:50:00Z", "usedPercent": 66.35, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:55:00Z", "usedPercent": 68.2917, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:00:00Z", "usedPercent": 70.2333, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:05:00Z", "usedPercent": 72.175, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:10:00Z", "usedPercent": 74.1167, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "usedPercent": 76.0583, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:20:00Z", "usedPercent": 78.0, "resetsAt": "2027-01-15T07:46:00Z"}
+       ]
+      },
+      {
+       "provider": "CODEX",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 12, "resetsAt": "2027-01-15T09:50:00Z"},
+        {"window": "WEEK", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 36, "resetsAt": "2027-01-18T06:20:00Z"}
+       ]
+      }
+     ]
+    },
+    {
+     "now": "2027-01-15T06:50:00Z",
+     "accounts": [
+      {
+       "provider": "CLAUDE_CODE",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:20:00Z", "usedPercent": 54.7, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:25:00Z", "usedPercent": 56.6417, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:30:00Z", "usedPercent": 58.5833, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:35:00Z", "usedPercent": 60.525, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 62.4667, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:45:00Z", "usedPercent": 64.4083, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:50:00Z", "usedPercent": 66.35, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:55:00Z", "usedPercent": 68.2917, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:00:00Z", "usedPercent": 70.2333, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:05:00Z", "usedPercent": 72.175, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:10:00Z", "usedPercent": 74.1167, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "usedPercent": 76.0583, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:20:00Z", "usedPercent": 78.0, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:50:00Z", "usedPercent": 96, "resetsAt": "2027-01-15T07:46:00Z"}
+       ]
+      },
+      {
+       "provider": "CODEX",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 12, "resetsAt": "2027-01-15T09:50:00Z"},
+        {"window": "WEEK", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 36, "resetsAt": "2027-01-18T06:20:00Z"}
+       ]
+      }
+     ]
+    },
+    {
+     "now": "2027-01-15T07:10:00Z",
+     "accounts": [
+      {
+       "provider": "CLAUDE_CODE",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:20:00Z", "usedPercent": 54.7, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:25:00Z", "usedPercent": 56.6417, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:30:00Z", "usedPercent": 58.5833, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:35:00Z", "usedPercent": 60.525, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 62.4667, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:45:00Z", "usedPercent": 64.4083, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:50:00Z", "usedPercent": 66.35, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:55:00Z", "usedPercent": 68.2917, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:00:00Z", "usedPercent": 70.2333, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:05:00Z", "usedPercent": 72.175, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:10:00Z", "usedPercent": 74.1167, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "usedPercent": 76.0583, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:20:00Z", "usedPercent": 78.0, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:50:00Z", "usedPercent": 96, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T07:10:00Z", "usedPercent": 100, "resetsAt": "2027-01-15T07:46:00Z"}
+       ]
+      },
+      {
+       "provider": "CODEX",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 12, "resetsAt": "2027-01-15T09:50:00Z"},
+        {"window": "WEEK", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 36, "resetsAt": "2027-01-18T06:20:00Z"}
+       ]
+      }
+     ]
+    },
+    {
+     "now": "2027-01-15T07:15:00Z",
+     "accounts": [
+      {
+       "provider": "CLAUDE_CODE",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:20:00Z", "usedPercent": 54.7, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:25:00Z", "usedPercent": 56.6417, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:30:00Z", "usedPercent": 58.5833, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:35:00Z", "usedPercent": 60.525, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 62.4667, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:45:00Z", "usedPercent": 64.4083, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:50:00Z", "usedPercent": 66.35, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:55:00Z", "usedPercent": 68.2917, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:00:00Z", "usedPercent": 70.2333, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:05:00Z", "usedPercent": 72.175, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:10:00Z", "usedPercent": 74.1167, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "usedPercent": 76.0583, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:20:00Z", "usedPercent": 78.0, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:50:00Z", "usedPercent": 96, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T07:10:00Z", "usedPercent": 100, "resetsAt": "2027-01-15T07:46:00Z"}
+       ]
+      },
+      {
+       "provider": "CODEX",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 12, "resetsAt": "2027-01-15T09:50:00Z"},
+        {"window": "WEEK", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 36, "resetsAt": "2027-01-18T06:20:00Z"}
+       ]
+      }
+     ]
+    },
+    {
+     "now": "2027-01-15T07:50:00Z",
+     "accounts": [
+      {
+       "provider": "CLAUDE_CODE",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:20:00Z", "usedPercent": 54.7, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:25:00Z", "usedPercent": 56.6417, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:30:00Z", "usedPercent": 58.5833, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:35:00Z", "usedPercent": 60.525, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 62.4667, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:45:00Z", "usedPercent": 64.4083, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:50:00Z", "usedPercent": 66.35, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:55:00Z", "usedPercent": 68.2917, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:00:00Z", "usedPercent": 70.2333, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:05:00Z", "usedPercent": 72.175, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:10:00Z", "usedPercent": 74.1167, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "usedPercent": 76.0583, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:20:00Z", "usedPercent": 78.0, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:50:00Z", "usedPercent": 96, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T07:10:00Z", "usedPercent": 100, "resetsAt": "2027-01-15T07:46:00Z"}
+       ]
+      },
+      {
+       "provider": "CODEX",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 12, "resetsAt": "2027-01-15T09:50:00Z"},
+        {"window": "WEEK", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 36, "resetsAt": "2027-01-18T06:20:00Z"}
+       ]
+      }
+     ]
+    }
+   ],
+   "expect": [
+    [
+     {
+      "account": "CLAUDE_CODE",
+      "window": "FIVE_HOUR",
+      "level": "SOON",
+      "says": {
+       "zh": ["Claude Code 快用完了", "5 小时额度剩 22%，照现在的速度 15:16 用完，15:46 重置。中间可以先换 Codex。"],
+       "en": ["Claude Code is running low", "5-hour limit: 22% left. At this pace, it runs out at 15:16. Resets at 15:46. You can use Codex in between."]
+      }
+     }
+    ],
+    [],
+    [
+     {
+      "account": "CLAUDE_CODE",
+      "window": "FIVE_HOUR",
+      "level": "LOW",
+      "says": {
+       "zh": ["Claude Code 只剩 4% 了", "5 小时额度剩 4%，照现在的速度 14:57 用完，15:46 重置。中间可以先换 Codex。"],
+       "en": ["Claude Code: only 4% left", "5-hour limit: 4% left. At this pace, it runs out at 14:57. Resets at 15:46. You can use Codex in between."]
+      }
+     }
+    ],
+    [
+     {
+      "account": "CLAUDE_CODE",
+      "window": "FIVE_HOUR",
+      "level": "OUT",
+      "says": {"zh": ["Claude Code 用完了", "5 小时额度用完了，15:46 重置。可以先换 Codex。"], "en": ["Claude Code is out", "5-hour limit used up. Resets at 15:46. You can use Codex for now."]}
+     }
+    ],
+    [],
+    [
+     {
+      "account": "CLAUDE_CODE",
+      "window": "FIVE_HOUR",
+      "level": "BACK",
+      "says": {"zh": ["Claude Code 额度回来了", "5 小时额度已重置，可以接着用。"], "en": ["Claude Code is back", "Your 5-hour limit has reset. Carry on where you left off."]}
+     }
+    ]
+   ]
+  },
+  {
+   "name": "剩得还多，用得再快也先不说",
+   "steps": [
+    {
+     "now": "2027-01-15T06:20:00Z",
+     "accounts": [
+      {
+       "provider": "CLAUDE_CODE",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:12:00Z", "usedPercent": 2, "resetsAt": "2027-01-15T11:00:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:19:00Z", "usedPercent": 20, "resetsAt": "2027-01-15T11:00:00Z"}
+       ]
+      }
+     ]
+    }
+   ],
+   "expect": [[]]
+  },
+  {
+   "name": "没用完过的，重置了不打扰",
+   "steps": [
+    {
+     "now": "2027-01-15T06:20:00Z",
+     "accounts": [
+      {
+       "provider": "CLAUDE_CODE",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:20:00Z", "usedPercent": 54.7, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:25:00Z", "usedPercent": 56.6417, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:30:00Z", "usedPercent": 58.5833, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:35:00Z", "usedPercent": 60.525, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 62.4667, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:45:00Z", "usedPercent": 64.4083, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:50:00Z", "usedPercent": 66.35, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:55:00Z", "usedPercent": 68.2917, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:00:00Z", "usedPercent": 70.2333, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:05:00Z", "usedPercent": 72.175, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:10:00Z", "usedPercent": 74.1167, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "usedPercent": 76.0583, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:20:00Z", "usedPercent": 78.0, "resetsAt": "2027-01-15T07:46:00Z"}
+       ]
+      },
+      {
+       "provider": "CODEX",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 12, "resetsAt": "2027-01-15T09:50:00Z"},
+        {"window": "WEEK", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 36, "resetsAt": "2027-01-18T06:20:00Z"}
+       ]
+      }
+     ]
+    },
+    {
+     "now": "2027-01-15T07:55:00Z",
+     "accounts": [
+      {
+       "provider": "CLAUDE_CODE",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:20:00Z", "usedPercent": 54.7, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:25:00Z", "usedPercent": 56.6417, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:30:00Z", "usedPercent": 58.5833, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:35:00Z", "usedPercent": 60.525, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 62.4667, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:45:00Z", "usedPercent": 64.4083, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:50:00Z", "usedPercent": 66.35, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:55:00Z", "usedPercent": 68.2917, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:00:00Z", "usedPercent": 70.2333, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:05:00Z", "usedPercent": 72.175, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:10:00Z", "usedPercent": 74.1167, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "usedPercent": 76.0583, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:20:00Z", "usedPercent": 78.0, "resetsAt": "2027-01-15T07:46:00Z"}
+       ]
+      },
+      {
+       "provider": "CODEX",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 12, "resetsAt": "2027-01-15T09:50:00Z"},
+        {"window": "WEEK", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 36, "resetsAt": "2027-01-18T06:20:00Z"}
+       ]
+      }
+     ]
+    }
+   ],
+   "expect": [
+    [
+     {
+      "account": "CLAUDE_CODE",
+      "window": "FIVE_HOUR",
+      "level": "SOON",
+      "says": {
+       "zh": ["Claude Code 快用完了", "5 小时额度剩 22%，照现在的速度 15:16 用完，15:46 重置。中间可以先换 Codex。"],
+       "en": ["Claude Code is running low", "5-hour limit: 22% left. At this pace, it runs out at 15:16. Resets at 15:46. You can use Codex in between."]
+      }
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "name": "一下跳过好几档，只说最新的",
+   "steps": [
+    {
+     "now": "2027-01-15T06:20:00Z",
+     "accounts": [
+      {
+       "provider": "CLAUDE_CODE",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:50:00Z", "usedPercent": 30, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:19:00Z", "usedPercent": 100, "resetsAt": "2027-01-15T07:46:00Z"}
+       ]
+      }
+     ]
+    }
+   ],
+   "expect": [
+    [
+     {
+      "account": "CLAUDE_CODE",
+      "window": "FIVE_HOUR",
+      "level": "OUT",
+      "says": {"zh": ["Claude Code 用完了", "5 小时额度用完了，15:46 重置。"], "en": ["Claude Code is out", "5-hour limit used up. Resets at 15:46."]}
+     }
+    ]
+   ]
+  },
+  {
+   "name": "没有别的可换，也说不出几点用完",
+   "steps": [
+    {
+     "now": "2027-01-15T06:20:00Z",
+     "accounts": [{"provider": "CODEX", "readings": [{"window": "WEEK", "observedAt": "2027-01-15T06:19:00Z", "usedPercent": 96.5, "resetsAt": "2027-01-22T03:20:00Z"}]}]
+    }
+   ],
+   "expect": [
+    [
+     {
+      "account": "CODEX",
+      "window": "WEEK",
+      "level": "LOW",
+      "says": {"zh": ["Codex 只剩 3% 了", "每周额度剩 3%，1 月 22 日重置。"], "en": ["Codex: only 3% left", "Weekly limit: 3% left. Resets on Jan 22."]}
+     }
+    ]
+   ]
+  },
+  {
+   "name": "几个账户各算各的",
+   "steps": [
+    {
+     "now": "2027-01-15T06:20:00Z",
+     "accounts": [
+      {
+       "provider": "CLAUDE_CODE",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:20:00Z", "usedPercent": 54.7, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:25:00Z", "usedPercent": 56.6417, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:30:00Z", "usedPercent": 58.5833, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:35:00Z", "usedPercent": 60.525, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 62.4667, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:45:00Z", "usedPercent": 64.4083, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:50:00Z", "usedPercent": 66.35, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:55:00Z", "usedPercent": 68.2917, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:00:00Z", "usedPercent": 70.2333, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:05:00Z", "usedPercent": 72.175, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:10:00Z", "usedPercent": 74.1167, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "usedPercent": 76.0583, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:20:00Z", "usedPercent": 78.0, "resetsAt": "2027-01-15T07:46:00Z"}
+       ]
+      },
+      {
+       "provider": "CLAUDE_CODE",
+       "name": "公司",
+       "readings": [{"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:18:00Z", "usedPercent": 12.5, "resetsAt": "2027-01-15T11:20:00Z"}]
+      }
+     ]
+    },
+    {
+     "now": "2027-01-15T06:21:00Z",
+     "accounts": [
+      {
+       "provider": "CLAUDE_CODE",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:20:00Z", "usedPercent": 54.7, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:25:00Z", "usedPercent": 56.6417, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:30:00Z", "usedPercent": 58.5833, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:35:00Z", "usedPercent": 60.525, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:40:00Z", "usedPercent": 62.4667, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:45:00Z", "usedPercent": 64.4083, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:50:00Z", "usedPercent": 66.35, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:55:00Z", "usedPercent": 68.2917, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:00:00Z", "usedPercent": 70.2333, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:05:00Z", "usedPercent": 72.175, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:10:00Z", "usedPercent": 74.1167, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:15:00Z", "usedPercent": 76.0583, "resetsAt": "2027-01-15T07:46:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:20:00Z", "usedPercent": 78.0, "resetsAt": "2027-01-15T07:46:00Z"}
+       ]
+      },
+      {
+       "provider": "CLAUDE_CODE",
+       "name": "公司",
+       "readings": [
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:18:00Z", "usedPercent": 12.5, "resetsAt": "2027-01-15T11:20:00Z"},
+        {"window": "FIVE_HOUR", "observedAt": "2027-01-15T06:21:00Z", "usedPercent": 96, "resetsAt": "2027-01-15T11:20:00Z"}
+       ]
+      }
+     ]
+    }
+   ],
+   "expect": [
+    [
+     {
+      "account": "CLAUDE_CODE",
+      "window": "FIVE_HOUR",
+      "level": "SOON",
+      "says": {
+       "zh": ["Claude Code 快用完了", "5 小时额度剩 22%，照现在的速度 15:16 用完，15:46 重置。中间可以先换 Claude Code · 公司。"],
+       "en": ["Claude Code is running low", "5-hour limit: 22% left. At this pace, it runs out at 15:16. Resets at 15:46. You can use Claude Code · 公司 in between."]
+      }
+     }
+    ],
+    [
+     {
+      "account": "CLAUDE_CODE/公司",
+      "window": "FIVE_HOUR",
+      "level": "LOW",
+      "says": {"zh": ["Claude Code · 公司 只剩 4% 了", "5 小时额度剩 4%，19:20 重置。"], "en": ["Claude Code · 公司: only 4% left", "5-hour limit: 4% left. Resets at 19:20."]}
+     }
+    ]
+   ]
+  }
+ ]
+}

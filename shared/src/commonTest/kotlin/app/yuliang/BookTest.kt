@@ -5,6 +5,7 @@ import app.yuliang.model.Account
 import app.yuliang.model.Book
 import app.yuliang.model.BookData
 import app.yuliang.model.Ledger
+import app.yuliang.model.NameProblem
 import app.yuliang.model.Provider.CLAUDE_CODE
 import app.yuliang.model.Provider.CODEX
 import app.yuliang.model.Tracked
@@ -104,7 +105,9 @@ class BookTest {
     @Test fun nameRules() {
         assertEquals("公司" to null, Tracked.clean("  公司 ") to Tracked.clean("  "))
         assertNull(Tracked.problemWith("公司", listOf(null, "家里")))
-        assertEquals("已经有一个叫“公司”的了", Tracked.problemWith(" 公司 ", listOf("公司")))
-        assertEquals("名字最多 12 个字", Tracked.problemWith("一二三四五六七八九十一二三", emptyList()))
+        assertEquals(NameProblem.NEEDED, Tracked.problemWith("  ", listOf(null)))
+        assertNull(Tracked.problemWith("", emptyList(), first = true))
+        assertEquals(NameProblem.TAKEN, Tracked.problemWith(" 公司 ", listOf("公司")))
+        assertEquals(NameProblem.TOO_LONG, Tracked.problemWith("一二三四五六七八九十一二三", emptyList()))
     }
 }

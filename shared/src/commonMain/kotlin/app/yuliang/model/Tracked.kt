@@ -9,7 +9,7 @@ import kotlinx.serialization.encoding.Encoder
 import kotlin.random.Random
 import kotlin.time.Instant
 
-/** 现在为什么读不到。能读到时没有这一项。 */
+/** 现在为什么读不到。能读到时没有这一项。在别的设备上怎么说，见 [app.yuliang.words.Wording.troubleThere]。 */
 @Serializable(TroubleSerializer::class)
 enum class Trouble {
     /** Claude Code 正在用别家的供应商，订阅额度问不到，额度没有丢。 */
@@ -20,21 +20,7 @@ enum class Trouble {
     BAD_KEY,
     /** 登录的账号没有订阅套餐，按量付费。 */
     NO_PLAN,
-    FAILED;
-
-    /** 在别的设备上看时该怎么说。[computer] 是出问题的那台电脑，不知道就说“电脑”。 */
-    fun elsewhere(computer: String?): String {
-        val there = computer?.let { "“$it”" } ?: "电脑"
-        return when (this) {
-            OTHER_PROVIDER -> "在${there}上切回官方登录就恢复"
-            SIGNED_OUT -> "要在${there}上重新登录"
-            NOT_INSTALLED -> "要在${there}上装好"
-            TOO_OLD -> "要在${there}上更新"
-            BAD_KEY -> "要在${there}上换一个 Key"
-            NO_PLAN -> "这个账号没有订阅额度"
-            FAILED -> "暂时读不到，会自动再试"
-        }
-    }
+    FAILED,
 }
 
 /** 更新的版本可能会多出几种原因，认不出的当成“其他原因”，不能因此丢掉整个账户。 */
@@ -68,16 +54,20 @@ data class Tracked(
         /** 名字去掉两头的空格，空的当没起。 */
         fun clean(name: String): String? = name.trim().ifEmpty { null }
 
-        /** 名字能不能用。返回 null 表示可以，[others] 是同一家的其他名字。 */
-        fun problemWith(name: String, others: List<String?>): String? = clean(name).let {
+        /** 名字能不能用，返回 null 表示可以。[others] 是同一家的其他名字；[first] 是这家的第一个账户，可以不起名字。 */
+        fun problemWith(name: String, others: List<String?>, first: Boolean = false): NameProblem? = clean(name).let {
             when {
-                it != null && it.length > 12 -> "名字最多 12 个字"
-                it != null && it in others -> "已经有一个叫“$it”的了"
+                it == null -> if (first) null else NameProblem.NEEDED
+                it.length > 12 -> NameProblem.TOO_LONG
+                it in others -> NameProblem.TAKEN
                 else -> null
             }
         }
     }
 }
+
+/** [NEEDED] 是再加的账户必须起名字。 */
+enum class NameProblem { NEEDED, TOO_LONG, TAKEN }
 
 /** 存盘和同步用的读数：只写账户的编号，服务和名字在账户名单里。 */
 @Serializable
