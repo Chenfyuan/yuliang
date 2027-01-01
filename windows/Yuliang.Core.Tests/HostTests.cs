@@ -83,6 +83,18 @@ public sealed class HostTests : IDisposable
         Assert.Equal(["claude-settings-backup.json"], Directory.GetFiles(_home.Dir).Select(Path.GetFileName));
     }
 
+    /// <summary>没装 Git 的 Windows 上，状态栏命令是 PowerShell 写的。</summary>
+    [Fact]
+    public async Task KeepsPowerShellStatusLineWithoutGitBash()
+    {
+        if (!Windows) return;
+        File.WriteAllText(_settings, """{"statusLine":{"type":"command","command":"$j = [Console]::In.ReadToEnd() | ConvertFrom-Json; Write-Output \"id: $($j.session_id)\""}}""");
+        await _setup.Connect();
+        Environment.SetEnvironmentVariable("CLAUDE_CODE_GIT_BASH_PATH", "none");
+        try { Assert.Equal("id: s\n", await StatusLine(Shells().Last())); }
+        finally { Environment.SetEnvironmentVariable("CLAUDE_CODE_GIT_BASH_PATH", null); }
+    }
+
     [Theory]
     [InlineData("{ // 注释\n \"a\": 1 }")]
     [InlineData("""{"statusLine":{},"statusLine":{}}""")]

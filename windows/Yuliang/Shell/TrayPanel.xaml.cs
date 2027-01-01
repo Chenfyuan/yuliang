@@ -62,10 +62,11 @@ public sealed partial class TrayPanel : Window
         var area = DisplayArea.GetFromPoint(point, DisplayAreaFallback.Primary).WorkArea;
         AppWindow.Move(new(area.X, area.Y));
         var scale = Native.GetDpiForWindow(_handle) / 96.0;
-        Body.Measure(new(360, double.PositiveInfinity));
+        // 第一次显示之前还没排过版，先给个大概，排完版会再摆一次
+        var content = Body.ActualHeight > 0 ? Body.ActualHeight : 400;
         var margin = (int)(Margin * scale);
         var width = (int)Math.Ceiling(360 * scale);
-        var height = Math.Min((int)Math.Ceiling(Body.DesiredSize.Height * scale), area.Height - 2 * margin);
+        var height = Math.Min((int)Math.Ceiling(content * scale), area.Height - 2 * margin);
         var x = Math.Clamp((_icon is null ? area.X + area.Width : point.X) - width / 2, area.X + margin, area.X + area.Width - margin - width);
         // 任务栏在上面时贴着上边
         var y = _icon is not null && point.Y < area.Y ? area.Y + margin : area.Y + area.Height - margin - height;
