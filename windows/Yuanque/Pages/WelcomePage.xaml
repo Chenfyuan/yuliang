@@ -3,6 +3,7 @@
     x:Class="Yuanque.Pages.WelcomePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:w="using:Yuanque.Shell"
     xmlns:controls="using:Yuanque.Controls"
     xmlns:shell="using:Yuanque.Shell">
     <ScrollViewer>
@@ -26,7 +27,7 @@
             <TextBlock
                 AutomationProperties.HeadingLevel="Level1"
                 Style="{StaticResource TitleTextBlockStyle}"
-                Text="额度还能用多久，一眼看到"
+                Text="{w:Say Key=app.tagline}"
                 TextWrapping="Wrap" />
             <TextBlock
                 x:Name="Found"
@@ -46,7 +47,7 @@
                 Margin="0,16,0,8"
                 AutomationProperties.HeadingLevel="Level2"
                 Style="{StaticResource BodyStrongTextBlockStyle}"
-                Text="还用别的吗" />
+                Text="{w:Say Key=page.more}" />
             <controls:CardGrid
                 x:Name="More"
                 Gap="8"
@@ -59,9 +60,9 @@
                 <Button
                     x:Name="EnterButton"
                     Click="OnEnter"
-                    Content="进入概览"
+                    Content="{w:Say Key=button.enter}"
                     Style="{StaticResource AccentButtonStyle}" />
-                <Button Click="OnSample" Content="先用示例数据看看" />
+                <Button Click="OnSample" Content="{w:Say Key=button.trySample}" />
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

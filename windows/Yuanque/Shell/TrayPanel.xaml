@@ -3,14 +3,15 @@
     x:Class="Yuanque.Shell.TrayPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:w="using:Yuanque.Shell"
     xmlns:controls="using:Yuanque.Controls"
     xmlns:shell="using:Yuanque.Shell"
-    Title="圆缺面板">
+    Title="{w:Say Key=tray.panel}">
     <!--  点开就用、点别处就收的面板，规范要求用亚克力  -->
     <Window.SystemBackdrop>
         <DesktopAcrylicBackdrop />
     </Window.SystemBackdrop>
-    <ScrollViewer x:Name="Root" Language="zh-Hans">
+    <ScrollViewer x:Name="Root">
         <ScrollViewer.KeyboardAccelerators>
             <KeyboardAccelerator Key="Escape" Invoked="OnEscape" />
         </ScrollViewer.KeyboardAccelerators>
@@ -102,27 +103,27 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <HyperlinkButton Click="OnOpen" Content="打开圆缺" />
+                <HyperlinkButton Click="OnOpen" Content="{w:Say Key=tray.open}" />
                 <StackPanel
                     Grid.Column="1"
                     Orientation="Horizontal"
                     Spacing="4">
                     <Button
                         VerticalAlignment="Center"
-                        AutomationProperties.Name="刷新"
+                        AutomationProperties.Name="{w:Say Key=button.refresh}"
                         Background="Transparent"
                         BorderThickness="0"
                         Click="OnRefresh"
-                        ToolTipService.ToolTip="刷新">
+                        ToolTipService.ToolTip="{w:Say Key=button.refresh}">
                         <FontIcon FontSize="16" Glyph="&#xE72C;" />
                     </Button>
                     <Button
                         VerticalAlignment="Center"
-                        AutomationProperties.Name="设置"
+                        AutomationProperties.Name="{w:Say Key=page.settings}"
                         Background="Transparent"
                         BorderThickness="0"
                         Click="OnSettings"
-                        ToolTipService.ToolTip="设置">
+                        ToolTipService.ToolTip="{w:Say Key=page.settings}">
                         <FontIcon FontSize="16" Glyph="&#xE713;" />
                     </Button>
                 </StackPanel>

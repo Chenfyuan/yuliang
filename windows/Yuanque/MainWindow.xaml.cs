@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Navigation;
 using Windows.Graphics;
 using WinRT.Interop;
 using Yuanque.Host;
+using Yuanque.Model;
 using Yuanque.Pages;
 using Yuanque.Shell;
 
@@ -21,6 +22,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Root.Language = Words.Tag;
         _handle = WindowNative.GetWindowHandle(this);
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -106,7 +108,7 @@ public sealed partial class MainWindow : Window
 
     private void OnNavigationLoaded(object sender, RoutedEventArgs e)
     {
-        if (Navigation.SettingsItem is NavigationViewItem settings) settings.Content = "设置";
+        if (Navigation.SettingsItem is NavigationViewItem settings) settings.Content = Words.Say("page.settings");
         ShowAccounts();
         if (Pages.Content is null) GoHome();
         else Select();

@@ -53,18 +53,18 @@ public sealed partial class AccountPage : Page
         ShowSwitch.IsOn = state.Config.Shows(_who);
         AlertSwitch.IsOn = !state.Config.Muted.Contains(_who);
         AlertSwitch.IsEnabled = state.Config.Alerts;
-        AlertCard.Description = state.Config.Alerts ? "" : "设置里把提醒整个关掉了";
+        AlertCard.Description = state.Config.Alerts ? "" : Words.Say("account.alertsOff");
         AlertCard.Visibility = Shown(!Account.IsPrepaid);
         var here = Account.Here;
-        var computers = Account.Computers.Count == 0 ? "" : $"“{string.Join("”“", Account.Computers)}”";
+        var computers = Words.Names(Account.Computers.Select(c => $"“{c}”"));
         NameCard.Visibility = Shown(here is not null && _who.Provider.CanRepeat());
-        NameCard.Description = _who.Name == "" ? "没起名字。有几个账户时，起个名字好分开" : computers == "" ? _who.Name : $"{_who.Name}。{computers}上也有它，改名要在那边也改一次";
+        NameCard.Description = _who.Name == "" ? Words.Say("account.noName") : computers == "" ? _who.Name : Words.Say("account.nameElsewhere", ("name", _who.Name), ("computers", computers));
         KeyCard.Visibility = Shown(here is not null && _who.Provider.IsKeyed());
-        KeyCard.Description = _who.Provider.HasRegions() ? $"{(here?.Global == true ? "国际版" : "国内版")}，加密后存在这台电脑上" : "加密后存在这台电脑上";
+        KeyCard.Description = _who.Provider.HasRegions() ? Words.Say("account.keyStoredRegion", ("region", Words.Say(here?.Global == true ? "account.key.global" : "account.key.cn"))) : Words.Say("account.keyStored");
         RemoveCard.Visibility = Shown(here is not null);
-        RemoveCard.Description = _who.Provider.IsKeyed() ? "删掉这台电脑上存的 Key 和它的历史" : here?.Dir is null ? "不再读它的额度，随时能在“添加账户”里加回来" : "退出这个账号的登录，删掉它的历史";
+        RemoveCard.Description = Words.Say(_who.Provider.IsKeyed() ? "account.removeNote.key" : here?.Dir is null ? "account.removeNote.first" : "account.removeNote.extra");
         From.Visibility = Shown(here is null && computers != "");
-        From.Text = $"这个账户在{computers}上，是同步过来的。";
+        From.Text = Words.Say("account.from", ("computers", computers));
         ShowLines(state);
     }
 
@@ -79,9 +79,9 @@ public sealed partial class AccountPage : Page
         var points = kind is null ? [] : Trend.Of(state.Of(_who).Where(r => r.Window == kind), from, now);
         TrendCard.Visibility = Shown(points.Count > 2);
         if (points.Count <= 2) return;
-        var (name, span) = (Headline.Of(kind!.Value), kind == WindowKind.FiveHour ? "过去 12 小时" : "过去 7 天");
-        TrendTitle.Text = $"{name}，{span}";
-        Chart.Show(new TrendLine[] { new(points, "Trend") }, Trend.Ticks(from, now), $"{name}{span}的走势，从 {Format.Percent(points[0].Left)}% 到现在的 {Format.Percent(points[^1].Left)}%");
+        var (name, span) = (Words.Cap(kind!.Value.Quota()), Words.Say(kind == WindowKind.FiveHour ? "trend.hours" : "trend.days"));
+        TrendTitle.Text = Words.Say("trend.title", ("quota", name), ("span", span));
+        Chart.Show(new TrendLine[] { new(points, "Trend") }, Trend.Ticks(from, now), Words.Say("trend.spoken", ("quota", name), ("span", span), ("from", Format.Percent(points[0].Left)), ("to", Format.Percent(points[^1].Left))));
     }
 
     /// <summary>状态栏只有终端版会运行。没装终端版、也没接过的人看不到这几行。</summary>
@@ -100,7 +100,7 @@ public sealed partial class AccountPage : Page
             {
                 var button = new Button();
                 button.Click += (_, _) => Connect(button, distro);
-                Lines.Children.Add(new SettingsCard { Tag = distro, Header = distro is null ? "终端状态栏" : $"终端状态栏（WSL：{distro}）", HeaderIcon = new FontIcon { Glyph = "\uE756" }, Content = button });
+                Lines.Children.Add(new SettingsCard { Tag = distro, Header = distro is null ? Words.Say("line.title") : Words.Say("line.titleWsl", ("distro", distro)), HeaderIcon = new FontIcon { Glyph = "\uE756" }, Content = button });
             }
         }
         for (var i = 0; i < lines.Count; i++)
@@ -109,13 +109,13 @@ public sealed partial class AccountPage : Page
             var button = (Button)card.Content;
             card.Description = (lines[i].State, state.StatusLine) switch
             {
-                (ClaudeState.Connected, StatusLine.Working) => "已接入",
-                (ClaudeState.Connected, StatusLine.NoLimits) => "已接入，运行过，但没收到额度。只有 Pro、Max 和 Ultra 订阅有，要等它回完一条消息",
-                (ClaudeState.Connected, _) => "已接入，还没运行过。只有终端版会运行它，桌面 App 和 VS Code 不会",
-                (ClaudeState.Broken, _) => "它的 settings.json 不是有效的 JSON，先修好再接入",
-                _ => "可选。在终端里用的时候实时更新，你原来的状态栏照常显示",
+                (ClaudeState.Connected, StatusLine.Working) => Words.Say("line.on"),
+                (ClaudeState.Connected, StatusLine.NoLimits) => Words.Say("line.onNoLimits"),
+                (ClaudeState.Connected, _) => Words.Say("line.onNever"),
+                (ClaudeState.Broken, _) => Words.Say("line.broken"),
+                _ => Words.Say("line.off"),
             };
-            button.Content = lines[i].State == ClaudeState.Connected ? "断开" : "接入";
+            button.Content = Words.Say(lines[i].State == ClaudeState.Connected ? "button.disconnect" : "button.connect");
             button.Visibility = Shown(lines[i].State is ClaudeState.Connected or ClaudeState.Ready);
             AutomationProperties.SetName(button, $"{button.Content} {card.Header}");
         }
@@ -156,22 +156,22 @@ public sealed partial class AccountPage : Page
         var name = _who.Name;
         Task<string?> Save(string text) { name = text.Trim(); return Task.FromResult(_engine.Rename(here.Id, text)); }
         // 名字变了，这一页也要换成新名字的
-        if (await NameDialog.Ask($"给 {_who.Provider.Name()} 起名字", "保存", name, "最多 12 个字。历史和设置都跟着走。", Save, XamlRoot) && name != _who.Name) App.Current.ShowAccount(new(_who.Provider, name));
+        if (await NameDialog.Ask(Words.Say("account.nameTitle", ("provider", _who.Provider.Name())), Words.Say("button.save"), name, Words.Say("account.nameHint"), Save, XamlRoot) && name != _who.Name) App.Current.ShowAccount(new(_who.Provider, name));
     }
 
     private async void OnRemove(object sender, RoutedEventArgs e)
     {
         var sure = new ContentDialog
         {
-            Title = $"移除 {Account.Name}？",
+            Title = Words.Say("account.remove.title", ("name", Account.Name)),
             Content = new TextBlock
             {
                 TextWrapping = TextWrapping.Wrap,
-                Text = _who.Provider.IsKeyed() ? "这台电脑上存的 Key 和它的历史会删掉，想加回来要再填一次。"
-                    : Account.Here?.Dir is null ? $"它的历史会删掉。{_who.Provider.Name()} 本身不受影响，登录也还在。" : $"会退出“{_who.Name}”的登录，并删掉圆缺里它的历史。你平时用的那个不受影响。",
+                Text = _who.Provider.IsKeyed() ? Words.Say("account.remove.key")
+                    : Account.Here?.Dir is null ? Words.Say("account.remove.first", ("provider", _who.Provider.Name())) : Words.Say("account.remove.extra", ("name", _who.Name)),
             },
-            PrimaryButtonText = "移除",
-            CloseButtonText = "取消",
+            PrimaryButtonText = Words.Say("button.remove"),
+            CloseButtonText = Words.Say("button.cancel"),
             DefaultButton = ContentDialogButton.Close,
             Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
             XamlRoot = XamlRoot,

@@ -74,7 +74,8 @@ function Save-Window([IntPtr]$h, [string]$Name, [int]$Around = 0) {
   Save-Area ($r.L - $Around) ($r.T - $Around) ($r.Rt - $r.L + 2 * $Around) ($r.B - $r.T + 2 * $Around) $Name
   "$Name：$($r.Rt - $r.L) x $($r.B - $r.T)"
 }
-function Main-Window { $h = [W]::FindWindowW('WinUIDesktopWin32WindowClass', '圆缺'); if ($h -ne 0 -and [W]::IsWindowVisible($h)) { $h } }
+$Title = '圆缺'
+function Main-Window { $h = [W]::FindWindowW('WinUIDesktopWin32WindowClass', $Title); if ($h -ne 0 -and [W]::IsWindowVisible($h)) { $h } }
 function Find-Element([IntPtr]$h, [string]$Name, $Type) {
   $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
   $c = [System.Windows.Automation.AndCondition]::new(
@@ -92,14 +93,14 @@ function Select-Account([IntPtr]$h, [string]$Name) {
   $item = Wait-For {
     $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
     $c = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $Types::ListItem)
-    $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $c) | Where-Object { $_.Current.Name -match "^$Name(，|$)" } | Select-Object -First 1
+    $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $c) | Where-Object { $_.Current.Name -match "^$Name(，|, |$)" } | Select-Object -First 1
   } "导航里的账户 $Name"
   $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
   Start-Sleep -Milliseconds 700
 }
 # 窄窗口里导航收起来了，先点菜单按钮
 function Select-Page-Narrow([IntPtr]$h, [string]$Name) {
-  Press $h '切换导航'
+  Press $h ($Title -eq '圆缺' ? '切换导航' : 'Toggle Navigation')
   Select-Page $h $Name
   Start-Sleep -Milliseconds 500
 }
@@ -126,7 +127,7 @@ function Test-Layout([IntPtr]$h, [string]$Name) {
     $c = $e.Current; $b = $c.BoundingRectangle
     if ($b.IsEmpty -or $c.IsOffscreen -or $b.Width -le 0) { continue }
     # 鼠标正好停在按钮上时冒出来的提示，不算布局
-    if ($b.Y -lt $r.T -or $c.Name -eq '刷新 (F5)') { continue }
+    if ($b.Y -lt $r.T -or $c.Name -in '刷新 (F5)', 'Refresh (F5)') { continue }
     [pscustomobject]@{ Type = $c.ControlType.ProgrammaticName -replace 'ControlType.', ''; Name = $c.Name; X = [int]($b.X - $r.L); Y = [int]($b.Y - $r.T); W = [int]$b.Width; H = [int]$b.Height; Focus = $c.IsKeyboardFocusable }
   }
   "== 布局：$Name（$($r.Rt - $r.L) x $($r.B - $r.T)）"
@@ -204,6 +205,65 @@ console.log(JSON.stringify({type: 'assistant', message: {content: []}, ...(login
   "@node `"%~dp0claude.js`" %*" | Set-Content -Encoding ascii "$Bin\claude.cmd"
 }
 
+# 英文界面里不该剩下中文，只有“简体中文”这个选项例外
+function Test-English([IntPtr]$h, [string]$Name, [switch]$Dialog) {
+  Start-Sleep -Milliseconds 300
+  $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
+  foreach ($e in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+    $t = $e.Current.Name
+    if ($t -match '[\u4e00-\u9fff，。：；、（）]' -and $t -ne '简体中文') { Bad "$Name：英文界面里有中文：$t" }
+  }
+  Save-Window $h $Name
+  # 弹窗盖在页面上，底下的字还在，位置重叠是正常的
+  if (-not $Dialog) { Test-Layout $h $Name }
+}
+# 宽一遍，窄一遍
+function Test-Both([IntPtr]$h, [string]$Name) {
+  Test-English $h $Name
+  [void][W]::SetWindowPos($h, 0, 200, 80, 440, 860, 4); Start-Sleep -Milliseconds 500
+  Test-English $h "$Name-窄"
+  [void][W]::SetWindowPos($h, 0, 200, 80, 1100, 760, 4); Start-Sleep -Milliseconds 500
+}
+function Choose([IntPtr]$h, [string]$Box, [string]$Item) {
+  $c = Wait-For { Find-Element $h $Box $Types::ComboBox } "$Box 下拉框"
+  $c.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+  $i = Wait-For { Find-Element $h $Item $Types::ListItem } "选项 $Item"
+  $i.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+  $c.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
+  Start-Sleep -Milliseconds 400
+}
+
+# ---- 英文系统上第一次打开：不用设置就是英文 ----
+$system = (Get-WinUserLanguageList)[0].LanguageTag; "系统的首选语言：$system"
+if ($system -notlike 'zh*') {
+  $Title = 'Yuanque'
+  $data = Join-Path ([IO.Path]::GetTempPath()) "yuanque-english-$PID"; $env:YUANQUE_HOME = $data
+  $app = Start-Process $Exe -PassThru
+  $h = Wait-For { if ($app.HasExited) { throw "一启动就退出了：$($app.ExitCode) $(Get-Content "$data\last-error.txt" -ErrorAction Ignore)" }; Main-Window } '英文的主窗口'
+  [void](Wait-For { Find-Element $h 'Go to overview' $Types::Button; Find-Element $h 'Try it with sample data' $Types::Button } '英文的介绍页')
+  Start-Sleep 2
+  Test-Both $h 'en1-第一次打开'
+  Press $h 'Try it with sample data'
+  [void](Wait-For { (Show-Texts $h) -match 'This is sample data' } '英文的示例数据')
+  Test-Both $h 'en2-示例-概览'
+  foreach ($n in 'Claude Code', 'Kiro', 'OpenRouter') { Select-Account $h $n; Test-Both $h "en3-示例-$n" }
+  Select-Page $h 'Usage'
+  foreach ($n in '30 days', 'Today', '7 days') {
+    (Wait-For { Find-Element $h $n $Types::ListItem } "用量页的 $n").GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Start-Sleep -Milliseconds 400
+    Test-Both $h "en4-示例-用量-$n"
+  }
+  $tray = [W]::FindWindowW('YuanqueTray', $null)
+  [void][W]::PostMessageW($tray, 0x8001, 0, 0x0400)
+  $panel = Wait-For { $p = [W]::FindWindowW('WinUIDesktopWin32WindowClass', 'Yuanque panel'); if ($p -ne 0 -and [W]::IsWindowVisible($p)) { $p } } '英文的托盘面板'
+  Test-English $panel 'en5-托盘面板'
+  [void][W]::PostMessageW($tray, 0x8001, 0, 0x0400)
+  [void](Wait-For { -not [W]::IsWindowVisible($panel) } '面板收起')
+  if (Test-Path "$data\last-error.txt") { Get-Content "$data\last-error.txt"; throw '英文界面出过错' }
+  Stop-Process $app; $app.WaitForExit()
+  $Title = '圆缺'
+}
+
 # ---- 第一次打开：Codex 一点没用，没装终端版的 Claude Code，没装 Kiro ----
 $root = Join-Path ([IO.Path]::GetTempPath()) "yuanque-first-$PID"
 $data, $claude, $bin = "$root\.yuanque", "$root\.claude", "$root\bin"
@@ -217,13 +277,14 @@ require('readline').createInterface({input: process.stdin}).on('line', l => {
 });
 "@ | Set-Content "$bin\codex.js"
 "@node `"%~dp0codex.js`" %*" | Set-Content -Encoding ascii "$bin\codex.cmd"
+'{"language":"zh"}' | Set-Content "$data\window.json"
 $path = $env:PATH
 $env:YUANQUE_HOME = $data; $env:CLAUDE_CONFIG_DIR = $claude; $env:CODEX_HOME = "$root\.codex"; $env:PATH = "$bin;$path"
 $app = Start-Process $Exe -PassThru
 $h = Wait-For { if ($app.HasExited) { throw "一启动就退出了：$($app.ExitCode) $(Get-Content "$data\last-error.txt" -ErrorAction Ignore)" }; Main-Window } '主窗口'
 $tile = 'Claude Code，安装并登录'
 [void](Wait-For { Find-Element $h $tile $Types::Button } '介绍页上的 Claude Code')
-[void](Wait-For { (Show-Texts $h) -match '找到了一个工具' } '找到 Codex')
+[void](Wait-For { (Show-Texts $h) -match '找到了 1 个工具' } '找到 Codex')
 [void](Wait-For { Find-Element $h 'Kiro，装了就自动读' $Types::Button } '知道没装 Kiro')
 Save-Window $h 'A-第一次打开'
 Test-Layout $h '第一次打开'
@@ -582,6 +643,54 @@ if ($no) { "这台机器换不了显示比例：$no" } else {
 }
 Stop-Process $app; $app.WaitForExit()
 if ($wrong) { throw "标题栏按钮的大小不对：$($wrong -join '、')" }
+
+# ---- 换成英文，再看一遍每一页，然后换回来 ----
+$app = Start-Process $Exe -PassThru
+$h = Wait-For { Main-Window } '主窗口'
+[void][W]::SetWindowPos($h, 0, 200, 80, 1100, 760, 4); Start-Sleep -Milliseconds 700
+Select-Page $h '设置'
+Choose $h '语言' 'English'
+Save-Window $h 'L1-选了英文'
+Test-Layout $h '选了英文'
+$old = $app.Id
+Press $h '现在重新打开'
+$Title = 'Yuanque'
+$h = Wait-For { Main-Window } '重新打开后是英文的窗口'
+$app = Get-Process Yuanque | Where-Object Id -ne $old | Select-Object -First 1
+[void](Wait-For { Find-Element $h 'Open data folder' $Types::Button } '重新打开后还在设置页')
+Choose $h 'Theme' 'Light'
+Test-Both $h 'en6-设置'
+Select-Page $h 'Overview'
+[void](Wait-For { (Show-Texts $h) -match 'Claude Code: .+ left|Claude Code is out' } '英文的结论')
+Test-Both $h 'en7-概览'
+"英文的结论：$((Show-Texts $h) -split ' \| ' | Select-Object -First 12)"
+Select-Account $h 'Claude Code'
+Test-Both $h 'en8-账户'
+Press $h 'Remove this account'
+Test-English $h 'en8b-移除账户' -Dialog
+Press $h 'Cancel'
+Start-Sleep 1
+Select-Page $h 'Usage'; [void](Wait-For { (Show-Texts $h) -match 'M tokens' } '英文的用量')
+Test-Both $h 'en9-用量'
+Select-Page $h 'Add account'
+[void](Wait-For { Find-Element $h 'Add key MiniMax' $Types::Button } '英文的添加账户')
+Test-Both $h 'en10-添加账户'
+Press $h 'Add key MiniMax'
+[void](Wait-For { Find-Element $h 'International' $Types::RadioButton } '英文的填 Key')
+Test-English $h 'en11-填 Key' -Dialog
+Press $h 'Cancel'
+[void](Wait-For { -not (Find-Element $h 'Save' $Types::Button) } '填 Key 的窗口关掉')
+Press $h 'Sign in to another Claude Code account'
+Test-English $h 'en12-起名字' -Dialog
+Press $h 'Cancel'
+Start-Sleep 1
+Select-Page $h 'Settings'
+Choose $h 'Language' '简体中文'
+Press $h 'Reopen now'
+$Title = '圆缺'; $old = $app.Id
+$h = Wait-For { Main-Window } '换回中文'
+$app = Get-Process Yuanque | Where-Object Id -ne $old | Select-Object -First 1
+Stop-Process $app; $app.WaitForExit()
 
 # ---- 卸载时还原 ----
 Start-Process $Exe '--uninstall' -Wait

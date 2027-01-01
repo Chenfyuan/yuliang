@@ -3,34 +3,35 @@
     x:Class="Yuanque.Controls.KeyDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    CloseButtonText="取消"
+    xmlns:w="using:Yuanque.Shell"
+    CloseButtonText="{w:Say Key=button.cancel}"
     DefaultButton="Primary"
     IsPrimaryButtonEnabled="False"
     PrimaryButtonClick="OnSave"
-    PrimaryButtonText="保存"
+    PrimaryButtonText="{w:Say Key=button.save}"
     Style="{StaticResource DefaultContentDialogStyle}">
     <StackPanel Spacing="12">
         <TextBox
             x:Name="Label"
-            Header="名字"
+            Header="{w:Say Key=account.name}"
             MaxLength="24"
-            PlaceholderText="比如“公司”" />
+            PlaceholderText="{w:Say Key=account.name.example}" />
         <RadioButtons
             x:Name="Region"
-            Header="在哪边注册的"
+            Header="{w:Say Key=account.key.region}"
             MaxColumns="2">
-            <RadioButton Content="国内版" />
-            <RadioButton Content="国际版" />
+            <RadioButton Content="{w:Say Key=account.key.cn}" />
+            <RadioButton Content="{w:Say Key=account.key.global}" />
         </RadioButtons>
         <PasswordBox
             x:Name="Key"
             AutomationProperties.Name="Key"
             PasswordChanged="OnKeyChanged"
-            PlaceholderText="粘贴 Key" />
+            PlaceholderText="{w:Say Key=account.key.paste}" />
         <TextBlock x:Name="Hint" Style="{StaticResource SecondaryCaptionStyle}" />
         <InfoBar
             x:Name="Problem"
-            Title="没保存"
+            Title="{w:Say Key=key.notSaved}"
             IsClosable="False"
             Severity="Error" />
     </StackPanel>

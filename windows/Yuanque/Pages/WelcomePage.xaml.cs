@@ -31,12 +31,12 @@ public sealed partial class WelcomePage : Page
         var state = App.Current.Engine.State;
         var found = Board.Accounts.Count(a => !a.Provider.IsKeyed());
         var looking = Kinds.Programs.Any(p => state.Config.First(p) is { } a && !state.Links.ContainsKey(a.Id));
-        Found.Text = (found, looking) switch
+        Found.Text = Words.Sentences((found, looking) switch
         {
-            (0, true) => "正在找这台电脑上装了哪些工具。圆缺只读用量数字，不碰你的密码和对话。",
-            (0, false) => "这台电脑上还没找到支持的工具，装好以后会自动出现。圆缺只读用量数字，不碰你的密码和对话。",
-            _ => $"在这台电脑上找到了{(found < 10 ? new[] { "一", "两", "三", "四", "五", "六", "七", "八", "九" }[found - 1] : found.ToString())}个工具。圆缺只读用量数字，不碰你的密码和对话。",
-        };
+            (0, true) => Words.Say("welcome.looking"),
+            (0, false) => Words.Say("welcome.none"),
+            _ => Words.Count("welcome.found", found),
+        }, Words.Say("welcome.private"));
         EnterButton.Visibility = Board.Accounts.Any(a => a.Short != "") ? Visibility.Visible : Visibility.Collapsed;
         Offer(state);
     }
@@ -44,7 +44,7 @@ public sealed partial class WelcomePage : Page
     private void Offer(AppState state)
     {
         var rest = Kinds.All.Where(p => Board.Accounts.All(a => a.Provider != p)).ToList();
-        string Say(Provider p) => p.IsKeyed() ? "填 Key" : LinkOf(state, p) is { } link ? link.Fix?.Button ?? "装了就自动读" : "正在找";
+        string Say(Provider p) => p.IsKeyed() ? Words.Say("button.addKey") : LinkOf(state, p) is { } link ? link.Fix?.Button ?? Words.Say("welcome.auto") : Words.Say("welcome.searching");
         // 没变就不重建，不然正停在上面的焦点会丢
         var now = string.Join("|", rest.Select(p => $"{p} {Say(p)}"));
         if (now == _offered) return;
@@ -65,7 +65,7 @@ public sealed partial class WelcomePage : Page
         row.Children.Add(new FontIcon { Glyph = glyph, FontSize = 16 });
         row.Children.Add(words);
         var tile = new Button { Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new(16, 10, 16, 12) };
-        AutomationProperties.SetName(tile, $"{title}，{detail}");
+        AutomationProperties.SetName(tile, Words.List(title, detail));
         tile.Click += async (_, _) => await open();
         return tile;
     }

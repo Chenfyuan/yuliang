@@ -16,7 +16,11 @@ public sealed partial class UsagePage : Page
     private DateTimeOffset _read;
     private bool _reading, _gone;
 
-    public UsagePage() => InitializeComponent();
+    public UsagePage()
+    {
+        InitializeComponent();
+        TrendTitle.Text = Words.Say("trend.title", ("quota", Words.Cap(WindowKind.FiveHour.Quota())), ("span", Words.Say("trend.hours")));
+    }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -59,13 +63,13 @@ public sealed partial class UsagePage : Page
     private void ShowBars(UsageReport report)
     {
         var today = _range == UsageRange.Today;
-        TotalLabel.Text = today ? "今天" : _range == UsageRange.Week ? "这 7 天" : "这 30 天";
-        TotalText.Text = $"{Format.Tokens(report.Total)} token";
-        TotalNote.Text = today ? "到现在为止" : $"平均每天 {Format.Tokens(report.DailyAverage)}";
-        BusyText.Text = report.Busiest is { } busy ? $"{busy.From:00}:00 到 {(busy.From + 3) % 24:00}:00" : "还看不出来";
-        BusyNote.Text = report.Busiest is { } b ? $"{(today ? "今天" : "一天里")}{UsageReport.Tenths(b.Share)}的用量" : "用起来以后就有了";
+        TotalLabel.Text = Words.Say(today ? "usage.today" : _range == UsageRange.Week ? "usage.weekTotal" : "usage.monthTotal");
+        TotalText.Text = Words.Say("usage.tokens", ("n", Format.Tokens(report.Total)));
+        TotalNote.Text = Words.Cap(today ? Words.Say("usage.soFar") : Words.Say("usage.average", ("tokens", Format.Tokens(report.DailyAverage))));
+        BusyText.Text = report.Busiest is { } busy ? UsageReport.Hours(busy.From, (busy.From + 3) % 24) : Words.Say("usage.tooEarly");
+        BusyNote.Text = report.Busiest is { } b ? Words.Cap(Words.Say(today ? "usage.busiestToday" : "usage.busiestShare", ("share", UsageReport.Tenths(b.Share)))) : Words.Say("usage.tooEarly.note");
 
-        BarsTitle.Text = today ? "每小时用了多少" : "每天用了多少";
+        BarsTitle.Text = Words.Say(today ? "usage.byHour" : "usage.byDay");
         Legend.Children.Clear();
         foreach (var who in report.Accounts)
         {
@@ -77,7 +81,7 @@ public sealed partial class UsagePage : Page
         Bars.Report = report;
         Bars.Opacity = report.Total > 0 ? 1 : 0;
         Nothing.Visibility = report.Total > 0 ? Visibility.Collapsed : Visibility.Visible;
-        Nothing.Text = today ? "今天还没用" : "这段时间没有用量";
+        Nothing.Text = Words.Say(today ? "usage.noneToday" : "usage.none");
     }
 
     private void ShowGone(DateTimeOffset now)
@@ -86,16 +90,21 @@ public sealed partial class UsagePage : Page
         var midnight = new DateTimeOffset(now.ToLocalTime().Date);
         var from = midnight.AddDays(_range switch { UsageRange.Today => 0, UsageRange.Week => -6, _ => -29 });
         var times = state.RanOut.Where(r => r.At >= from).ToList();
-        GoneText.Text = $"{times.Count} 次";
+        GoneText.Text = Words.Count("usage.times", times.Count);
         var kinds = times.GroupBy(t => (Who: state.WhoIs(t.Account) ?? t.Provider, t.Window)).Select(g => (g.Key, Count: g.Count())).OrderByDescending(g => g.Count).ToList();
         // 装上之前的不知道，要说清楚从哪天数起
         var since = state.Readings.Select(r => r.ObservedAt).Concat(state.RanOut.Select(r => r.At)).DefaultIfEmpty(now).Min();
         GoneNote.Text = kinds.Count switch
         {
-            0 when since > from.AddDays(1) => $"从{Format.Past(since, now).Split(' ', 2) switch { ["今天", ..] => "今天", ["昨天", ..] => "昨天", _ => $" {since.ToLocalTime():M 月 d 日}" }}数起",
-            0 => "一直够用",
-            1 => $"都是 {kinds[0].Key.Who.Full} 的{(kinds[0].Key.Window == WindowKind.FiveHour ? " " : "")}{Headline.Of(kinds[0].Key.Window)}",
-            _ => string.Join("，", times.GroupBy(t => state.WhoIs(t.Account) ?? t.Provider).Select(g => $"{g.Key.Full} {g.Count()} 次")),
+            0 when since > from.AddDays(1) => (midnight.Date - since.ToLocalTime().Date).Days switch
+            {
+                0 => Words.Say("usage.sinceToday"),
+                1 => Words.Say("usage.sinceYesterday"),
+                _ => Words.Say("usage.since", ("date", Format.Date(DateOnly.FromDateTime(since.ToLocalTime().DateTime)))),
+            },
+            0 => Words.Say("usage.neverOut"),
+            1 => Words.Say("usage.allOne", ("name", kinds[0].Key.Who.Full), ("quota", kinds[0].Key.Window.Quota())),
+            _ => Words.List(times.GroupBy(t => state.WhoIs(t.Account) ?? t.Provider).Select(g => $"{g.Key.Full} {Words.Count("usage.times", g.Count())}")),
         };
     }
 
@@ -109,6 +118,6 @@ public sealed partial class UsagePage : Page
             if (points.Count > 0) lines.Add(new(points, BarChart.SlotOf(who), $"{who.Full} {Format.Percent(points[^1].Left)}%"));
         }
         TrendCard.Visibility = lines.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (lines.Count > 0) Chart.Show(lines, Trend.Ticks(from, now), $"5 小时额度过去 12 小时的走势，现在剩 {string.Join("，", lines.Select(l => l.Label))}");
+        if (lines.Count > 0) Chart.Show(lines, Trend.Ticks(from, now), Words.Say("trend.allSpoken", ("left", Words.List(lines.Select(l => l.Label)))));
     }
 }

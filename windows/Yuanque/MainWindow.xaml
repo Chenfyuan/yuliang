@@ -3,18 +3,19 @@
     x:Class="Yuanque.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="圆缺">
+    xmlns:w="using:Yuanque.Shell"
+    Title="{w:Say Key=app.name}">
     <Window.SystemBackdrop>
         <MicaBackdrop />
     </Window.SystemBackdrop>
-    <Grid x:Name="Root" Language="zh-Hans">
+    <Grid x:Name="Root">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <TitleBar
             x:Name="AppTitleBar"
-            Title="圆缺"
+            Title="{w:Say Key=app.name}"
             BackRequested="OnBack"
             IsBackButtonVisible="{x:Bind Pages.CanGoBack, Mode=OneWay}"
             IsPaneToggleButtonVisible="True"
@@ -37,23 +38,23 @@
             PaneOpened="OnPane"
             SelectionChanged="OnSelectionChanged">
             <NavigationView.MenuItems>
-                <NavigationViewItem x:Name="OverviewItem" Content="概览">
+                <NavigationViewItem x:Name="OverviewItem" Content="{w:Say Key=page.overview}">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE80F;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem x:Name="UsageItem" Content="用量">
+                <NavigationViewItem x:Name="UsageItem" Content="{w:Say Key=page.usage}">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE9D2;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItemHeader
                     x:Name="AccountsHeader"
-                    Content="账户"
+                    Content="{w:Say Key=page.accounts}"
                     Visibility="Collapsed" />
             </NavigationView.MenuItems>
             <NavigationView.FooterMenuItems>
-                <NavigationViewItem x:Name="AddItem" Content="添加账户">
+                <NavigationViewItem x:Name="AddItem" Content="{w:Say Key=page.addAccount}">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE710;" />
                     </NavigationViewItem.Icon>

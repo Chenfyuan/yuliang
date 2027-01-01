@@ -89,9 +89,9 @@ public sealed partial class BarChart : UserControl
         // 整个格子都能停，不用对准细细的柱子
         var hit = new Grid { Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent) };
         hit.Children.Add(column);
-        var detail = bar.Total == 0 ? "没有用" : string.Join("\n", report.Accounts.Select((w, k) => $"{w.Full} {Format.Tokens(bar.Parts[k])}"));
+        var detail = bar.Total == 0 ? Words.Say("usage.nothingAt") : string.Join("\n", report.Accounts.Select((w, k) => $"{w.Full} {Format.Tokens(bar.Parts[k])}"));
         ToolTipService.SetToolTip(hit, $"{bar.Title}\n{detail}");
-        AutomationProperties.SetName(hit, $"{bar.Title}，{detail.Replace("\n", "，")}");
+        AutomationProperties.SetName(hit, Words.List([bar.Title, .. detail.Split('\n')]));
         return hit;
     }
 

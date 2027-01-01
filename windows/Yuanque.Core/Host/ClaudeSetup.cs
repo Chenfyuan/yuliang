@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Yuanque.Model;
 
 namespace Yuanque.Host;
 
@@ -85,7 +86,7 @@ public abstract class ClaudeSetup
         await Delete(Previous, PreviousJson, ScriptName);
     }
 
-    private static InvalidOperationException Broken() => new("settings.json 不是有效的 JSON，没有改动它");
+    private static InvalidOperationException Broken() => new(Words.Say("line.badJson"));
 
     private bool IsOurs(JsonObject root) => CommandOf(root) is { } c && c.Contains("claude-statusline.") && (Home.IsOurs(c) || c.Contains(HomeName));
 
@@ -205,14 +206,14 @@ public sealed class WslClaudeSetup(Home home, Wsl wsl, string distro) : ClaudeSe
     {
         var target = await wsl.Sh(distro, "wslpath -u \"$1\"", null, home.Dir);
         var dir = target is { Code: 0 } ? target.Out.Trim() : "";
-        if (!dir.StartsWith('/') || dir.Contains('\'')) throw new InvalidOperationException($"{distro} 里访问不到 Windows 的磁盘，接不上");
+        if (!dir.StartsWith('/') || dir.Contains('\'')) throw new InvalidOperationException(Words.Say("line.noDisk", ("distro", distro)));
         var root = await wsl.Sh(distro, Folder + "printf %s \"$d\"");
-        if (root is not { Code: 0 }) throw new InvalidOperationException($"{distro} 没有回应");
+        if (root is not { Code: 0 }) throw new InvalidOperationException(Words.Say("line.noReply", ("distro", distro)));
         return (Resource(ScriptName).Replace("@DATA@", $"{dir}/{DataName}"), $"\"{root.Out}/{ScriptName}\"");
     }
 
     private async Task Do(string script, string? input, params string[] args)
     {
-        if (await wsl.Sh(distro, script, input, args) is not { Code: 0 }) throw new InvalidOperationException($"{distro} 里写不了文件");
+        if (await wsl.Sh(distro, script, input, args) is not { Code: 0 }) throw new InvalidOperationException(Words.Say("line.noWrite", ("distro", distro)));
     }
 }

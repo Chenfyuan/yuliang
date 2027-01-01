@@ -23,10 +23,10 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
     <PublishReadyToRun>true</PublishReadyToRun>
-    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
-    <Product>圆缺</Product>
+    <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
+    <Product>圆缺 Yuanque</Product>
     <Company>Yuanque</Company>
-    <AssemblyTitle>圆缺</AssemblyTitle>
+    <AssemblyTitle>圆缺 Yuanque</AssemblyTitle>
     <Copyright></Copyright>
   </PropertyGroup>
   <ItemGroup>

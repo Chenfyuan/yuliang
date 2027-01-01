@@ -3,6 +3,7 @@
     x:Class="Yuanque.Pages.AccountPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:w="using:Yuanque.Shell"
     xmlns:controls="using:Yuanque.Controls"
     xmlns:shell="using:Yuanque.Shell"
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls">
@@ -44,10 +45,10 @@
             </InfoBar>
             <InfoBar
                 x:Name="Elsewhere"
-                Title="现在用的是其他供应商"
+                Title="{w:Say Key=account.otherProvider}"
                 Margin="0,0,0,12"
                 IsClosable="False"
-                Message="这里的数字还是你官方订阅的额度，眼下的对话不花它。" />
+                Message="{w:Say Key=account.otherProvider.text}" />
 
             <ItemsControl IsTabStop="False" ItemsSource="{x:Bind Account.Quotas}">
                 <ItemsControl.ItemsPanel>
@@ -86,7 +87,7 @@
                 Padding="20"
                 Style="{StaticResource CardStyle}">
                 <StackPanel>
-                    <TextBlock Style="{StaticResource SecondaryBodyStyle}" Text="余额" />
+                    <TextBlock Style="{StaticResource SecondaryBodyStyle}" Text="{w:Say Key=quota.balance}" />
                     <TextBlock Style="{StaticResource TitleLargeTextBlockStyle}" Text="{x:Bind Account.Money, Mode=OneWay}" />
                 </StackPanel>
             </Grid>
@@ -119,41 +120,41 @@
                 Style="{StaticResource SecondaryCaptionStyle}" />
 
             <StackPanel x:Name="Settings" Spacing="{StaticResource SettingsCardSpacing}">
-                <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="这个账户" />
+                <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="{w:Say Key=account.section}" />
                 <InfoBar
                     x:Name="Problem"
-                    Title="没接上"
+                    Title="{w:Say Key=line.failed}"
                     Severity="Error" />
-                <toolkit:SettingsCard Header="在概览里显示">
+                <toolkit:SettingsCard Header="{w:Say Key=account.showInOverview}">
                     <toolkit:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE7B3;" />
                     </toolkit:SettingsCard.HeaderIcon>
                     <ToggleSwitch
                         x:Name="ShowSwitch"
-                        AutomationProperties.Name="在概览里显示"
-                        OffContent="关"
-                        OnContent="开"
+                        AutomationProperties.Name="{w:Say Key=account.showInOverview}"
+                        OffContent="{w:Say Key=switch.off}"
+                        OnContent="{w:Say Key=switch.on}"
                         Toggled="OnShow" />
                 </toolkit:SettingsCard>
-                <toolkit:SettingsCard x:Name="AlertCard" Header="快用完时提醒">
+                <toolkit:SettingsCard x:Name="AlertCard" Header="{w:Say Key=settings.alerts.soon}">
                     <toolkit:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xEA8F;" />
                     </toolkit:SettingsCard.HeaderIcon>
                     <ToggleSwitch
                         x:Name="AlertSwitch"
-                        AutomationProperties.Name="快用完时提醒"
-                        OffContent="关"
-                        OnContent="开"
+                        AutomationProperties.Name="{w:Say Key=settings.alerts.soon}"
+                        OffContent="{w:Say Key=switch.off}"
+                        OnContent="{w:Say Key=switch.on}"
                         Toggled="OnAlert" />
                 </toolkit:SettingsCard>
-                <toolkit:SettingsCard x:Name="NameCard" Header="名字">
+                <toolkit:SettingsCard x:Name="NameCard" Header="{w:Say Key=account.name}">
                     <toolkit:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE8AC;" />
                     </toolkit:SettingsCard.HeaderIcon>
                     <Button
-                        AutomationProperties.Name="改名字"
+                        AutomationProperties.Name="{w:Say Key=account.renameSpoken}"
                         Click="OnName"
-                        Content="改名" />
+                        Content="{w:Say Key=button.rename}" />
                 </toolkit:SettingsCard>
                 <StackPanel x:Name="Lines" Spacing="{StaticResource SettingsCardSpacing}" />
                 <toolkit:SettingsCard
@@ -163,18 +164,18 @@
                         <FontIcon Glyph="&#xE8D7;" />
                     </toolkit:SettingsCard.HeaderIcon>
                     <Button
-                        AutomationProperties.Name="换一个 Key"
+                        AutomationProperties.Name="{w:Say Key=account.changeKeySpoken}"
                         Click="OnKey"
-                        Content="换一个" />
+                        Content="{w:Say Key=button.changeKey}" />
                 </toolkit:SettingsCard>
-                <toolkit:SettingsCard x:Name="RemoveCard" Header="移除这个账户">
+                <toolkit:SettingsCard x:Name="RemoveCard" Header="{w:Say Key=account.remove}">
                     <toolkit:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE74D;" />
                     </toolkit:SettingsCard.HeaderIcon>
                     <Button
-                        AutomationProperties.Name="移除这个账户"
+                        AutomationProperties.Name="{w:Say Key=account.remove}"
                         Click="OnRemove"
-                        Content="移除" />
+                        Content="{w:Say Key=button.remove}" />
                 </toolkit:SettingsCard>
             </StackPanel>
         </StackPanel>

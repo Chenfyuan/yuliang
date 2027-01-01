@@ -11,6 +11,7 @@ namespace Yuanque;
 public sealed partial class App : Application
 {
     private readonly bool _hidden;
+    private readonly Type? _first;
     private readonly Home _home = new();
     private readonly DispatcherQueue _queue = DispatcherQueue.GetForCurrentThread();
     private DispatcherQueueTimer? _timer;
@@ -20,16 +21,18 @@ public sealed partial class App : Application
     private TrayMenu? _menu;
     private bool _refreshing, _quitting;
 
-    public App(bool hidden)
+    /// <param name="page">打开后先看哪一页。</param>
+    public App(bool hidden, Type? page)
     {
-        _hidden = hidden;
-        // 界面是中文的，控件自带的文字也要跟着用中文
-        Microsoft.Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = "zh-CN";
+        (_hidden, _first) = (hidden, page);
+        Settings = WindowSettings.Load(_home);
+        Words.Use(Settings.Language, Windows.System.UserProfile.GlobalizationPreferences.Languages.FirstOrDefault() ?? "");
+        // 控件自带的文字也要用同一种语言
+        Microsoft.Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = Words.Tag;
         UnhandledException += (_, e) => _home.Write("last-error.txt", $"{DateTimeOffset.Now:O}\n{e.Message}\n{e.Exception}");
         // 关掉窗口后还要留在托盘里
         DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
         InitializeComponent();
-        Settings = WindowSettings.Load(_home);
         Engine = new(_home, Http.Create(), (title, text) => _tray?.Notify(title, text));
     }
 
@@ -65,7 +68,7 @@ public sealed partial class App : Application
         _timer.Start();
         Refresh();
         Engine.Start();
-        if (!_hidden) ShowMain();
+        if (!_hidden) ShowMain(_first);
     }
 
     private void Refresh()
@@ -112,7 +115,7 @@ public sealed partial class App : Application
                 if (_quitting || Settings.ToldAboutTray) return;
                 Settings.ToldAboutTray = true;
                 Settings.Save();
-                _tray?.Notify("圆缺还在运行", "它在任务栏右侧的托盘里。要退出，右键点托盘图标。");
+                _tray?.Notify(Words.Say("tray.stillHere"), Words.Say("tray.stillHere.text"));
             };
         }
         if (page is not null) _main.GoTo(page, which);
@@ -131,6 +134,15 @@ public sealed partial class App : Application
     {
         _menu ??= new();
         _menu.Show(x, y);
+    }
+
+    /// <summary>退出后要马上再开一次，换语言时用。</summary>
+    public static bool Reopening { get; private set; }
+
+    public void Reopen()
+    {
+        Reopening = true;
+        Quit();
     }
 
     public void Quit()
