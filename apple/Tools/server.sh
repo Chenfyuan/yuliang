@@ -2,7 +2,7 @@
 # 跑起一个真的后端给测试用：里面有一台电脑报上来的“Claude Code · 公司”，再给 Mac 和手机各要几个配对码。
 # 用法：source apple/Tools/server.sh 解开的文件夹。之后有 YUANQUE_SERVER、YUANQUE_CODE（电脑用）和 YUANQUE_PHONES（几组“地址 码”）。
 run=$(cd "$1" && pwd)/bin/yuanque-server
-export YUANQUE_DATA=$(mktemp -d) YUANQUE_HOST=0.0.0.0 YUANQUE_NAME="Test server" JAVA_HOME=${JAVA_HOME_21_arm64:-${JAVA_HOME:-}}
+export YUANQUE_DATA=$(mktemp -d) YUANQUE_HOST=0.0.0.0 YUANQUE_NAME="Test server" JAVA_HOME=${JAVA_HOME_21_arm64:-${JAVA_HOME_21_X64:-${JAVA_HOME:-}}}
 # 上一步留下的那个先停掉
 pkill -f yuliang.server.MainKt && sleep 1 || true
 "$run" serve > "$YUANQUE_DATA/log" 2>&1 &

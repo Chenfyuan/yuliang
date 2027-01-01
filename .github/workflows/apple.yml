@@ -41,7 +41,10 @@ jobs:
   # 临时：排不上几台机器时，先在一台上把编译和测试都跑一遍
   quick:
     needs: server
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-26-intel, macos-26] }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
