@@ -15,12 +15,12 @@ struct KeyForm: View {
 
     var body: some View {
         Form {
-            if entry.needsName { Section(L("名字")) { TextField(L("名字"), text: $entry.name, prompt: Text(L("比如“公司”"))) } }
+            if entry.needsName { Section(L("名字")) { TextField(L("名字"), text: $entry.name, prompt: Text(L("比如“公司”"))).accessibilityLabel(L("名字")) } }
             if entry.asksRegion {
                 Section(L("在哪边注册的")) { Picker("", selection: $entry.region) { ForEach(Region.allCases, id: \.self) { Text($0.label).tag($0) } }.pickerStyle(.segmented).labelsHidden() }
             }
             Section {
-                SecureField(entry.label, text: $entry.key, prompt: Text(L("粘贴 Key"))).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(submit)
+                SecureField(entry.label, text: $entry.key, prompt: Text(L("粘贴 Key"))).accessibilityLabel(entry.label).textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(submit)
             } header: { Text(entry.label) } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if let problem = entry.problem { Problem(text: problem) }
@@ -74,7 +74,7 @@ struct RenameSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section { TextField(L("名字"), text: $name, prompt: Text(L("比如“公司”"))).onSubmit(save) } footer: {
+                Section { TextField(L("名字"), text: $name, prompt: Text(L("比如“公司”"))).accessibilityLabel(L("名字")).onSubmit(save) } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         if let problem { Problem(text: problem) }
                         Text(L("别的电脑上也有这个账户的话，那边也要改成一样的名字，才会合在一起。"))
@@ -177,9 +177,9 @@ struct TypeSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section(L("地址")) { TextField(L("地址"), text: $address, prompt: Text("http://192.168.1.5:8787")).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled() }
+                Section(L("地址")) { TextField(L("地址"), text: $address, prompt: Text("http://192.168.1.5:8787")).accessibilityLabel(L("地址")).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled() }
                 Section {
-                    TextField(L("配对码"), text: $code, prompt: Text("K7QMR2XW9D")).monospaced().textInputAutocapitalization(.characters).autocorrectionDisabled().onSubmit(submit)
+                    TextField(L("配对码"), text: $code, prompt: Text("K7QMR2XW9D")).accessibilityLabel(L("配对码")).monospaced().textInputAutocapitalization(.characters).autocorrectionDisabled().onSubmit(submit)
                 } header: { Text(L("配对码")) } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         if let problem { Problem(text: problem) }

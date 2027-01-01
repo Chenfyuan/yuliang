@@ -2,7 +2,7 @@
 # 编译、打包、在这台机器上装上打开，再把每一页点一遍。要 Xcode 26。
 #   apple/Tools/build.sh mac     打出通用的 .dmg
 #   apple/Tools/build.sh phone   打出模拟器用的 .zip
-# 成品在 build/dist，截图在 build/shots。给了 YUANQUE_SERVER（见 server.sh）就顺便连真的后端。
+# 成品在 build/dist，截图在 build/shots。YUANQUE_BOX 给了后端的文件夹，手机就顺便连一次真的后端。
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 kind=$1 version=$(tr -d '[:space:]' < VERSION)
@@ -90,6 +90,8 @@ phone)
     name=$(xcrun simctl list devices available -j | python3 -c 'import json, sys; print([d["udid"] for r, l in sorted(json.load(sys.stdin)["devices"].items()) if "iOS" in r for d in l if d["name"].startswith("iPhone") and "Pro" in d["name"] and "Max" not in d["name"]][-1])')
     xcrun simctl boot "$name" && xcrun simctl bootstatus "$name" -b > /dev/null
     xcrun simctl status_bar "$name" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 || true
+    # 配对码十分钟就过期，开始测之前才去要
+    [ -z "${YUANQUE_BOX:-}" ] || source apple/Tools/server.sh "$YUANQUE_BOX"
     run Phone "platform=iOS Simulator,id=$name"
     ;;
 esac

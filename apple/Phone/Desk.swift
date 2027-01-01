@@ -195,7 +195,9 @@ import YuanqueCore
 
     func watch(_ card: AccountCard) {
         guard canWatch(card), let main = card.main, let content = moment(card, since: .now) else { return }
-        stopWatching()
+        // 以前在盯的先收起来，只收旧的，别把刚开始的这个也收了
+        let old = Activity<Countdown>.activities.map(\.id)
+        Task { for id in old { await Self.end(id) } }
         do {
             _ = try Activity.request(attributes: Countdown(account: card.account, window: main.kind, language: language), content: content)
             watching = card.account
@@ -204,7 +206,10 @@ import YuanqueCore
 
     func stopWatching() {
         watching = nil
-        Task { await Self.end() }
+        Task {
+            await Self.end()
+            updateCountdown()
+        }
     }
 
     /// 收起倒计时，不说是哪个就全收。

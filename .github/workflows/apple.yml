@@ -84,8 +84,7 @@ jobs:
       - name: 编译、打包，在模拟器里每一页点一遍
         run: |
           chmod +x server-for-apple/bin/yuanque-server
-          source apple/Tools/server.sh server-for-apple
-          apple/Tools/build.sh phone
+          YUANQUE_BOX=server-for-apple apple/Tools/build.sh phone
       - name: 截图上的字放不放得下
         if: always()
         run: swift apple/Tools/cutoff.swift $(ls build/shots/iphone-*.png | grep -v -e island -e lock -e big)
