@@ -72,7 +72,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
-        with: { pattern: yuanque-*, path: packages, merge-multiple: true }
+        with:
+          pattern: yuanque-*
+          path: packages
+          merge-multiple: true
+          skip-decompress: true # 都是直接传的成品，后端那个 zip 也要原样留着
       - name: 汇总，main 上生成或更新草稿
         run: python3 .github/release/draft.py packages
         env:
