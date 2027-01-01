@@ -11,7 +11,10 @@ failed=0
 [[ "$has" == "$version" || "$has" == "$version-"* ]] || { echo "::error::deb 里的版本号是 $has，VERSION 里是 $version"; failed=1; }
 
 sudo apt-get update -qq
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$deb" xvfb xdotool imagemagick fonts-noto-cjk > /dev/null
+# GitHub 的机器没有桌面，也就没有放菜单的文件夹，安装脚本登记图标时会出错；有桌面的系统本来就有
+sudo mkdir -p /usr/share/desktop-directories
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$deb" xvfb xdotool imagemagick fonts-noto-cjk > install.log 2>&1 \
+  || { tail -30 install.log; echo "::error::deb 装不上"; exit 1; }
 export HOME; HOME=$(mktemp -d)
 export YULIANG_SAMPLE=1 DISPLAY=:99
 Xvfb :99 -screen 0 1400x1000x24 > /dev/null 2>&1 &
