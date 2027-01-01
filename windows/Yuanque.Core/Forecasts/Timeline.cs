@@ -59,14 +59,14 @@ public sealed record Timeline(IReadOnlyList<Lane> Lanes, IReadOnlyList<Tick> Tic
             if (from > at)
             {
                 stretches.Add(new(At(at), At(from), stretches.Count == 0 ? StretchKind.Tight : StretchKind.Free));
-                spoken.Add(Format.Clock(from, now, zone, "用完"));
+                spoken.Add(Format.RunsOut(from, now, zone));
             }
             stretches.Add(new(At(from), At(to), StretchKind.Gone));
-            spoken.Add(to < end ? Format.Clock(to, now, zone, "又能用") : "6 小时内回不来");
+            spoken.Add(to < end ? Format.UsableAgain(to, now, zone) : Words.Say("timeline.notBack"));
             at = to;
         }
         if (at < end) stretches.Add(new(At(at), 1, StretchKind.Free));
-        return new(tool.Who, stretches) { Spoken = $"{tool.Who.Full}：{(spoken.Count == 0 ? "接下来 6 小时都能用" : string.Join("，", spoken))}" };
+        return new(tool.Who, stretches) { Spoken = Words.Say("timeline.spoken", ("name", tool.Who.Full), ("what", spoken.Count == 0 ? Words.Say("timeline.allFree") : Words.List(spoken))) };
     }
 
     /// <summary>每两小时一个刻度，紧挨着“现在”的不写。</summary>

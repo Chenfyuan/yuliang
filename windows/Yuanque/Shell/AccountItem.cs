@@ -35,9 +35,9 @@ internal sealed class AccountItem
     {
         _short.Text = account.Short;
         _short.Style = (Style)Application.Current.Resources[account.Level switch { Level.Caution => "CautionCaptionStyle", Level.Critical => "CriticalCaptionStyle", _ => "SecondaryCaptionStyle" }];
-        AutomationProperties.SetName(Item, account.Short == "" ? account.Name : $"{account.Name}，{(account.IsPrepaid ? "余额" : "剩")} {account.Short}");
+        AutomationProperties.SetName(Item, account.Short == "" ? account.Name : Words.Say(account.IsPrepaid ? "item.balance" : "item.left", ("name", account.Name), ("left", account.Short)));
         // 收起来只剩图标时，停上去才说是哪个
-        ToolTipService.SetToolTip(Item, paneIsOpen ? null : QuotaView.Join(account.Name, account.Short));
+        ToolTipService.SetToolTip(Item, paneIsOpen ? null : Words.List(account.Name, account.Short));
         if (!account.IsPrepaid) Draw(account, dark);
     }
 

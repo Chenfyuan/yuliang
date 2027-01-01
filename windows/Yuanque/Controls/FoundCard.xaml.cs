@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Yuanque.Model;
 using Yuanque.Shell;
 
 namespace Yuanque.Controls;
@@ -15,7 +16,7 @@ public sealed partial class FoundCard : UserControl
 
     private Visibility Has(string? text) => string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
 
-    private string Say(string? left, string? note) => string.IsNullOrEmpty(left) ? note ?? "" : Account!.Main is { } main ? $"已经读到了：{main.Name}剩 {left}" : $"已经读到了：余额 {left}";
+    private string Say(string? left, string? note) => string.IsNullOrEmpty(left) ? note ?? "" : Account!.Main is { } main ? Words.Say("found.left", ("quota", main.Name), ("left", left)) : Words.Say("found.balance", ("left", left));
 
     private async void OnFix(object sender, RoutedEventArgs e)
     {

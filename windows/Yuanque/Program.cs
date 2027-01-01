@@ -32,8 +32,14 @@ public static class Program
         Application.Start(p =>
         {
             SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
-            _ = new App(hidden: args.Contains("--hidden"));
+            _ = new App(args.Contains("--hidden"), args.Contains("--settings") ? typeof(Pages.SettingsPage) : null);
         });
+        if (App.Reopening)
+        {
+            // 先让出位置，不然新开的会以为已经开着一个了
+            AppInstance.GetCurrent().UnregisterKey();
+            System.Diagnostics.Process.Start(Environment.ProcessPath!, "--settings").Dispose();
+        }
         return 0;
     }
 

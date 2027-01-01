@@ -70,4 +70,18 @@ Start-Process "$programs\Yuanque\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -
 if (Get-Process Yuanque -ErrorAction Ignore) { throw '卸载后还在运行' }
 if ((Get-ItemProperty $run).PSObject.Properties.Name -contains 'Yuanque') { throw '卸载后开机启动还在' }
 if (-not (Test-Path "$data\config.json")) { throw '卸载不该删掉用户的历史和设置' }
+
+# ---- 没装过的电脑：系统是英文，安装包和界面都是英文 ----
+if ((Get-WinUserLanguageList)[0].LanguageTag -notlike 'zh*') {
+  Rename-Item $data "$data.old"
+  Install $New
+  $name = (Get-ItemProperty $app).DisplayName; "新装的是 $name"
+  if ($name -ne 'Yuanque') { throw '英文系统上安装包没有用英文' }
+  Invoke-Item "$menu\Yuanque.lnk"
+  [void](Wait-For { Window-Of 'Yuanque' 'Yuanque' } '英文的窗口')
+  Start-Sleep 2; Save-Screen '3-英文系统上新装的'
+  Start-Process "$programs\Yuanque\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+  [void](Wait-For { -not (Test-Path "$programs\Yuanque\Yuanque.exe") } '又卸干净')
+  if (Test-Path "$menu\Yuanque.lnk") { throw '开始菜单里还留着快捷方式' }
+}
 '升级和卸载都正常'

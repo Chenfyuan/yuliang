@@ -15,17 +15,17 @@ public sealed partial class KeyDialog : ContentDialog
     {
         InitializeComponent();
         (_provider, _account) = (provider, account);
-        Title = account is null ? $"添加 {provider.Name()}" : $"{account.Who.Full} 的 Key";
+        Title = account is null ? Words.Say("key.add", ("provider", provider.Name())) : Words.Say("key.title", ("name", account.Who.Full));
         Label.Visibility = account is null && App.Current.Engine.State.Config.First(provider) is not null ? Visibility.Visible : Visibility.Collapsed;
         Region.Visibility = provider.HasRegions() ? Visibility.Visible : Visibility.Collapsed;
         Region.SelectedIndex = account?.Global == true ? 1 : 0;
         var what = provider switch
         {
-            Provider.MiniMax => "要填套餐的订阅 Key，按量付费的普通 Key 查不到套餐额度。",
-            Provider.Moonshot => "查的是开放平台的余额，不是 Kimi 会员的额度。",
+            Provider.MiniMax => Words.Say("account.key.minimax"),
+            Provider.Moonshot => Words.Say("account.key.moonshot"),
             _ => "",
         };
-        Hint.Text = what + $"Key 加密后存在这台电脑上，只发给它自己的服务商，用来查{(provider.IsPrepaid() ? "余额" : "额度")}。";
+        Hint.Text = Words.Sentences(what, Words.Say("account.key.stored"));
     }
 
     /// <param name="account">换哪个账户的 Key，新加时是 null。</param>

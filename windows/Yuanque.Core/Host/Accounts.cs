@@ -17,7 +17,7 @@ public sealed record Account(Who Who, Tracked? Here, ToolState? Tool, IReadOnlyL
     public bool HasData => Tool is not null || Balances.Count > 0;
 
     /// <summary>为什么还没有额度。有数字时是空的。</summary>
-    public string Note => HasData || Link?.Problem is not { } problem ? "" : $"{problem}。";
+    public string Note => HasData || Link?.Problem is not { } problem ? "" : Words.Clauses(problem);
 
     public Fix? Fix => Link?.Fix;
 }
@@ -48,13 +48,13 @@ public static class Accounts
     /// <summary>别的电脑上读不到时怎么说。取值和说法见 docs/同步.md。</summary>
     public static string Say(Trouble why, Who who, string computer) => why switch
     {
-        Trouble.OtherProvider => $"“{computer}”上的 {who.Provider.Name()} 正在用其他供应商",
-        Trouble.SignedOut => $"{who.Full} 要在“{computer}”上重新登录",
-        Trouble.NotInstalled => $"{who.Provider.Name()} 要在“{computer}”上装好",
-        Trouble.TooOld => $"{who.Provider.Name()} 要在“{computer}”上更新",
-        Trouble.BadKey => $"{who.Full} 要在“{computer}”上换一个 Key",
-        Trouble.NoPlan => "这个账号没有订阅额度",
-        _ => $"“{computer}”暂时读不到 {who.Full}",
+        Trouble.OtherProvider => Words.Say("trouble.there.OTHER_PROVIDER", ("provider", who.Provider.Name()), ("computer", computer)),
+        Trouble.SignedOut => Words.Say("trouble.there.SIGNED_OUT", ("name", who.Full), ("computer", computer)),
+        Trouble.NotInstalled => Words.Say("trouble.there.NOT_INSTALLED", ("provider", who.Provider.Name()), ("computer", computer)),
+        Trouble.TooOld => Words.Say("trouble.there.TOO_OLD", ("provider", who.Provider.Name()), ("computer", computer)),
+        Trouble.BadKey => Words.Say("trouble.there.BAD_KEY", ("name", who.Full), ("computer", computer)),
+        Trouble.NoPlan => Words.Say("trouble.there.NO_PLAN"),
+        _ => Words.Say("trouble.there.FAILED", ("name", who.Full), ("computer", computer)),
     };
 
     /// <summary>

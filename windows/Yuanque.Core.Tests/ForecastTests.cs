@@ -248,10 +248,10 @@ public class ForecastTests
     public void Formatting()
     {
         Assert.Equal(["48 分钟", "1 小时 26 分", "2 小时", "3 天"], new[] { Min(48), Min(86), Hours(2), Hours(77) }.Select(Format.Duration));
-        Assert.Equal("15:46", Format.Clock(Now + Min(86), Now, Singapore));
-        Assert.Equal("明天 00:20", Format.Clock(Now + Hours(10), Now, Singapore));
-        Assert.Equal("周一 14:20 重置", Format.Clock(Now + Hours(72), Now, Singapore, "重置"));
-        Assert.Equal("2 月 1 日重置", Format.Clock(new(2027, 2, 1, 0, 0, 0, TimeSpan.Zero), Now, Singapore, "重置"));
+        Assert.Equal("15:46 重置", Format.Resets(Now + Min(86), Now, Singapore));
+        Assert.Equal("明天 00:20 用完", Format.RunsOut(Now + Hours(10), Now, Singapore));
+        Assert.Equal("周一 14:20 重置", Format.Resets(Now + Hours(72), Now, Singapore));
+        Assert.Equal("2 月 1 日重置", Format.Resets(new(2027, 2, 1, 0, 0, 0, TimeSpan.Zero), Now, Singapore));
         Assert.Equal(("$12.40", "¥36.80"), (Format.Money(12.4, "USD"), Format.Money(36.8, "CNY")));
         Assert.Equal(["9,321", "1.6 万", "159 万", "1,112 万", "1.2 亿"], new[] { 9_321L, 16_000, 1_590_000, 11_120_000, 123_000_000 }.Select(Format.Tokens));
         Assert.Equal(["今天 14:08", "昨天 14:20", "1 月 5 日 14:20"], new[] { Min(12), Days(1), Days(10) }.Select(t => Format.Past(Now - t, Now, Singapore)));

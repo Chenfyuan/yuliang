@@ -103,10 +103,10 @@ public sealed record Config
     public string? ProblemWith(string name, Provider provider, string? id = null)
     {
         name = name.Trim();
-        if (name == "") return id is not null && Find(id) is { } own && own == First(provider) ? null : "起个名字，好和另一个分开";
-        if (new StringInfo(name).LengthInTextElements > 12) return "最多 12 个字";
-        if (name.Any(char.IsControl)) return "不能有换行之类的字符";
-        return Accounts.Any(a => a.Provider == provider && a.Id != id && a.Name == name) ? $"已经有一个“{name}”了" : null;
+        if (name == "") return id is not null && Find(id) is { } own && own == First(provider) ? null : Words.Say("account.name.needed");
+        if (new StringInfo(name).LengthInTextElements > 12) return Words.Say("account.name.tooLong");
+        if (name.Any(char.IsControl)) return Words.Say("account.name.control");
+        return Accounts.Any(a => a.Provider == provider && a.Id != id && a.Name == name) ? Words.Say("account.name.taken", ("name", name)) : null;
     }
 
     private static IReadOnlyList<Who> With(IReadOnlyList<Who> list, Who who, bool on) => on ? [.. list.Where(w => w != who), who] : [.. list.Where(w => w != who)];

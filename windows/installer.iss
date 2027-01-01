@@ -13,9 +13,9 @@
 
 [Setup]
 AppId={{6E1C6F5B-5C0B-4E0B-9B64-7B1D0C7E4A55}
-AppName=圆缺
+AppName={cm:Name}
 AppVersion={#Version}
-AppPublisher=圆缺
+AppPublisher=Yuanque
 VersionInfoVersion={#Version}
 DefaultDirName={localappdata}\Programs\Yuanque
 ; 以前叫“余量”，装在 Programs\Yuliang 里。不沿用那个文件夹，不然新名字装在旧名字底下
@@ -37,7 +37,7 @@ OutputDir=dist
 OutputBaseFilename=yuanque-windows-{#Arch}-{#Version}-setup
 SetupIconFile=Yuanque\Assets\yuanque.ico
 UninstallDisplayIcon={app}\Yuanque.exe
-UninstallDisplayName=圆缺
+UninstallDisplayName={cm:Name}
 WizardStyle=modern
 #ifdef Quick
 ; 只在检查升级时用，打得快
@@ -48,22 +48,35 @@ SolidCompression=yes
 #endif
 CloseApplications=no
 
+; 系统是中文就用中文，其他一律英文，不另外弹窗问
+ShowLanguageDialog=no
+
 [Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "zh"; MessagesFile: "ChineseSimplified.isl"
+
+[CustomMessages]
+en.Name=Yuanque
+zh.Name=圆缺
+en.Open=Open Yuanque
+zh.Open=打开圆缺
 
 [InstallDelete]
 ; 接替“余量”：旧程序和它的开始菜单都撤掉。设置和历史在用户目录的 .yuliang 里，不动，圆缺接着用
 Type: filesandordirs; Name: "{localappdata}\Programs\Yuliang"
 Type: files; Name: "{autoprograms}\余量.lnk"
+; 换了语言再装时，别留下另一个名字的快捷方式
+Type: files; Name: "{autoprograms}\圆缺.lnk"; Languages: en
+Type: files; Name: "{autoprograms}\Yuanque.lnk"; Languages: zh
 
 [Files]
 Source: "dist\{#Arch}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\圆缺"; Filename: "{app}\Yuanque.exe"
+Name: "{autoprograms}\{cm:Name}"; Filename: "{app}\Yuanque.exe"
 
 [Run]
-Filename: "{app}\Yuanque.exe"; Description: "打开圆缺"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Yuanque.exe"; Description: "{cm:Open}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 ; 先退出正在运行的，再把 Claude Code 的状态栏和开机启动还原

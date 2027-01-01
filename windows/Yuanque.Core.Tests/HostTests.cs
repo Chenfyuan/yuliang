@@ -559,6 +559,8 @@ public sealed class HostTests : IDisposable
             static HttpResponseMessage Ok(string json) => new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
             if (request.RequestUri!.Host == "openrouter.ai") return Ok("""{"data":{"limit_remaining":12.4}}""");
             if (request.RequestUri.Host == "api.moonshot.ai") return new(HttpStatusCode.Unauthorized);
+            if (request.RequestUri.AbsolutePath == "/v2/pair/claim")
+                return (await request.Content!.ReadAsStringAsync(stop)).Contains("\"code\":\"K7QMR2XW9D\"") ? Ok("""{"token":"yl_good","for":"computer"}""") : new(HttpStatusCode.Gone);
             if (request.Headers.Authorization?.Parameter != "yl_good") return new(HttpStatusCode.Unauthorized);
             if (request.Method == HttpMethod.Get) return Ok("{\"name\":\"q\",\"os\":\"server\",\"cursor\":\"c1\"," + Others + "}");
             var text = await request.Content!.ReadAsStringAsync(stop);
@@ -619,10 +621,11 @@ public sealed class HostTests : IDisposable
             await Until(() => engine.State.Readings.Any(r => r.Provider == Provider.Codex), "Codex 的读数");
             await StatusLine(Shells().Last(), input: """{"rate_limits":{"five_hour":{"used_percentage":96,"resets_at":RESET}}}""".Replace("RESET", reset.ToString()));
             await Until(() => engine.State.Readings.Select(r => r.Provider).Distinct().Count() == 4, "四个来源都有读数，现在是 " + string.Join("、", engine.State.Links));
-            Assert.Equal("公网地址要用 https，不然令牌会明文传输", await engine.SaveServer("http://q.example.com", "x"));
-            Assert.Equal("令牌不对，或者已经被吊销", await engine.SaveServer("https://q.example.com/", "yl_bad"));
+            Assert.StartsWith("外网的地址要用 https", await engine.SaveServer("http://q.example.com", "x"));
+            Assert.Equal("还没填配对码", await engine.SaveServer("https://q.example.com/", " "));
+            Assert.StartsWith("配对码不对", await engine.SaveServer("https://q.example.com/", "WRONG"));
             Assert.Equal("", engine.State.Config.Server);
-            Assert.Null(await engine.SaveServer("https://q.example.com/", "yl_good"));
+            Assert.Null(await engine.SaveServer("https://q.example.com/", "k7qmr-2xw9d"));
             await Until(() => { lock (server.Stored) return server.Stored.Select(r => r.Provider).Distinct().Count() == 4; }, "推到后端");
             await Until(() => engine.State.Links.GetValueOrDefault(Engine.Server)?.OkAt is not null, "同步成功");
         }

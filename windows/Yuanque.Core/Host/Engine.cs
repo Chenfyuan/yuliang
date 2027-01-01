@@ -226,7 +226,7 @@ public sealed class Engine : IDisposable
     }
 
     private async Task<Answer> AskWithKey(Tracked account) =>
-        Secrets.Get(Secrets.KeyOf(account.Id)) is { } key ? await _keyed.Ask(account, key) : Answer.Fail("Key 丢了，重新填一次", Trouble.BadKey);
+        Secrets.Get(Secrets.KeyOf(account.Id)) is { } key ? await _keyed.Ask(account, key) : Answer.Fail(Words.Say("key.lost"), Trouble.BadKey);
 
     /// <summary>用户正在另一个窗口里安装或登录，接下来几分钟盯紧一点。</summary>
     public void Expect()
@@ -267,7 +267,7 @@ public sealed class Engine : IDisposable
     {
         name = name.Trim();
         if (State.Config.ProblemWith(name, provider) is { } problem) return problem;
-        if (await ProgramOf(provider) is not { } program) return provider == Provider.ClaudeCode ? "先装好官方的 Claude Code 终端版" : "先装好官方的 Codex";
+        if (await ProgramOf(provider) is not { } program) return Words.Say("program.installFirst", ("program", provider == Provider.ClaudeCode ? Words.Say("program.claudeTerminal") : provider.Name()));
         await StopJoining();
         var account = Tracked.New(provider, name);
         account = account with { Dir = _rooms.PathOf(account) };
@@ -302,7 +302,7 @@ public sealed class Engine : IDisposable
     public string? Rename(string id, string name)
     {
         name = name.Trim();
-        if (State.Config.Find(id) is not { } account) return "这个账户已经移除了";
+        if (State.Config.Find(id) is not { } account) return Words.Say("account.gone");
         if (State.Config.ProblemWith(name, account.Provider, id) is { } problem) return problem;
         Configure(c => c.Rename(id, name));
         lock (_gate)
@@ -356,7 +356,7 @@ public sealed class Engine : IDisposable
     /// <param name="id">换 Key 时是哪个账户，新加时是空的。</param>
     public string? SaveKey(Provider provider, string key, bool global, string name = "", string? id = null)
     {
-        if (key.Trim() == "") return "还没填 Key";
+        if (key.Trim() == "") return Words.Say("key.missing");
         name = name.Trim();
         // 第一个可以不起名字，再加的要起
         if (id is null && (name != "" || State.Config.First(provider) is not null) && State.Config.ProblemWith(name, provider) is { } problem) return problem;
@@ -370,8 +370,8 @@ public sealed class Engine : IDisposable
         return null;
     }
 
-    /// <summary>先试通再保存，返回错误说明，null 表示成功。</summary>
-    public async Task<string?> SaveServer(string address, string token)
+    /// <summary>先配对、试通再保存，返回错误说明，null 表示成功。地址没变时可以不填配对码，只重试一次。</summary>
+    public async Task<string?> SaveServer(string address, string code)
     {
         if (string.IsNullOrWhiteSpace(address))
         {
@@ -382,10 +382,11 @@ public sealed class Engine : IDisposable
             return null;
         }
         if (YuanqueApi.ProblemWith(address) is { } problem) return problem;
-        var secret = token.Trim() is { Length: > 0 } t ? t : Secrets.Get(Secrets.Server);
-        if (secret is null) return "还没填令牌";
+        var known = address.Trim().TrimEnd('/') == State.Config.Server ? Secrets.Get(Secrets.Server) : null;
+        if (code.Trim() == "" && known is null) return Words.Say("server.code.missing");
         try
         {
+            var secret = code.Trim() == "" ? known! : await YuanqueApi.Claim(_http, address, code, Computer);
             await new YuanqueApi(_http, address, secret).State();
             Secrets.Set(Secrets.Server, secret);
         }
@@ -444,7 +445,7 @@ public sealed class Engine : IDisposable
         if (State.Config.Server is not { Length: > 0 } address) return;
         if (Secrets.Get(Secrets.Server) is not { } token)
         {
-            Mark(Server, "令牌丢了，重新填一次");
+            Mark(Server, Words.Say("server.error.disconnected"));
             return;
         }
         var api = new YuanqueApi(_http, address, token);

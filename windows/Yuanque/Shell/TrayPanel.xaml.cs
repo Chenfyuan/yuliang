@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Input;
 using Windows.Graphics;
 using WinRT.Interop;
 using Yuanque.Host;
+using Yuanque.Model;
 using Yuanque.Pages;
 
 namespace Yuanque.Shell;
@@ -19,6 +20,7 @@ public sealed partial class TrayPanel : Window
     public TrayPanel()
     {
         InitializeComponent();
+        Root.Language = Words.Tag;
         _handle = WindowNative.GetWindowHandle(this);
         var presenter = OverlappedPresenter.CreateForContextMenu();
         presenter.IsAlwaysOnTop = true;
