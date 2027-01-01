@@ -38,31 +38,58 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: server-for-apple, path: server/build/install/yuanque-server, retention-days: 1, overwrite: true }
 
-  # 临时：排不上几台机器时，先在一台上把编译和测试都跑一遍
-  quick:
+  core:
     needs: server
-    strategy:
-      fail-fast: false
-      matrix: { os: [macos-26-intel, macos-26] }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    runs-on: macos-26
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: { name: server-for-apple, path: server-for-apple }
-      - name: core
+      - name: 测试共用的计算、读取和同步
         run: |
+          swift --version
           chmod +x server-for-apple/bin/yuanque-server
           source apple/Tools/server.sh server-for-apple
           # 官方的 Claude Code 终端版，用来测没登录时的样子
           curl -fsSL https://claude.ai/install.sh | bash > /dev/null && export YUANQUE_TEST_CLAUDE=1
           swift test --package-path apple/Core
-      - name: mac
-        if: always()
+
+  mac:
+    needs: server
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: 编译、打包、装上打开，每一页点一遍
         run: apple/Tools/build.sh mac
-      - name: phone
+      - name: 截图上的字放不放得下
         if: always()
+        run: swift apple/Tools/cutoff.swift build/shots/mac-[a-r,t-z]*.png build/shots/mac-settings*.png build/shots/mac-switched*.png
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: shots-mac, path: build/shots, if-no-files-found: ignore, overwrite: true }
+      - uses: actions/upload-artifact@v7
+        with: { path: "build/dist/*.dmg", archive: false, overwrite: true, if-no-files-found: error }
+
+  phone:
+    needs: server
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: server-for-apple, path: server-for-apple }
+      - name: 编译、打包，在模拟器里每一页点一遍
         run: |
           chmod +x server-for-apple/bin/yuanque-server
           source apple/Tools/server.sh server-for-apple
           apple/Tools/build.sh phone
+      - name: 截图上的字放不放得下
+        if: always()
+        run: swift apple/Tools/cutoff.swift $(ls build/shots/iphone-*.png | grep -v -e island -e lock -e big)
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: shots-iphone, path: build/shots, if-no-files-found: ignore, overwrite: true }
+      - uses: actions/upload-artifact@v7
+        with: { path: "build/dist/*.zip", archive: false, overwrite: true, if-no-files-found: error }
