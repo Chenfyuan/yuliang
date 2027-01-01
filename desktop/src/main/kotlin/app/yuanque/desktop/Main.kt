@@ -136,7 +136,9 @@ private fun ApplicationScope.App(home: Home, single: SingleInstance, bus: Bus?, 
     ui = remember { Ui(engine, desk, scope).also { if (System.getenv("YUANQUE_SAMPLE") == "1") it.showSample(true) } }
 
     val live by engine.state.collectAsState()
-    val now by produceState(Clock.System.now()) { while (true) { delay(10_000); value = Clock.System.now() } }
+    val tick by produceState(0) { while (true) { delay(10_000); value++ } }
+    // 来了新数据马上按现在算一遍，不等下一次
+    val now = remember(tick, live) { Clock.System.now() }
     val state = if (ui.sample) remember(now, live.config) { Ui.sample(now, live.config) } else live
     val words = wordsOf(live.config.language, system)
     val board = remember(state, now, words) { Board.of(state, now, words) }
