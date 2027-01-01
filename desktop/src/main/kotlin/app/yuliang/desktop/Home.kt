@@ -9,6 +9,9 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.PosixFilePermissions
 
+/** 打包时从根目录的 VERSION 放进来。 */
+val APP_VERSION: String = Home::class.java.getResource("/VERSION")?.readText()?.trim() ?: "0"
+
 enum class Os {
     MAC, WINDOWS, LINUX;
 

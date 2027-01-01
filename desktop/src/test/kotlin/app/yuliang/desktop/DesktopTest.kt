@@ -27,6 +27,8 @@ class DesktopTest {
         return Commands.exec(listOf("sh", "-c", command), 10, input = input)!!.out
     }
 
+    @Test fun versionComesFromTheOneFile() = assertEquals(File("../VERSION").readText().trim(), APP_VERSION)
+
     @Test fun connectsWithoutExistingStatusLine() {
         Files.writeString(settings, """{"model":"opus","permissions":{"allow":["Bash(ls:*)"]}}""")
         assertEquals(ClaudeSetup.State.READY, setup.state())
