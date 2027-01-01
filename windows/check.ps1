@@ -44,6 +44,14 @@ public static class W {
 "分辨率调整：$([W]::Resize(1920, 1080))，现在 $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
 $Shots = (New-Item -ItemType Directory -Force $Shots).FullName
 $Exe = (Resolve-Path $Exe).Path
+# 出错时把程序自己记的错误和系统记的崩溃都打出来
+trap {
+  "出错的地方：$($_.InvocationInfo.ScriptLineNumber) 行，$($_.Exception.Message)"
+  if ($app) { $app.Refresh(); "程序$(if ($app.HasExited) { "已经退出，退出码 0x{0:X8}" -f $app.ExitCode } else { '还在运行' })" }
+  Get-Content "$data\last-error.txt" -ErrorAction Ignore
+  Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error', '.NET Runtime'; StartTime = (Get-Date).AddMinutes(-10) } -MaxEvents 4 -ErrorAction Ignore | ForEach-Object { $_.Message }
+  exit 1
+}
 
 function Wait-For([scriptblock]$Test, [string]$What, [int]$Seconds = 40) {
   $end = (Get-Date).AddSeconds($Seconds)

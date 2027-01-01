@@ -99,7 +99,9 @@ public sealed partial class MainWindow : Window
 
     public void GoTo(Type page, string? which = null, NavigationTransitionInfo? how = null)
     {
-        if (_at != (page, which)) Pages.Navigate(page, which, how);
+        if (_at == (page, which)) return;
+        if (how is null) Pages.Navigate(page, which);
+        else Pages.Navigate(page, which, how);
     }
 
     private void OnNavigationLoaded(object sender, RoutedEventArgs e)
@@ -151,7 +153,7 @@ public sealed partial class MainWindow : Window
 
     private void OnNavigated(object sender, NavigationEventArgs e)
     {
-        _at = (e.SourcePageType, e.Parameter as string);
+        _at = (e.SourcePageType, e.Parameter is string { Length: > 0 } which ? which : null);
         // 概览是首页，回到这里就没有上一页了，返回按钮跟着收起来
         if (e.SourcePageType == Home) Pages.BackStack.Clear();
         Select();
