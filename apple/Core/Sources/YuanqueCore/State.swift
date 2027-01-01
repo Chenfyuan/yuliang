@@ -105,7 +105,7 @@ public enum Trouble: String, Codable, Sendable {
     public init(from decoder: any Decoder) throws { self = Trouble(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .failed }
 
     /// 为什么读不到，一句话。是别的电脑报来的，就说去哪台电脑上办。
-    func text(_ account: AccountKey, at computer: String? = nil) -> String {
+    public func text(_ account: AccountKey, at computer: String? = nil) -> String {
         let (name, provider) = (account.title, account.provider.name)
         guard let computer else {
             return switch self {

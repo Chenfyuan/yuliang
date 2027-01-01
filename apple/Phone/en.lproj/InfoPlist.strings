@@ -1,0 +1,3 @@
+CFBundleDisplayName = "Yuanque";
+NSCameraUsageDescription = "Yuanque uses the camera to scan the code shown on your computer.";
+NSLocalNetworkUsageDescription = "Yuanque gets your quota from your computer over the local network.";

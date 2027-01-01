@@ -1,0 +1,773 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		8153E387700275CC641822C0 /* YuanqueCore in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = 7B6DAAF1869F84301DB18697 /* YuanqueCore */;
+		};
+		75B3FC5DCCAD29E88F8359CF /* YuanqueHost in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = 59E23D988E7622CEA693DE09 /* YuanqueHost */;
+		};
+		19E0D6854C7F24F6D0231459 /* YuanqueWidgets.appex in Embed Extensions */ = {
+			isa = PBXBuildFile;
+			fileRef = BD852662236926DEF5647B76 /* YuanqueWidgets.appex */;
+			settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); };
+		};
+		7E0AA10A996790287356A277 /* YuanqueCore in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = 0E7EBBF3C0D3C90047203323 /* YuanqueCore */;
+		};
+		458C50CEE65974E376D04957 /* YuanqueCore in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = 2395925303BF0953B2DE071C /* YuanqueCore */;
+		};
+		5EAE697C7FEB66EA979AF153 /* YuanquePhoneWidgets.appex in Embed Extensions */ = {
+			isa = PBXBuildFile;
+			fileRef = 0F5F221B0B3750CCC5DE385E /* YuanquePhoneWidgets.appex */;
+			settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); };
+		};
+		E0089A1510176EC047B80C40 /* YuanqueCore in Frameworks */ = {
+			isa = PBXBuildFile;
+			productRef = 4FE48083AC818B6027929368 /* YuanqueCore */;
+		};
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		069DE3856D5801F6DDDB4E40 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CAFE0E7AAC05868BFB2B8BFD;
+			remoteInfo = MacWidgets;
+		};
+		82ABD6B25587FA3117573A53 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D2F92FEA577EFD804A256BC7;
+			remoteInfo = PhoneWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		7062783D1B2D5A448AB975AE /* Embed Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				19E0D6854C7F24F6D0231459 /* YuanqueWidgets.appex in Embed Extensions */,
+			);
+			name = "Embed Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CA2871BE0EB28448C2C2A7F9 /* Embed Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				5EAE697C7FEB66EA979AF153 /* YuanquePhoneWidgets.appex in Embed Extensions */,
+			);
+			name = "Embed Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		8018E8AE2C7D028095FEC743 /* Yuanque.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = Yuanque.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		BD852662236926DEF5647B76 /* YuanqueWidgets.appex */ = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+			path = YuanqueWidgets.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		30A7ECE224B0B282CB228596 /* Yuanque.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = Yuanque.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		0F5F221B0B3750CCC5DE385E /* YuanquePhoneWidgets.appex */ = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+			path = YuanquePhoneWidgets.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		14EDEF7BD8DD5EC6886691CA /* Mac.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Mac.plist;
+			sourceTree = "<group>";
+		};
+		53C7994C13D1519C3654CA42 /* MacWidgets.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = MacWidgets.plist;
+			sourceTree = "<group>";
+		};
+		54AF1404E1122895A914F82D /* Phone.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Phone.plist;
+			sourceTree = "<group>";
+		};
+		C3FE9D2CAD7F84F83167C965 /* PhoneWidgets.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = PhoneWidgets.plist;
+			sourceTree = "<group>";
+		};
+		B8A57B57C611E9F2FFFDEC69 /* MacWidgets.entitlements */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = MacWidgets.entitlements;
+			sourceTree = "<group>";
+		};
+		26D1274D9B03A5CC3ABDF66D /* Phone.entitlements */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = Phone.entitlements;
+			sourceTree = "<group>";
+		};
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		5A6BC27BAA9899C539C0F546 /* Mac */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Mac;
+			sourceTree = "<group>";
+		};
+		CF1B818E3E4211124DAF4205 /* MacWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = MacWidgets;
+			sourceTree = "<group>";
+		};
+		70D822047CE248F8C1076109 /* Phone */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Phone;
+			sourceTree = "<group>";
+		};
+		6066DF0D5B9F73722206F339 /* PhoneWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PhoneWidgets;
+			sourceTree = "<group>";
+		};
+		825E735B81FE9B1C97CEFEED /* PhoneShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PhoneShared;
+			sourceTree = "<group>";
+		};
+		3C58DEE0E8159C25E902656E /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		3EAC7161A7B314B25F06A1AF /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8153E387700275CC641822C0 /* YuanqueCore in Frameworks */,
+				75B3FC5DCCAD29E88F8359CF /* YuanqueHost in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2EDF7684E339A7B04E4C4E46 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7E0AA10A996790287356A277 /* YuanqueCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		27F2620586F59E02EF725CFE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				458C50CEE65974E376D04957 /* YuanqueCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B0FD4E822AE8803F52829906 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E0089A1510176EC047B80C40 /* YuanqueCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		63A9F0EA7BB98050796B649E = {
+			isa = PBXGroup;
+			children = (
+				5A6BC27BAA9899C539C0F546 /* Mac */,
+				CF1B818E3E4211124DAF4205 /* MacWidgets */,
+				70D822047CE248F8C1076109 /* Phone */,
+				6066DF0D5B9F73722206F339 /* PhoneWidgets */,
+				825E735B81FE9B1C97CEFEED /* PhoneShared */,
+				3C58DEE0E8159C25E902656E /* Shared */,
+				6EDE00FA7A261151470098F6 /* Config */,
+				CC0F68FE2D81F9614883F277 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		6EDE00FA7A261151470098F6 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				14EDEF7BD8DD5EC6886691CA /* Mac.plist */,
+				53C7994C13D1519C3654CA42 /* MacWidgets.plist */,
+				54AF1404E1122895A914F82D /* Phone.plist */,
+				C3FE9D2CAD7F84F83167C965 /* PhoneWidgets.plist */,
+				B8A57B57C611E9F2FFFDEC69 /* MacWidgets.entitlements */,
+				26D1274D9B03A5CC3ABDF66D /* Phone.entitlements */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		CC0F68FE2D81F9614883F277 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				8018E8AE2C7D028095FEC743 /* Yuanque.app */,
+				BD852662236926DEF5647B76 /* YuanqueWidgets.appex */,
+				30A7ECE224B0B282CB228596 /* Yuanque.app */,
+				0F5F221B0B3750CCC5DE385E /* YuanquePhoneWidgets.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		9C5896E6D384269F4CA1789B /* Mac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A58CABCA8FCEF693F1257396 /* Build configuration list for PBXNativeTarget "Mac" */;
+			buildPhases = (
+				FD5DA912BB3D3670944F3D07 /* Sources */,
+				3EAC7161A7B314B25F06A1AF /* Frameworks */,
+				5D83D4DE465C60944D9B5B0A /* Resources */,
+				7062783D1B2D5A448AB975AE /* Embed Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				9F2E867CAED1A2265C34F752 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				5A6BC27BAA9899C539C0F546 /* Mac */,
+				3C58DEE0E8159C25E902656E /* Shared */,
+			);
+			name = Mac;
+			packageProductDependencies = (
+				7B6DAAF1869F84301DB18697 /* YuanqueCore */,
+				59E23D988E7622CEA693DE09 /* YuanqueHost */,
+			);
+			productName = Mac;
+			productReference = 8018E8AE2C7D028095FEC743 /* Yuanque.app */;
+			productType = "com.apple.product-type.application";
+		};
+		CAFE0E7AAC05868BFB2B8BFD /* MacWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 46C0B7733D6A8C89DA4F7883 /* Build configuration list for PBXNativeTarget "MacWidgets" */;
+			buildPhases = (
+				8815A3569FD0ADC1F85B3A61 /* Sources */,
+				2EDF7684E339A7B04E4C4E46 /* Frameworks */,
+				B2350CED5FF24965A20F836F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				CF1B818E3E4211124DAF4205 /* MacWidgets */,
+				3C58DEE0E8159C25E902656E /* Shared */,
+			);
+			name = MacWidgets;
+			packageProductDependencies = (
+				0E7EBBF3C0D3C90047203323 /* YuanqueCore */,
+			);
+			productName = MacWidgets;
+			productReference = BD852662236926DEF5647B76 /* YuanqueWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		341491F640B67A7D9E55B065 /* Phone */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A448737E2A8C8A578DF0A3BA /* Build configuration list for PBXNativeTarget "Phone" */;
+			buildPhases = (
+				C3B706A43D4FDADDA34BC052 /* Sources */,
+				27F2620586F59E02EF725CFE /* Frameworks */,
+				378FB9E2BBC0C33E2F569C41 /* Resources */,
+				CA2871BE0EB28448C2C2A7F9 /* Embed Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				1F435AA5F23F2F1588DB594A /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				70D822047CE248F8C1076109 /* Phone */,
+				825E735B81FE9B1C97CEFEED /* PhoneShared */,
+				3C58DEE0E8159C25E902656E /* Shared */,
+			);
+			name = Phone;
+			packageProductDependencies = (
+				2395925303BF0953B2DE071C /* YuanqueCore */,
+			);
+			productName = Phone;
+			productReference = 30A7ECE224B0B282CB228596 /* Yuanque.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D2F92FEA577EFD804A256BC7 /* PhoneWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 560FD7A29205EFF7ED90B7CF /* Build configuration list for PBXNativeTarget "PhoneWidgets" */;
+			buildPhases = (
+				163DF15E4FB16CE37745BCEA /* Sources */,
+				B0FD4E822AE8803F52829906 /* Frameworks */,
+				F124311421ED1C64CFF7DF03 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				6066DF0D5B9F73722206F339 /* PhoneWidgets */,
+				825E735B81FE9B1C97CEFEED /* PhoneShared */,
+				3C58DEE0E8159C25E902656E /* Shared */,
+			);
+			name = PhoneWidgets;
+			packageProductDependencies = (
+				4FE48083AC818B6027929368 /* YuanqueCore */,
+			);
+			productName = PhoneWidgets;
+			productReference = 0F5F221B0B3750CCC5DE385E /* YuanquePhoneWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2660;
+				LastUpgradeCheck = 2660;
+			};
+			buildConfigurationList = DEE7AB99B6FC22B10866908C /* Build configuration list for PBXProject "Yuanque" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+				"zh-Hans",
+			);
+			mainGroup = 63A9F0EA7BB98050796B649E;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				EFE90A8E604A7C840E88D03A /* XCLocalSwiftPackageReference "Core" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = CC0F68FE2D81F9614883F277 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				9C5896E6D384269F4CA1789B /* Mac */,
+				CAFE0E7AAC05868BFB2B8BFD /* MacWidgets */,
+				341491F640B67A7D9E55B065 /* Phone */,
+				D2F92FEA577EFD804A256BC7 /* PhoneWidgets */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5D83D4DE465C60944D9B5B0A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B2350CED5FF24965A20F836F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		378FB9E2BBC0C33E2F569C41 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F124311421ED1C64CFF7DF03 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		FD5DA912BB3D3670944F3D07 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8815A3569FD0ADC1F85B3A61 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C3B706A43D4FDADDA34BC052 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		163DF15E4FB16CE37745BCEA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		9F2E867CAED1A2265C34F752 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CAFE0E7AAC05868BFB2B8BFD /* MacWidgets */;
+			targetProxy = 069DE3856D5801F6DDDB4E40 /* PBXContainerItemProxy */;
+		};
+		1F435AA5F23F2F1588DB594A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D2F92FEA577EFD804A256BC7 /* PhoneWidgets */;
+			targetProxy = 82ABD6B25587FA3117573A53 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		FD7E4D21FFDF940543A1256D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = NO;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.0.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		7A3E63A72106614A7A8F59AB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = NO;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.0.0;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 6.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		CF38C288B774F961553BA8D7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ENABLE_HARDENED_RUNTIME = NO;
+				INFOPLIST_FILE = Config/Mac.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.yuanque.mac;
+				PRODUCT_NAME = Yuanque;
+				SDKROOT = macosx;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+			};
+			name = Debug;
+		};
+		382FE5318B3FE52A30E6C338 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ENABLE_HARDENED_RUNTIME = NO;
+				INFOPLIST_FILE = Config/Mac.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.yuanque.mac;
+				PRODUCT_NAME = Yuanque;
+				SDKROOT = macosx;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+			};
+			name = Release;
+		};
+		029A6980B5BE7FDD6550EBAC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/MacWidgets.entitlements;
+				ENABLE_HARDENED_RUNTIME = NO;
+				INFOPLIST_FILE = Config/MacWidgets.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.yuanque.mac.widgets;
+				PRODUCT_NAME = YuanqueWidgets;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		351EC047FD9CD230847E6803 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/MacWidgets.entitlements;
+				ENABLE_HARDENED_RUNTIME = NO;
+				INFOPLIST_FILE = Config/MacWidgets.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.yuanque.mac.widgets;
+				PRODUCT_NAME = YuanqueWidgets;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		DFCF277BF081DCC6C5234817 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Phone.entitlements;
+				INFOPLIST_FILE = Config/Phone.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.yuanque.phone;
+				PRODUCT_NAME = Yuanque;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		7FD41EF2C0A3FCB62C1D0FD4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/Phone.entitlements;
+				INFOPLIST_FILE = Config/Phone.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.yuanque.phone;
+				PRODUCT_NAME = Yuanque;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		CAEAA61B3F5F5CFF907A58C8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/Phone.entitlements;
+				INFOPLIST_FILE = Config/PhoneWidgets.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.yuanque.phone.widgets;
+				PRODUCT_NAME = YuanquePhoneWidgets;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		5B10B591D56396645A1B5380 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/Phone.entitlements;
+				INFOPLIST_FILE = Config/PhoneWidgets.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.yuanque.phone.widgets;
+				PRODUCT_NAME = YuanquePhoneWidgets;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		DEE7AB99B6FC22B10866908C /* Build configuration list for PBXProject "Yuanque" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FD7E4D21FFDF940543A1256D /* Debug */,
+				7A3E63A72106614A7A8F59AB /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A58CABCA8FCEF693F1257396 /* Build configuration list for PBXNativeTarget "Mac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CF38C288B774F961553BA8D7 /* Debug */,
+				382FE5318B3FE52A30E6C338 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		46C0B7733D6A8C89DA4F7883 /* Build configuration list for PBXNativeTarget "MacWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				029A6980B5BE7FDD6550EBAC /* Debug */,
+				351EC047FD9CD230847E6803 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A448737E2A8C8A578DF0A3BA /* Build configuration list for PBXNativeTarget "Phone" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DFCF277BF081DCC6C5234817 /* Debug */,
+				7FD41EF2C0A3FCB62C1D0FD4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		560FD7A29205EFF7ED90B7CF /* Build configuration list for PBXNativeTarget "PhoneWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CAEAA61B3F5F5CFF907A58C8 /* Debug */,
+				5B10B591D56396645A1B5380 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		EFE90A8E604A7C840E88D03A /* XCLocalSwiftPackageReference "Core" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Core;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		7B6DAAF1869F84301DB18697 /* YuanqueCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = YuanqueCore;
+		};
+		59E23D988E7622CEA693DE09 /* YuanqueHost */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = YuanqueHost;
+		};
+		0E7EBBF3C0D3C90047203323 /* YuanqueCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = YuanqueCore;
+		};
+		2395925303BF0953B2DE071C /* YuanqueCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = YuanqueCore;
+		};
+		4FE48083AC818B6027929368 /* YuanqueCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = YuanqueCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+}

@@ -1,0 +1,3 @@
+CFBundleDisplayName = "圆缺";
+CFBundleName = "圆缺";
+NSLocalNetworkUsageDescription = "圆缺要通过局域网连你自己搭的后端。";

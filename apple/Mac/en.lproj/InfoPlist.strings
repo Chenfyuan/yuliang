@@ -1,0 +1,2 @@
+CFBundleDisplayName = "Yuanque";
+NSLocalNetworkUsageDescription = "Yuanque uses your local network to reach a server you run yourself.";

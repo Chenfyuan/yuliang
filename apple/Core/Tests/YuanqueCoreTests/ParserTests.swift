@@ -45,7 +45,7 @@ import Testing
         #expect(Plans.claude(#"{"loggedIn":true,"subscriptionType":"max"}"#) == "Max" && Plans.claude(#"{"subscriptionType":"something_new"}"#) == nil && Plans.claude("broken") == nil)
     }
 
-    @Test func kiro() {
+    @Test func kiroBox() {
         let box = "\u{1B}[38;5;141m┃ Monthly credits:\u{1B}[0m ┃\n┃ ████ 58% (resets on 02/01) ┃\n┃   (588.00 of 1,000 covered in plan)  ┃\n┃ Bonus credits: ┃\n┃ 3.00/100 credits used, expires in 88 days ┃"
         let got = KiroUsage.parse(box, kiro, at: now)
         #expect(got.count == 1 && got[0].used == 588 && got[0].limit == 1000 && abs(got[0].usedShare! - 58.8) < 1e-9 && got[0].resetsAt == date("2027-02-01T00:00:00Z"))

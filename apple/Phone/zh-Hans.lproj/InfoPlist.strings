@@ -1,0 +1,3 @@
+CFBundleDisplayName = "圆缺";
+NSCameraUsageDescription = "用相机扫电脑上显示的配对码。";
+NSLocalNetworkUsageDescription = "圆缺通过局域网从你的电脑读额度。";

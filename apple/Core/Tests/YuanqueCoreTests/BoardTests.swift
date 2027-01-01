@@ -14,7 +14,7 @@ import Testing
         #expect(b.tools.map(\.mood) == [.caution, .normal, .normal])
         #expect(b.tools.map(\.line) == ["每周剩 61%", "5 小时剩 88%", "剩 410，共 1,000"])
         #expect(b.tools[0].about == "Max 套餐，刚刚更新" && b.focus?.account == key(claude) && b.notices.isEmpty)
-        #expect(b.accounts.allSatisfy(\.hasData))
+        #expect(b.accounts.allSatisfy { $0.hasData })
         #expect(Trend.Chart(Sample.state(now), b.tools[0], now: now, zone: singapore)?.title == "5 小时额度，过去 12 小时")
     }
 
