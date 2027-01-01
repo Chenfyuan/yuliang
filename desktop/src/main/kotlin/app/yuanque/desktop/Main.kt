@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -23,6 +24,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.loadImageBitmap
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -47,6 +49,7 @@ import app.yuanque.desktop.shell.TrayIcon
 import app.yuanque.desktop.shell.X11
 import app.yuanque.desktop.shell.iconName
 import app.yuanque.desktop.shell.systemLanguage
+import app.yuanque.desktop.shell.zoomed
 import app.yuanque.desktop.ui.Board
 import app.yuanque.desktop.ui.Desk
 import app.yuanque.desktop.ui.Frame
@@ -81,6 +84,7 @@ import kotlin.system.exitProcess
 import kotlin.time.Clock
 
 fun main(args: Array<String>) {
+    X11.scale()
     val home = Home()
     val single = SingleInstance(home)
     if (!single.acquire()) exitProcess(0)
@@ -179,24 +183,30 @@ private fun ApplicationScope.App(home: Home, single: SingleInstance, bus: Bus?, 
         Window({ close.value() }, size, title = words[W.APP_NAME], icon = icon, undecorated = true, transparent = X11.shadows) {
             val shell = remember { Shell(window, bus?.buttonLayout()) { close.value() } }
             DisposableEffect(window) {
-                window.minimumSize = Dimension(360 + 2 * shell.margin, 420 + 2 * shell.margin)
+                window.minimumSize = Dimension((360 + 2 * shell.margin).zoomed, (420 + 2 * shell.margin).zoomed)
                 if (!window.isDisplayable) window.addNotify()
                 shell.attach()
                 onDispose {}
             }
             LaunchedEffect(front) { if (front > 0) { size.isMinimized = false; window.toFront(); X11.toFront(window) } }
-            Themed(dark, words) { Frame(ui, state, board, now, shell) }
+            Zoomed(dark, words) { Frame(ui, state, board, now, shell) }
         }
     }
     panel?.let { at ->
         Panel(at, words[W.APP_NAME], icon, { panel = null; panelClosed = System.currentTimeMillis() }) { modifier ->
-            Themed(dark, words) { TrayPanel(ui, board, modifier, { page -> page?.let(ui::go); show() }) { ui.sheet = Sheet.Preferences; show() } }
+            Zoomed(dark, words) { TrayPanel(ui, board, modifier, { page -> page?.let(ui::go); show() }) { ui.sheet = Sheet.Preferences; show() } }
         }
     }
 }
 
 /** 马上退出。后台可能正等着官方程序回答，不等它。数据都是先写临时文件再改名，停在哪一步都不会坏。 */
 private fun leave(bus: Bus?) { thread { bus?.close(); exitProcess(0) } }
+
+@Composable
+private fun Zoomed(dark: Boolean, words: Wording, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density * X11.zoom, density.fontScale)) { Themed(dark, words, content) }
+}
 
 private fun wordsOf(tongue: Tongue, system: Language): Wording = Wording.of(when (tongue) { Tongue.SYSTEM -> system; Tongue.ZH -> Language.ZH; Tongue.EN -> Language.EN })
 
@@ -207,7 +217,7 @@ private fun darkPanel(prefersDark: Boolean) = prefersDark || System.getenv("XDG_
 private fun firstSize(): DpSize {
     val edge = if (X11.shadows) 2 * Shell.SHADOW else 0
     val room = workArea(null)
-    return DpSize((1104 + edge).coerceAtMost(room.width).dp, (732 + edge).coerceAtMost(room.height).dp)
+    return DpSize((1104 + edge).zoomed.coerceAtMost(room.width).dp, (732 + edge).zoomed.coerceAtMost(room.height).dp)
 }
 
 /** 点图标的位置。Wayland 上问不到鼠标在哪，用桌面告诉我们的。 */
@@ -236,7 +246,7 @@ private fun Panel(at: Point, name: String, icon: BitmapPainter, onClose: () -> U
                 isTransparent = X11.shadows
                 isResizable = false
                 isAlwaysOnTop = true
-                bounds = Rectangle(TrayIcon.place(at.x, at.y, WIDTH, 420, area), Dimension(WIDTH, 420))
+                bounds = Rectangle(TrayIcon.place(at.x, at.y, WIDTH.zoomed, 420.zoomed, area), Dimension(WIDTH.zoomed, 420.zoomed))
                 addWindowFocusListener(object : WindowAdapter() { override fun windowLostFocus(e: WindowEvent) = onClose() })
                 addWindowListener(object : WindowAdapter() { override fun windowOpened(e: WindowEvent) { X11.skipTaskbar(this@apply) } })
             }
@@ -248,7 +258,7 @@ private fun Panel(at: Point, name: String, icon: BitmapPainter, onClose: () -> U
         Box(Modifier.fillMaxSize(), Alignment.TopStart) {
             content(Modifier.onSizeChanged { s ->
                 val height = with(inside) { s.height.toDp() }.value.roundToInt().coerceAtMost(area.height - 16)
-                if (height != window.height) window.bounds = Rectangle(TrayIcon.place(at.x, at.y, WIDTH, height, area), Dimension(WIDTH, height))
+                if (height != window.height) window.bounds = Rectangle(TrayIcon.place(at.x, at.y, WIDTH.zoomed, height, area), Dimension(WIDTH.zoomed, height))
             })
         }
     }

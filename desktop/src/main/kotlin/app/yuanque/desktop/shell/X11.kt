@@ -9,6 +9,7 @@ import com.sun.jna.ptr.IntByReference
 import com.sun.jna.ptr.NativeLongByReference
 import com.sun.jna.ptr.PointerByReference
 import java.awt.Window
+import kotlin.math.roundToInt
 
 /**
  * 标题栏是我们自己画的，所以有几件事要直接告诉窗口管理器：从这里开始拖动或缩放（贴边、分屏才和别的程序一样）、
@@ -18,6 +19,9 @@ import java.awt.Window
 object X11 {
     @Suppress("FunctionName", "LongParameterList")
     private interface Lib : Library {
+        fun XOpenDisplay(name: String?): Pointer?
+        fun XCloseDisplay(display: Pointer): Int
+        fun XResourceManagerString(display: Pointer): String?
         fun XInternAtom(display: Pointer, name: String, onlyIfExists: Int): NativeLong
         fun XDefaultRootWindow(display: Pointer): NativeLong
         fun XChangeProperty(display: Pointer, window: NativeLong, property: NativeLong, type: NativeLong, format: Int, mode: Int, data: Pointer, count: Int): Int
@@ -49,6 +53,28 @@ object X11 {
             try { work(x, d) } finally { kit.getMethod("awtUnlock").invoke(null) }
         }.getOrNull()
     }
+
+    /**
+     * 屏幕要放大多少。Java 只认 GNOME 的一个旧设置，别的桌面都写在 Xft.dpi 里，不看它的话高分屏上整个窗口都很小。
+     * Java 只会放大整数倍，那部分交给它，剩下的零头 [zoom] 由界面自己乘上去。要在碰到任何界面类之前调用。
+     */
+    fun scale() {
+        val dpi = lib?.let { x -> runCatching { x.XOpenDisplay(null)?.let { d -> x.XResourceManagerString(d).also { _ -> x.XCloseDisplay(d) } } }.getOrNull() }
+            ?.lineSequence()?.firstOrNull { it.startsWith("Xft.dpi:") }?.substringAfter(':')?.trim()?.toFloatOrNull()
+        val (whole, rest) = split(dpi, System.getenv("GDK_SCALE")?.toFloatOrNull())
+        zoom = rest
+        if (whole > 1 && System.getProperty("sun.java2d.uiScale") == null) System.setProperty("sun.java2d.uiScale", whole.toString())
+    }
+
+    /** 1.5 倍是 1 和 1.5，3 倍是 3 和 1。 */
+    internal fun split(dpi: Float?, scale: Float?): Pair<Int, Float> {
+        val all = maxOf((dpi ?: 96f) / 96, scale ?: 1f).coerceIn(1f, 4f)
+        val whole = all.toInt()
+        return whole to (all / whole * 20).roundToInt() / 20f
+    }
+
+    var zoom = 1f
+        private set
 
     /** 程序在任务栏和应用列表里认领自己的名字，要在打开第一个窗口之前设。 */
     fun name(id: String) {

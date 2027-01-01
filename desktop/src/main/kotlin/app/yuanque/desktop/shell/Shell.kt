@@ -16,6 +16,10 @@ import java.awt.event.AWTEventListener
 import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
 import java.awt.event.MouseEvent
+import kotlin.math.roundToInt
+
+/** 界面上的尺寸换成 Java 窗口的尺寸。 */
+val Int.zoomed: Int get() = (this * X11.zoom).roundToInt()
 
 /** 主窗口的外壳：标题栏按钮、移动、缩放、四周的阴影。[layout] 是系统设置里按钮的排法。 */
 class Shell(private val window: Frame, layout: String?, private val close: () -> Unit) : Chassis {
@@ -37,7 +41,7 @@ class Shell(private val window: Frame, layout: String?, private val close: () ->
     private fun fit() {
         flat = window.extendedState and Frame.MAXIMIZED_BOTH != 0
         margin = if (X11.shadows && !flat) SHADOW else 0
-        if (X11.shadows) X11.frame(window, margin, GRIP)
+        if (X11.shadows) X11.frame(window, margin.zoomed, GRIP.zoomed)
     }
 
     override fun press(button: Chrome) = when (button) {
