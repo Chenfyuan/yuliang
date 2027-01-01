@@ -19,7 +19,6 @@ on:
     # 安卓的测试里会真的开一个后端，所以后端变了也要跑
     paths: &paths
       - android/**
-      - ui/**
       - shared/**
       - server/**
       - docs/*.json
