@@ -17,6 +17,9 @@ Versions up to 2.0.0 are trial builds from before the first public release, so t
 - **Android:** a complete redesign. Scan the code on your computer to connect, or add a key for MiniMax, the Kimi API, SiliconFlow, OpenRouter or DeepSeek right on the phone.
 - **Android:** three new home screen widgets: one account, the next 6 hours, and all accounts. There's a Quick Settings tile too.
 - **Android:** when you're running low, tap Watch until reset and the countdown stays in your notifications. On Android 16 and later it's also on the lock screen and in the status bar.
+- **Mac:** a new native app. The ring in the menu bar shows how long you have left, and a click lists every tool. The window has an overview, your usage and a trend for each account, and there are desktop widgets in three sizes.
+- **Mac:** turn on Sync to phone, and a phone on the same Wi-Fi can scan a code to see this Mac's quota.
+- **iPhone:** see your quota in the app, in widgets, on the Lock Screen and in Control Center. Watch until reset counts down on the Lock Screen and in the Dynamic Island. Without an Apple developer account it only runs in the simulator on a Mac for now, and it hasn't been tried on a real iPhone.
 
 ## [2.0.0] - 2027-01-02
 
