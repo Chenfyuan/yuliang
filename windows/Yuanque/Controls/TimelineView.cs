@@ -44,7 +44,7 @@ public sealed partial class TimelineView : UserControl
         foreach (var lane in timeline.Lanes)
         {
             // 名字里把整行的意思说全，读屏软件一次念完
-            var name = new TextBlock { Text = lane.Provider.Name(), Style = Axis.Style("CaptionTextBlockStyle"), Height = RowHeight, Padding = new(0, 4, 8, 0), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
+            var name = new TextBlock { Text = lane.Who.Short, Style = Axis.Style("CaptionTextBlockStyle"), Height = RowHeight, Padding = new(0, 4, 8, 0), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
             AutomationProperties.SetName(name, lane.Spoken);
             names.Children.Add(name);
             var row = new Grid { Height = RowHeight };

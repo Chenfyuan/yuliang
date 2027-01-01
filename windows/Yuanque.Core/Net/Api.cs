@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text.Json;
+using Yuanque.Host;
 using Yuanque.Model;
 using Yuanque.Parse;
 
@@ -11,9 +11,6 @@ public sealed class ApiException(int status, string message) : Exception(message
 {
     public int Status { get; } = status;
 }
-
-/// <summary>电脑推给后端的内容：只有数字，没有登录令牌、会话内容或文件路径。</summary>
-public sealed record PushRequest(IReadOnlyList<Reading> Readings);
 
 public static class Http
 {
@@ -41,23 +38,30 @@ public sealed class YuanqueApi(HttpClient http, string address, string token)
 {
     private readonly string _base = address.Trim().TrimEnd('/');
 
-    public async Task Push(IReadOnlyList<Reading> readings)
+    public async Task Push(Push push)
     {
-        using var request = Http.Request(HttpMethod.Post, $"{_base}/v1/readings", token);
-        request.Content = JsonContent.Create(new PushRequest(readings), options: Json.Wire);
+        using var request = Http.Request(HttpMethod.Post, $"{_base}/v2/push", token);
+        request.Content = new StringContent(Wire.Write(push), System.Text.Encoding.UTF8, "application/json");
         using var response = await http.SendAsync(request);
         Check(response);
     }
 
-    public async Task<List<Reading>> Readings(DateTimeOffset? since = null)
+    /// <param name="after">上次拿到的游标，第一次是空的。</param>
+    public async Task<Pulled> State(string? after = null)
     {
-        var query = since is { } s ? "?since=" + Uri.EscapeDataString(s.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'")) : "";
-        using var request = Http.Request(HttpMethod.Get, $"{_base}/v1/readings{query}", token);
+        using var request = Http.Request(HttpMethod.Get, $"{_base}/v2/state{(after is null ? "" : "?after=" + Uri.EscapeDataString(after))}", token);
         using var response = await http.SendAsync(request);
         Check(response);
-        // 手机或后端可能比这台电脑新，认不出的读数跳过，不影响其他的
-        var items = await response.Content.ReadFromJsonAsync<List<JsonElement>>(Json.Wire) ?? [];
-        return items.Select(i => Json.ReadingOf(i.GetRawText())).OfType<Reading>().ToList();
+        return Wire.Read(await response.Content.ReadAsStringAsync()) ?? throw new JsonException("返回的内容认不出来");
+    }
+
+    /// <summary>给手机连后端用的配对码。</summary>
+    public async Task<string> Pair()
+    {
+        using var request = Http.Request(HttpMethod.Post, $"{_base}/v2/pair", token);
+        using var response = await http.SendAsync(request);
+        Check(response);
+        return Json.Object(await response.Content.ReadAsStringAsync()).Str("code") ?? throw new JsonException("返回的内容认不出来");
     }
 
     private static void Check(HttpResponseMessage response)
@@ -66,7 +70,7 @@ public sealed class YuanqueApi(HttpClient http, string address, string token)
         throw new ApiException((int)response.StatusCode, response.StatusCode switch
         {
             HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "令牌不对，或者已经被吊销",
-            HttpStatusCode.NotFound => "这个地址上没有圆缺后端",
+            HttpStatusCode.NotFound => "这个地址上没有圆缺后端，或者后端太旧，要更新",
             _ => $"后端返回 {(int)response.StatusCode}",
         });
     }
@@ -87,18 +91,23 @@ public sealed class YuanqueApi(HttpClient http, string address, string token)
     }
 }
 
-/// <summary>两家按量付费服务的官方余额接口。Key 只发给它自己的服务商。</summary>
-public sealed class BalanceApi(HttpClient http)
+/// <summary>填 Key 查的服务。Key 只发给它自己的服务商。</summary>
+public sealed class KeyedApi(HttpClient http)
 {
-    public async Task<List<Reading>> OpenRouter(string key) => Balances.ParseOpenRouter(await Fetch("https://openrouter.ai/api/v1/key", key), DateTimeOffset.UtcNow);
-
-    public async Task<List<Reading>> DeepSeek(string key) => Balances.ParseDeepSeek(await Fetch("https://api.deepseek.com/user/balance", key), DateTimeOffset.UtcNow);
-
-    private async Task<string> Fetch(string url, string key)
+    public async Task<Answer> Ask(Tracked account, string key)
     {
-        using var request = Http.Request(HttpMethod.Get, url, key);
-        using var response = await http.SendAsync(request);
-        if (!response.IsSuccessStatusCode) throw new ApiException((int)response.StatusCode, response.StatusCode == HttpStatusCode.Unauthorized ? "Key 不对" : $"返回 {(int)response.StatusCode}");
-        return await response.Content.ReadAsStringAsync();
+        try
+        {
+            using var request = Http.Request(HttpMethod.Get, KeyedServices.Address(account.Provider, account.Global), key);
+            using var response = await http.SendAsync(request);
+            if (response.StatusCode == HttpStatusCode.Unauthorized) return Answer.Fail("Key 不对", Trouble.BadKey);
+            if (!response.IsSuccessStatusCode) return Answer.Fail($"返回 {(int)response.StatusCode}");
+            var reply = await response.Content.ReadAsStringAsync();
+            var readings = KeyedServices.Parse(account.Provider, reply, account.Global, DateTimeOffset.UtcNow);
+            if (readings.Count > 0) return new(readings);
+            if (KeyedServices.IsBadKey(account.Provider, reply)) return Answer.Fail(account.Provider == Provider.MiniMax ? "Key 不对，要填套餐的订阅 Key" : "Key 不对", Trouble.BadKey);
+            return account.Provider == Provider.OpenRouter ? Answer.Fail("这个 Key 没设额度上限，查不到余额", Trouble.NoPlan) : Answer.Fail("返回的内容里没有额度");
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or TimeoutException or IOException) { return Answer.Fail(Http.Explain(e)); }
     }
 }

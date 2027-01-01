@@ -28,23 +28,23 @@ public sealed partial class WelcomePage : Page
 
     private void Show()
     {
-        var links = App.Current.Engine.State.Links;
-        var found = Board.Accounts.Count(a => !a.IsPrepaid);
-        var looking = Kinds.Metered.Any(p => !links.ContainsKey(Engine.LinkOf(p)));
+        var state = App.Current.Engine.State;
+        var found = Board.Accounts.Count(a => !a.Provider.IsKeyed());
+        var looking = Kinds.Programs.Any(p => state.Config.First(p) is { } a && !state.Links.ContainsKey(a.Id));
         Found.Text = (found, looking) switch
         {
             (0, true) => "正在找这台电脑上装了哪些工具。圆缺只读用量数字，不碰你的密码和对话。",
             (0, false) => "这台电脑上还没找到支持的工具，装好以后会自动出现。圆缺只读用量数字，不碰你的密码和对话。",
-            _ => $"在这台电脑上找到了{new[] { "一", "两", "三" }[found - 1]}个工具。圆缺只读用量数字，不碰你的密码和对话。",
+            _ => $"在这台电脑上找到了{(found < 10 ? new[] { "一", "两", "三", "四", "五", "六", "七", "八", "九" }[found - 1] : found.ToString())}个工具。圆缺只读用量数字，不碰你的密码和对话。",
         };
         EnterButton.Visibility = Board.Accounts.Any(a => a.Short != "") ? Visibility.Visible : Visibility.Collapsed;
-        Offer(links);
+        Offer(state);
     }
 
-    private void Offer(IReadOnlyDictionary<string, Link> links)
+    private void Offer(AppState state)
     {
         var rest = Kinds.All.Where(p => Board.Accounts.All(a => a.Provider != p)).ToList();
-        string Say(Provider p) => p.IsPrepaid() ? "填 Key" : !links.ContainsKey(Engine.LinkOf(p)) ? "正在找" : links[Engine.LinkOf(p)].Fix?.Button ?? "装了就自动读";
+        string Say(Provider p) => p.IsKeyed() ? "填 Key" : LinkOf(state, p) is { } link ? link.Fix?.Button ?? "装了就自动读" : "正在找";
         // 没变就不重建，不然正停在上面的焦点会丢
         var now = string.Join("|", rest.Select(p => $"{p} {Say(p)}"));
         if (now == _offered) return;
@@ -53,6 +53,8 @@ public sealed partial class WelcomePage : Page
         foreach (var p in rest) More.Children.Add(Tile(AccountView.GlyphOf(p), p.Name(), Say(p), () => Open(p)));
         MoreHeader.Visibility = rest.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    private static Link? LinkOf(AppState state, Provider provider) => state.Config.First(provider) is { } account ? state.Links.GetValueOrDefault(account.Id) : null;
 
     private static Button Tile(string glyph, string title, string detail, Func<Task> open)
     {
@@ -70,8 +72,8 @@ public sealed partial class WelcomePage : Page
 
     private async Task Open(Provider provider)
     {
-        if (provider.IsPrepaid()) await KeyDialog.Ask(provider, XamlRoot);
-        else if (App.Current.Engine.State.Links.GetValueOrDefault(Engine.LinkOf(provider))?.Fix is { } fix) await FixDialog.Ask(fix, XamlRoot);
+        if (provider.IsKeyed()) await KeyDialog.Ask(provider, XamlRoot);
+        else if (LinkOf(App.Current.Engine.State, provider)?.Fix is { } fix) await FixDialog.Ask(fix, XamlRoot);
         else App.Current.ShowMain(typeof(AddPage));
     }
 

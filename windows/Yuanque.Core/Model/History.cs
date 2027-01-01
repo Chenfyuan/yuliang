@@ -1,12 +1,12 @@
 namespace Yuanque.Model;
 
-/// <summary>读数的流水。规则和安卓、后端完全一致，几边算出来的结果才一样。</summary>
+/// <summary>读数的流水，每个账户的每个额度一串。规则和其他平台、后端完全一致，几边算出来的结果才一样。</summary>
 public sealed class History
 {
     private static readonly TimeSpan Keep = TimeSpan.FromDays(9);
     private static readonly TimeSpan SameWindow = TimeSpan.FromMinutes(10);
 
-    private readonly Dictionary<(Provider, WindowKind, string?), List<Reading>> _byKey = [];
+    private readonly Dictionary<(string?, Provider, WindowKind, string?), List<Reading>> _byKey = [];
 
     public History(IEnumerable<Reading>? initial = null)
     {
@@ -22,7 +22,7 @@ public sealed class History
     {
         // 后端按毫秒存，这里先对齐，同一条读数转一圈回来才认得出
         var reading = incoming with { ObservedAt = DateTimeOffset.FromUnixTimeMilliseconds(incoming.ObservedAt.ToUnixTimeMilliseconds()) };
-        var key = (reading.Provider, reading.Window, reading.Unit);
+        var key = (reading.Account, reading.Provider, reading.Window, reading.Unit);
         if (!_byKey.TryGetValue(key, out var list)) _byKey[key] = list = [];
         if (list.Count > 0)
         {
@@ -38,6 +38,12 @@ public sealed class History
         }
         list.Add(reading);
         return true;
+    }
+
+    /// <summary>移除账户时，它的历史一起删掉。</summary>
+    public void Forget(Func<Reading, bool> which)
+    {
+        foreach (var gone in _byKey.Where(p => p.Value.Count > 0 && which(p.Value[0])).Select(p => p.Key).ToList()) _byKey.Remove(gone);
     }
 
     public void Prune(DateTimeOffset now)

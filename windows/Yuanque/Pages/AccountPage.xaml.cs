@@ -16,7 +16,7 @@ public sealed partial class AccountPage : Page
 {
     private readonly Engine _engine = App.Current.Engine;
     private readonly Dashboard _board = App.Current.Dashboard;
-    private Provider _provider;
+    private Who _who;
 
     public AccountPage() => InitializeComponent();
 
@@ -24,8 +24,8 @@ public sealed partial class AccountPage : Page
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
-        _provider = Enum.Parse<Provider>((string)e.Parameter);
-        Account = _board.Accounts.FirstOrDefault(a => a.Provider == _provider) ?? new(_provider);
+        _who = Who.Parse((string)e.Parameter) ?? Provider.ClaudeCode;
+        Account = _board.Accounts.FirstOrDefault(a => a.Who == _who) ?? new(_who);
         Bindings.Update();
         App.Current.Refreshed += Show;
         Show();
@@ -40,22 +40,31 @@ public sealed partial class AccountPage : Page
     private void Show()
     {
         var state = App.Current.Shown;
-        var trouble = _board.Troubles.FirstOrDefault(t => t.Provider == _provider);
+        var trouble = _board.Troubles.FirstOrDefault(t => t.Who == _who);
         Trouble.IsOpen = trouble is not null;
         (Trouble.Title, Trouble.Message, TroubleButton.Content) = (trouble?.Title ?? "", trouble?.Text ?? "", trouble?.Button ?? "");
-        Elsewhere.IsOpen = trouble is null && _provider == Provider.ClaudeCode && state.ElsewhereClaude && Account.HasQuota;
+        TroubleButton.Visibility = Shown(Account.Here is not null);
+        Elsewhere.IsOpen = trouble is null && Account.Here is { Provider: Provider.ClaudeCode, Dir: null } && state.ElsewhereClaude && Account.HasQuota;
         MoneyCard.Visibility = Shown(Account.Money != "");
         Waiting.Visibility = Shown(Account.Note != "");
         ShowTrend(state);
 
         Settings.Visibility = Shown(!App.Current.IsSample);
-        ShowSwitch.IsOn = state.Config.Shows(_provider);
-        AlertSwitch.IsOn = !state.Config.Muted.Contains(_provider);
+        ShowSwitch.IsOn = state.Config.Shows(_who);
+        AlertSwitch.IsOn = !state.Config.Muted.Contains(_who);
         AlertSwitch.IsEnabled = state.Config.Alerts;
         AlertCard.Description = state.Config.Alerts ? "" : "设置里把提醒整个关掉了";
         AlertCard.Visibility = Shown(!Account.IsPrepaid);
-        KeyCard.Visibility = Shown(Account.IsPrepaid);
-        RemoveCard.Description = Account.IsPrepaid ? "删掉这台电脑上存的 Key，不再查它的余额" : "不再读它的额度。随时能在“添加账户”里加回来";
+        var here = Account.Here;
+        var computers = Account.Computers.Count == 0 ? "" : $"“{string.Join("”“", Account.Computers)}”";
+        NameCard.Visibility = Shown(here is not null && _who.Provider.CanRepeat());
+        NameCard.Description = _who.Name == "" ? "没起名字。有几个账户时，起个名字好分开" : computers == "" ? _who.Name : $"{_who.Name}。{computers}上也有它，改名要在那边也改一次";
+        KeyCard.Visibility = Shown(here is not null && _who.Provider.IsKeyed());
+        KeyCard.Description = _who.Provider.HasRegions() ? $"{(here?.Global == true ? "国际版" : "国内版")}，加密后存在这台电脑上" : "加密后存在这台电脑上";
+        RemoveCard.Visibility = Shown(here is not null);
+        RemoveCard.Description = _who.Provider.IsKeyed() ? "删掉这台电脑上存的 Key 和它的历史" : here?.Dir is null ? "不再读它的额度，随时能在“添加账户”里加回来" : "退出这个账号的登录，删掉它的历史";
+        From.Visibility = Shown(here is null && computers != "");
+        From.Text = $"这个账户在{computers}上，是同步过来的。";
         ShowLines(state);
     }
 
@@ -67,7 +76,7 @@ public sealed partial class AccountPage : Page
         // 5 小时的额度看半天，更长的看一周
         var kind = Account.Quotas.Any(q => q.Kind == WindowKind.FiveHour) ? WindowKind.FiveHour : Account.Main?.Kind;
         var from = now - (kind == WindowKind.FiveHour ? TimeSpan.FromHours(12) : TimeSpan.FromDays(7));
-        var points = kind is null ? [] : Trend.Of(state.Readings.Where(r => r.Provider == _provider && r.Window == kind), from, now);
+        var points = kind is null ? [] : Trend.Of(state.Of(_who).Where(r => r.Window == kind), from, now);
         TrendCard.Visibility = Shown(points.Count > 2);
         if (points.Count <= 2) return;
         var (name, span) = (Headline.Of(kind!.Value), kind == WindowKind.FiveHour ? "过去 12 小时" : "过去 7 天");
@@ -79,9 +88,9 @@ public sealed partial class AccountPage : Page
     private void ShowLines(AppState state)
     {
         var lines = new List<(string? Distro, ClaudeState State)>();
-        if (_provider == Provider.ClaudeCode)
+        if (Account.Here is { Provider: Provider.ClaudeCode, Dir: null } first)
         {
-            if (state.Claude is { } here && (here == ClaudeState.Connected || (here is ClaudeState.Ready or ClaudeState.Broken && state.Links.GetValueOrDefault(Engine.Claude) is { Missing: false }))) lines.Add((null, here));
+            if (state.Claude is { } here && (here == ClaudeState.Connected || (here is ClaudeState.Ready or ClaudeState.Broken && state.Links.GetValueOrDefault(first.Id) is { Missing: false }))) lines.Add((null, here));
             lines.AddRange(state.WslClaude.Select(w => ((string?)w.Key, w.Value)));
         }
         if (!Lines.Children.Cast<SettingsCard>().Select(c => c.Tag as string).SequenceEqual(lines.Select(l => l.Distro)))
@@ -125,28 +134,42 @@ public sealed partial class AccountPage : Page
 
     private async void OnTrouble(object sender, RoutedEventArgs e)
     {
-        if (_board.Troubles.FirstOrDefault(t => t.Provider == _provider)?.Fix is { } fix) await FixDialog.Ask(fix, XamlRoot);
+        if (_board.Troubles.FirstOrDefault(t => t.Who == _who)?.Fix is { } fix) await FixDialog.Ask(fix, XamlRoot);
         else _engine.Refresh();
     }
 
     private void OnShow(object sender, RoutedEventArgs e)
     {
-        if (ShowSwitch.IsOn != App.Current.Shown.Config.Shows(_provider)) _engine.Configure(c => c.Show(_provider, ShowSwitch.IsOn));
+        if (ShowSwitch.IsOn != App.Current.Shown.Config.Shows(_who)) _engine.Configure(c => c.Show(_who, ShowSwitch.IsOn));
     }
 
     private void OnAlert(object sender, RoutedEventArgs e)
     {
-        if (AlertSwitch.IsOn == App.Current.Shown.Config.Muted.Contains(_provider)) _engine.Configure(c => c.Mute(_provider, !AlertSwitch.IsOn));
+        if (AlertSwitch.IsOn == App.Current.Shown.Config.Muted.Contains(_who)) _engine.Configure(c => c.Mute(_who, !AlertSwitch.IsOn));
     }
 
-    private async void OnKey(object sender, RoutedEventArgs e) => await KeyDialog.Ask(_provider, XamlRoot);
+    private async void OnKey(object sender, RoutedEventArgs e) => await KeyDialog.Ask(_who.Provider, XamlRoot, Account.Here);
+
+    private async void OnName(object sender, RoutedEventArgs e)
+    {
+        if (Account.Here is not { } here) return;
+        var name = _who.Name;
+        Task<string?> Save(string text) { name = text.Trim(); return Task.FromResult(_engine.Rename(here.Id, text)); }
+        // 名字变了，这一页也要换成新名字的
+        if (await NameDialog.Ask($"给 {_who.Provider.Name()} 起名字", "保存", name, "最多 12 个字。历史和设置都跟着走。", Save, XamlRoot) && name != _who.Name) App.Current.ShowAccount(new(_who.Provider, name));
+    }
 
     private async void OnRemove(object sender, RoutedEventArgs e)
     {
         var sure = new ContentDialog
         {
             Title = $"移除 {Account.Name}？",
-            Content = Account.IsPrepaid ? "这台电脑上存的 Key 会删掉，想加回来要再填一次。" : "只是不再读它的额度，Claude Code、Codex 这些工具本身不受影响。",
+            Content = new TextBlock
+            {
+                TextWrapping = TextWrapping.Wrap,
+                Text = _who.Provider.IsKeyed() ? "这台电脑上存的 Key 和它的历史会删掉，想加回来要再填一次。"
+                    : Account.Here?.Dir is null ? $"它的历史会删掉。{_who.Provider.Name()} 本身不受影响，登录也还在。" : $"会退出“{_who.Name}”的登录，并删掉圆缺里它的历史。你平时用的那个不受影响。",
+            },
             PrimaryButtonText = "移除",
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Close,
@@ -155,7 +178,6 @@ public sealed partial class AccountPage : Page
             RequestedTheme = ActualTheme,
         };
         if (await sure.ShowAsync() != ContentDialogResult.Primary) return;
-        if (Account.IsPrepaid) _engine.SaveKey(KeyDialog.NameOf(_provider), "");
-        else _engine.Configure(c => c.Track(_provider, false));
+        if (Account.Here is { } here) await _engine.Remove(here.Id);
     }
 }

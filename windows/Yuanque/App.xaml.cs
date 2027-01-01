@@ -96,7 +96,7 @@ public sealed partial class App : Application
 
     public void ShowMain() => ShowMain(null);
 
-    public void ShowAccount(Provider provider) => ShowMain(typeof(AccountPage), provider.ToString());
+    public void ShowAccount(Who who) => ShowMain(typeof(AccountPage), who.ToString());
 
     /// <param name="which">页面要看哪一个，比如哪个账户。</param>
     public void ShowMain(Type? page, string? which = null)

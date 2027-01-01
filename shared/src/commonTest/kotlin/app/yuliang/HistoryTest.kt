@@ -1,5 +1,6 @@
 package app.yuliang
 
+import app.yuliang.model.Account
 import app.yuliang.model.History
 import app.yuliang.model.Provider.CLAUDE_CODE
 import app.yuliang.model.Provider.CODEX
@@ -64,5 +65,13 @@ class HistoryTest {
     @Test fun serverAddressRules() {
         for (ok in listOf("https://q.example.com", "http://100.101.2.3:8787", "http://192.168.1.5:8787", "http://box.tail1234.ts.net", "http://localhost:8787")) assertNull(YuliangApi.problemWith(ok), ok)
         for (bad in listOf("http://q.example.com", "http://8.8.8.8", "q.example.com", "", "ftp://x")) assertNotNull(YuliangApi.problemWith(bad), bad)
+    }
+
+    /** 两个账户用的是同一家，数字不能混在一起。 */
+    @Test fun accountsKeepTheirOwnHistory() {
+        val h = History()
+        assertTrue(h.add(claude(80.0, 10)))
+        assertTrue(h.add(claude(5.0, 5).copy(account = "公司")))
+        assertEquals(listOf(80.0, 5.0), h.latest.map { it.usedPercent })
     }
 }

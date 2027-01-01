@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="Yuanque.Controls.NameDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    CloseButtonText="取消"
+    DefaultButton="Primary"
+    PrimaryButtonClick="OnSave"
+    Style="{StaticResource DefaultContentDialogStyle}">
+    <StackPanel Spacing="12">
+        <TextBox
+            x:Name="Label"
+            Header="名字"
+            MaxLength="24"
+            PlaceholderText="比如“公司”" />
+        <TextBlock x:Name="Hint" Style="{StaticResource SecondaryCaptionStyle}" />
+        <InfoBar
+            x:Name="Problem"
+            IsClosable="False"
+            Severity="Error" />
+    </StackPanel>
+</ContentDialog>

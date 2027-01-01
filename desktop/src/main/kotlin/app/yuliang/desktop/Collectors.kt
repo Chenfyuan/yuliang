@@ -76,7 +76,7 @@ class CodexCollector(private val dir: File = File(System.getenv("CODEX_HOME") ?:
         try {
             val out = process.outputStream.bufferedWriter()
             fun send(line: String) { out.write(line); out.newLine(); out.flush() }
-            send("""{"id":1,"method":"initialize","params":{"clientInfo":{"name":"yuliang","title":"Yuliang","version":"1.0.0"}}}""")
+            send("""{"id":1,"method":"initialize","params":{"clientInfo":{"name":"yuliang","title":"Yuliang","version":"$APP_VERSION"}}}""")
             if (waitFor(answers, 1) == null) return Answer.Problem("codex 没有回应")
             send("""{"method":"initialized"}""")
             send("""{"id":2,"method":"account/rateLimits/read"}""")

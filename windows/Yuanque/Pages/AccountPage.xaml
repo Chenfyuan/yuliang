@@ -113,6 +113,11 @@
                 <controls:TrendChart x:Name="Chart" Grid.Row="1" />
             </Grid>
 
+            <TextBlock
+                x:Name="From"
+                Margin="0,12,0,0"
+                Style="{StaticResource SecondaryCaptionStyle}" />
+
             <StackPanel x:Name="Settings" Spacing="{StaticResource SettingsCardSpacing}">
                 <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="这个账户" />
                 <InfoBar
@@ -141,10 +146,18 @@
                         OnContent="开"
                         Toggled="OnAlert" />
                 </toolkit:SettingsCard>
+                <toolkit:SettingsCard x:Name="NameCard" Header="名字">
+                    <toolkit:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE8AC;" />
+                    </toolkit:SettingsCard.HeaderIcon>
+                    <Button
+                        AutomationProperties.Name="改名字"
+                        Click="OnName"
+                        Content="改名" />
+                </toolkit:SettingsCard>
                 <StackPanel x:Name="Lines" Spacing="{StaticResource SettingsCardSpacing}" />
                 <toolkit:SettingsCard
                     x:Name="KeyCard"
-                    Description="加密后存在这台电脑上"
                     Header="Key">
                     <toolkit:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE8D7;" />

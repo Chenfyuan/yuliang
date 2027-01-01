@@ -187,16 +187,19 @@ function Test-Edges([IntPtr]$h, [string]$Title, [string]$InCard, [int]$Indent = 
   if ($a -lt 80) { Bad "页面边距没生效：$a" }
 }
 
-# 装成官方终端版的 Claude Code，照官方文档的格式回答 /usage。登录没登录看同目录的 login.txt
+# 装成官方终端版的 Claude Code，照官方文档的格式回答 /usage。登录没登录看同目录的 login.txt，
+# 另外登录的账户看它自己那个目录里的 login.txt
 function New-FakeClaude([string]$Bin, [string]$Login) {
   $Login | Set-Content -NoNewline "$Bin\login.txt"
   @"
-const login = require('fs').readFileSync(__dirname + '/login.txt', 'utf8'), args = process.argv.slice(2).join(' ');
-if (args === 'auth status') { console.log(JSON.stringify({loggedIn: login !== 'none', authMethod: login})); process.exit(0); }
+const fs = require('fs'), room = process.env.CLAUDE_CONFIG_DIR || '', own = /claude[\\/][a-z0-9]{10}`$/.test(room), file = (own ? room : __dirname) + '/login.txt';
+const login = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : 'none', args = process.argv.slice(2).join(' ');
+if (args === 'auth logout') { fs.rmSync(file, {force: true}); process.exit(0); }
+if (args === 'auth status' || args === 'auth status --json') { console.log(JSON.stringify({loggedIn: login !== 'none', authMethod: login})); process.exit(0); }
 if (!args.startsWith('-p /usage ')) process.exit(3);
 console.log(JSON.stringify({type: 'system', subtype: 'init', claude_code_version: '2.1.358'}));
 const at = m => new Date(Date.now() + m * 60000).toISOString(), row = (kind, percent, m) => ({kind, group: kind, percent, resets_at: at(m), severity: 'normal', is_active: false});
-console.log(JSON.stringify({type: 'assistant', message: {content: []}, ...(login === 'claude.ai' ? {usage_report: {rate_limits: {limits: [row('session', 39, 130), row('weekly_all', 12, 5000)]}}} : {})}));
+console.log(JSON.stringify({type: 'assistant', message: {content: []}, ...(login === 'claude.ai' ? {usage_report: {rate_limits: {limits: [row('session', own ? 15 : 39, 130), row('weekly_all', 12, 5000)]}}} : {})}));
 "@ | Set-Content "$Bin\claude.js"
   "@node `"%~dp0claude.js`" %*" | Set-Content -Encoding ascii "$Bin\claude.cmd"
 }
@@ -321,6 +324,8 @@ New-Item -ItemType Directory -Force $data, $claude, $bin, "$root\.codex" | Out-N
 '{"model":"opus"}' | Set-Content "$claude\settings.json"
 $now = [DateTimeOffset]::UtcNow
 function At($minutes) { $now.AddMinutes($minutes).ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'") }
+# 2.0 存的历史没有账户编号，要能接上
+'{"accounts":[{"id":"orkey00000","provider":"OPENROUTER"},{"id":"dskey00000","provider":"DEEPSEEK"}]}' | Set-Content "$data\config.json"
 $lines = @()
 foreach ($i in 12..0) { $lines += @{ provider = 'CLAUDE_CODE'; window = 'FIVE_HOUR'; observedAt = (At (-1 - $i * 5)); source = 'CLAUDE_STATUS_LINE'; usedPercent = 78 - 22 * $i * 5 / 60; resetsAt = (At 86) } }
 $lines += @{ provider = 'CLAUDE_CODE'; window = 'WEEK'; observedAt = (At -2400); source = 'CLAUDE_STATUS_LINE'; usedPercent = 20; resetsAt = (At 5900) }
@@ -389,6 +394,60 @@ Press $h '添加 Kiro'
 [void](Wait-For { (Show-Texts $h) -match '41%' } '加回来后又有 Kiro')
 Save-Window $h '2d-添加账户'
 Test-Layout $h '添加账户'
+# 再登录一个账号：起名字，在它自己的目录里登录，登录成了自动出现
+function Type-In([string]$Text) {
+  $box = Wait-For { Find-Element $h '名字' $Types::Edit } '填名字的框'
+  $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Text)
+}
+Press $h '再登录一个 Claude Code 账号'
+Press $h '下一步'
+[void](Wait-For { (Show-Texts $h) -match '起个名字' } '没起名字时的说明')
+Type-In '公司'
+Save-Window $h '2e-起名字'
+Press $h '下一步'
+[void](Wait-For { Find-Element $h '打开并运行' $Types::Button } '登录前的说明')
+Save-Window $h '2f-登录另一个账号'
+Press $h '复制命令'
+[void](Wait-For { Find-Element $h '已复制' $Types::Button } '命令已复制')
+$room = (Get-ChildItem "$data\claude" -Directory).FullName
+"登录的命令：$(Get-Clipboard -Raw)"
+if ((Get-Clipboard -Raw) -notlike "`$env:CLAUDE_CONFIG_DIR = '$room'; *auth login") { throw '登录的命令没有指到单独的目录' }
+Press $h '取消'
+[void](Wait-For { (Show-Texts $h) -match '等你登录“公司”' } '等着登录')
+Test-Layout $h '等着登录'
+'claude.ai' | Set-Content -NoNewline "$room\login.txt"
+[void](Wait-For { (Show-Texts $h) -match 'Claude Code · 公司 已添加' } '登录后自动添加')
+Save-Window $h '2g-添加了两个'
+Select-Account $h 'Claude Code · 公司'
+[void](Wait-For { (Show-Texts $h) -match '85%' } '第二个账户的额度')
+Save-Window $h '2h-第二个账户'
+Test-Layout $h '第二个账户'
+Select-Page $h '概览'
+Start-Sleep -Milliseconds 600
+if ((Show-Texts $h) -notmatch '22%.*85%') { throw '两个账户要各算各的' }
+Save-Window $h '2i-概览里有两个账户'
+Test-Layout $h '概览里有两个账户'
+Select-Account $h 'Claude Code · 公司'
+Press $h '改名字'
+Type-In '工作'
+Press $h '保存'
+Select-Account $h 'Claude Code · 工作'
+if ((Show-Texts $h) -match '公司') { throw '改名后还有旧名字' }
+if (-not (Select-String -Quiet (Split-Path $room -Leaf) "$data\history.jsonl")) { throw '第二个账户的历史没有记在它自己名下' }
+Press $h '移除这个账户'
+Save-Window $h '2j-移除第二个账户'
+Press $h '移除'
+[void](Wait-For { -not (Test-Path $room) } '移除后目录收走了')
+if (Select-String -Quiet (Split-Path $room -Leaf) "$data\history.jsonl", "$data\config.json") { throw '移除后历史或设置里还有它' }
+[void](Wait-For { (Show-Texts $h) -notmatch '工作' } '移除后哪里都没有它')
+
+# 填 Key 的：国内版、国际版要让用户选
+Select-Page $h '添加账户'
+Press $h '填 Key MiniMax'
+[void](Wait-For { Find-Element $h '国际版' $Types::RadioButton } '选国内版还是国际版')
+Save-Window $h '2k-填 MiniMax 的 Key'
+Press $h '取消'
+[void](Wait-For { -not (Find-Element $h '保存' $Types::Button) } '填 Key 的窗口关掉')
 Select-Page $h '设置'
 Save-Window $h '3-设置-浅色'
 Test-Layout $h '设置'

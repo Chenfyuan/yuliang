@@ -15,7 +15,7 @@ public enum StretchKind
 /// <summary>时间线上的一段，位置是 0 到 1。</summary>
 public sealed record Stretch(double From, double To, StretchKind Kind);
 
-public sealed record Lane(Provider Provider, IReadOnlyList<Stretch> Stretches)
+public sealed record Lane(Who Who, IReadOnlyList<Stretch> Stretches)
 {
     /// <summary>给读屏软件念的。</summary>
     public string Spoken { get; init; } = "";
@@ -66,7 +66,7 @@ public sealed record Timeline(IReadOnlyList<Lane> Lanes, IReadOnlyList<Tick> Tic
             at = to;
         }
         if (at < end) stretches.Add(new(At(at), 1, StretchKind.Free));
-        return new(tool.Provider, stretches) { Spoken = $"{tool.Provider.Name()}：{(spoken.Count == 0 ? "接下来 6 小时都能用" : string.Join("，", spoken))}" };
+        return new(tool.Who, stretches) { Spoken = $"{tool.Who.Full}：{(spoken.Count == 0 ? "接下来 6 小时都能用" : string.Join("，", spoken))}" };
     }
 
     /// <summary>每两小时一个刻度，紧挨着“现在”的不写。</summary>

@@ -28,6 +28,9 @@ public static class Json
     public static DateTimeOffset? Seconds(this JsonObject? o, string key) =>
         o.Num(key) is > 0 and < 100_000_000_000 and var n ? DateTimeOffset.FromUnixTimeSeconds((long)n) : null;
 
+    public static DateTimeOffset? Time(this JsonObject? o, string key) =>
+        DateTimeOffset.TryParse(o.Str(key), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var t) ? t : null;
+
     private static JsonNode? Get(JsonObject? o, string key)
     {
         try { return o is not null && o.TryGetPropertyValue(key, out var node) ? node : null; }

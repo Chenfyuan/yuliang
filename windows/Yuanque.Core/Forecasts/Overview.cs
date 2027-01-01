@@ -6,7 +6,7 @@ namespace Yuanque.Forecasts;
 public sealed record WindowState(WindowKind Kind, double? LeftPercent, double? Used, double? Limit, DateTimeOffset? ResetsAt, Forecast Forecast, bool Idle = false);
 
 /// <param name="UsedAt">最近一次用量真的涨了的时间。定时查询会让 ObservedAt 一直是新的，看不出你在用谁。</param>
-public sealed record ToolState(Provider Provider, IReadOnlyList<WindowState> Windows, DateTimeOffset ObservedAt, bool Stale, DateTimeOffset? UsedAt = null)
+public sealed record ToolState(Who Who, IReadOnlyList<WindowState> Windows, DateTimeOffset ObservedAt, bool Stale, DateTimeOffset? UsedAt = null)
 {
     /// <summary>最先卡住你的那个窗口：先看谁会先用完，都撑得住就看谁剩得少。</summary>
     public WindowState? Tightest => Windows
@@ -16,7 +16,10 @@ public sealed record ToolState(Provider Provider, IReadOnlyList<WindowState> Win
         .FirstOrDefault();
 }
 
-public sealed record BalanceState(Provider Provider, double Amount, string Unit, DateTimeOffset ObservedAt);
+/// <summary>拿来算的一个账户：几台电脑上同名的已经合在一起，读数按时间排好。</summary>
+public sealed record Party(Who Who, IReadOnlyList<Reading> Readings, bool Unreadable = false);
+
+public sealed record BalanceState(Who Who, double Amount, string Unit, DateTimeOffset ObservedAt);
 
 public enum AdviceKind
 {
@@ -32,21 +35,37 @@ public enum AdviceKind
     Empty,
 }
 
-public sealed record Advice(AdviceKind Kind, Provider? Tool = null, DateTimeOffset? RunsOutAt = null, DateTimeOffset? BackAt = null, Provider? SwitchTo = null);
+public sealed record Advice(AdviceKind Kind, Who? Tool = null, DateTimeOffset? RunsOutAt = null, DateTimeOffset? BackAt = null, Who? SwitchTo = null);
 
 /// <param name="Unreadable">有以前的读数，但现在问不到的工具。数字照样给出来，只是不拿来算该用谁。</param>
-public sealed record Overview(IReadOnlyList<ToolState> Tools, IReadOnlyList<BalanceState> Balances, Advice Advice, DateTimeOffset? UpdatedAt, IReadOnlyList<Provider> Unreadable)
+public sealed record Overview(IReadOnlyList<ToolState> Tools, IReadOnlyList<BalanceState> Balances, Advice Advice, DateTimeOffset? UpdatedAt, IReadOnlyList<Who> Unreadable)
 {
     /// <summary>现在问得到的。</summary>
-    public IEnumerable<ToolState> Readable => Tools.Where(t => !Unreadable.Contains(t.Provider));
+    public IEnumerable<ToolState> Readable => Tools.Where(t => !Unreadable.Contains(t.Who));
 
-    public static Overview From(IReadOnlyCollection<Reading> history, DateTimeOffset now, Func<Provider, bool>? unreadable = null)
+    /// <summary>每个工具只有一个账户时。</summary>
+    public static Overview From(IReadOnlyCollection<Reading> history, DateTimeOffset now, Func<Provider, bool>? unreadable = null) =>
+        From(Kinds.All.Select(p => new Party(p, history.Where(r => r.Provider == p).ToList(), unreadable?.Invoke(p) == true)), now);
+
+    /// <param name="parties">按界面上的顺序排好。</param>
+    public static Overview From(IEnumerable<Party> parties, DateTimeOffset now)
     {
-        var byWindow = history.Where(r => r.ObservedAt <= now).ToLookup(r => (r.Provider, r.Window));
         var tools = new List<ToolState>();
-        foreach (var provider in Kinds.Metered)
+        var balances = new List<BalanceState>();
+        var lost = new List<Who>();
+        DateTimeOffset? updated = null;
+        foreach (var party in parties)
         {
-            var windows = Enum.GetValues<WindowKind>().Select(kind => byWindow[(provider, kind)].ToList()).Where(l => l.Count > 0)
+            var who = party.Who;
+            var byWindow = party.Readings.Where(r => r.ObservedAt <= now).ToLookup(r => r.Window);
+            if (party.Readings.Count > 0 && party.Readings.Max(r => r.ObservedAt) is var last && !(last <= updated)) updated = last;
+            if (who.Provider.IsPrepaid())
+            {
+                balances.AddRange(byWindow[WindowKind.Balance].GroupBy(r => r.Unit).Select(group => group.MaxBy(r => r.ObservedAt)!)
+                    .Where(latest => latest.Balance is not null).Select(latest => new BalanceState(who, latest.Balance!.Value, latest.Unit ?? "USD", latest.ObservedAt)));
+                continue;
+            }
+            var windows = Enum.GetValues<WindowKind>().Select(kind => byWindow[kind].ToList()).Where(l => l.Count > 0)
                 .Select(readings => (Latest: readings.MaxBy(r => r.ObservedAt)!, Readings: readings)).ToList();
             if (windows.Count == 0) continue;
             var seen = windows.Max(w => w.Latest.ObservedAt);
@@ -56,14 +75,10 @@ public sealed record Overview(IReadOnlyList<ToolState> Tools, IReadOnlyList<Bala
                 var current = w.Latest.At(now);
                 return new WindowState(w.Latest.Window, current.UsedShare is { } used ? 100 - used : null, current.Used, current.Limit, current.ResetsAt, Forecaster.Run(w.Readings, now), IsIdle(w.Latest, now));
             }).ToList();
-            tools.Add(new(provider, states, seen, now - seen > Reading.StaleAfter, windows.Max(w => LastRise(w.Readings))));
+            tools.Add(new(who, states, seen, now - seen > Reading.StaleAfter, windows.Max(w => LastRise(w.Readings))));
+            if (party.Unreadable) lost.Add(who);
         }
-        var balances = Kinds.Prepaid.SelectMany(provider => byWindow[(provider, WindowKind.Balance)].GroupBy(r => r.Unit)
-            .Select(group => group.MaxBy(r => r.ObservedAt)!)
-            .Where(latest => latest.Balance is not null)
-            .Select(latest => new BalanceState(provider, latest.Balance!.Value, latest.Unit ?? "USD", latest.ObservedAt))).ToList();
-        var lost = unreadable is null ? [] : tools.Select(t => t.Provider).Where(unreadable).ToList();
-        return new(tools, balances, Advisor.Advise(tools.Where(t => !lost.Contains(t.Provider)).ToList(), now), history.Count == 0 ? null : history.Max(r => r.ObservedAt), lost);
+        return new(tools, balances, Advisor.Advise(tools.Where(t => !lost.Contains(t.Who)).ToList(), now), updated, lost);
     }
 
     /// <summary>
@@ -101,14 +116,14 @@ public static class Advisor
         if (pressed is null)
         {
             var shown = current ?? tools.MinBy(t => t.Tightest?.LeftPercent ?? 101)!;
-            return new(AdviceKind.Fine, shown.Provider, null, shown.Tightest?.ResetsAt);
+            return new(AdviceKind.Fine, shown.Who, null, shown.Tightest?.ResetsAt);
         }
         var window = pressed.Tightest!;
         var exhausted = window.Forecast.Outlook == Outlook.Exhausted;
         var at = exhausted ? now : window.Forecast.RunsOutAt ?? now;
-        var next = tools.Where(t => t.Provider != pressed.Provider && UsableAt(t, at)).MaxBy(t => t.Tightest?.LeftPercent ?? 0);
+        var next = tools.Where(t => t.Who != pressed.Who && UsableAt(t, at)).MaxBy(t => t.Tightest?.LeftPercent ?? 0);
         var kind = next is null ? AdviceKind.Wait : exhausted ? AdviceKind.SwitchNow : AdviceKind.SwitchSoon;
-        return new(kind, pressed.Provider, window.Forecast.RunsOutAt, window.ResetsAt, next?.Provider);
+        return new(kind, pressed.Who, window.Forecast.RunsOutAt, window.ResetsAt, next?.Who);
     }
 
     /// <summary>到那一刻还有得用：没有哪个窗口已经用完，也不会在那之后一小时内用完。</summary>

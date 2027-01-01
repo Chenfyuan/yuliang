@@ -10,12 +10,24 @@
     PrimaryButtonText="保存"
     Style="{StaticResource DefaultContentDialogStyle}">
     <StackPanel Spacing="12">
+        <TextBox
+            x:Name="Label"
+            Header="名字"
+            MaxLength="24"
+            PlaceholderText="比如“公司”" />
+        <RadioButtons
+            x:Name="Region"
+            Header="在哪边注册的"
+            MaxColumns="2">
+            <RadioButton Content="国内版" />
+            <RadioButton Content="国际版" />
+        </RadioButtons>
         <PasswordBox
             x:Name="Key"
             AutomationProperties.Name="Key"
             PasswordChanged="OnKeyChanged"
             PlaceholderText="粘贴 Key" />
-        <TextBlock Style="{StaticResource SecondaryCaptionStyle}" Text="Key 加密后存在这台电脑上，只发给它自己的服务商，用来查余额。" />
+        <TextBlock x:Name="Hint" Style="{StaticResource SecondaryCaptionStyle}" />
         <InfoBar
             x:Name="Problem"
             Title="没保存"

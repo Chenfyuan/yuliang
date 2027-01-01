@@ -4,8 +4,11 @@
 #ifndef Arch
   #define Arch "x64"
 #endif
+; 版本号只在仓库根目录的 VERSION 里写一次
 #ifndef Version
-  #define Version "2.0.0"
+  #define VersionFile FileOpen(AddBackslash(SourcePath) + "..\VERSION")
+  #define Version Trim(FileRead(VersionFile))
+  #expr FileClose(VersionFile)
 #endif
 
 [Setup]
