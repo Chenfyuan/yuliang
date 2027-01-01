@@ -76,6 +76,10 @@ mac)
     open -n /Applications/Yuanque.app --args -sample YES -offline YES
     sleep 8
     pgrep -f /Applications/Yuanque.app/Contents/MacOS/Yuanque > /dev/null || { echo "::error::装好以后打不开"; exit 1; }
+    # 一直开着的程序，闲着时不该占 CPU
+    idle=$(top -l 2 -s 10 -pid "$(pgrep -f /Applications/Yuanque.app/Contents/MacOS/Yuanque | head -1)" -stats cpu | tail -1 | tr -d ' ')
+    echo "开着不动时占 CPU $idle%"
+    awk "BEGIN { exit !($idle > 5) }" && { echo "::error::开着不动时占 CPU $idle%"; exit 1; }
     pluginkit -m -i io.github.chenfyuan.yuanque.widget | grep -q yuanque && echo "系统认得小组件" || echo "::warning::系统还没认出小组件"
     pkill -f /Applications/Yuanque.app/Contents/MacOS/Yuanque
     rm -rf /Applications/Yuanque.app
