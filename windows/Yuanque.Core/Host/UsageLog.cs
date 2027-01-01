@@ -4,8 +4,8 @@ using Yuanque.Model;
 
 namespace Yuanque.Host;
 
-/// <summary>某个工具在某个钟头里用了多少 token。</summary>
-public readonly record struct Spend(Provider Provider, DateTimeOffset Hour, long Tokens);
+/// <summary>某个账户在某个钟头里用了多少 token。</summary>
+public readonly record struct Spend(Who Who, DateTimeOffset Hour, long Tokens);
 
 /// <summary>
 /// 从 Claude Code 和 Codex 自己留在这台电脑上的会话日志里数用量。只取时间和 token 数，对话内容不看也不留。
@@ -14,8 +14,8 @@ public readonly record struct Spend(Provider Provider, DateTimeOffset Hour, long
 public sealed class UsageLog(string? claudeDir = null, string? codexDir = null)
 {
     private static readonly TimeSpan Keep = TimeSpan.FromDays(31);
-    private readonly string _claude = Path.Combine(claudeDir ?? Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") ?? Path.Combine(Home.User, ".claude"), "projects");
-    private readonly string _codex = Path.Combine(codexDir ?? Environment.GetEnvironmentVariable("CODEX_HOME") ?? Path.Combine(Home.User, ".codex"), "sessions");
+    private readonly string _claude = claudeDir ?? Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") ?? Path.Combine(Home.User, ".claude");
+    private readonly string _codex = codexDir ?? Environment.GetEnvironmentVariable("CODEX_HOME") ?? Path.Combine(Home.User, ".codex");
     private readonly Dictionary<string, Seen> _files = [];
     private readonly SemaphoreSlim _one = new(1);
 
@@ -29,32 +29,34 @@ public sealed class UsageLog(string? claudeDir = null, string? codexDir = null)
         public readonly Dictionary<string, (long Hour, long Tokens)> Entries = [];
     }
 
-    /// <summary>最近 31 天，每个工具每个钟头一条。第一次要把日志读一遍，之后只读新增的。</summary>
-    public async Task<List<Spend>> Read(DateTimeOffset now, CancellationToken stop = default)
+    /// <summary>最近 31 天，每个账户每个钟头一条。第一次要把日志读一遍，之后只读新增的。</summary>
+    public async Task<List<Spend>> Read(DateTimeOffset now, IEnumerable<Tracked> accounts, CancellationToken stop = default)
     {
         await _one.WaitAsync(stop);
-        try { return await Task.Run(() => Scan(now, stop), stop); }
+        try { return await Task.Run(() => Scan(now, accounts.ToList(), stop), stop); }
         finally { _one.Release(); }
     }
 
-    private List<Spend> Scan(DateTimeOffset now, CancellationToken stop)
+    private List<Spend> Scan(DateTimeOffset now, List<Tracked> accounts, CancellationToken stop)
     {
         var since = now - Keep;
         var spends = new List<Spend>();
         var found = new HashSet<string>();
-        foreach (var (provider, dir) in new[] { (Provider.ClaudeCode, _claude), (Provider.Codex, _codex) })
+        foreach (var account in accounts.Where(a => a.Provider is Provider.ClaudeCode or Provider.Codex))
         {
+            var isClaude = account.Provider == Provider.ClaudeCode;
+            var dir = Path.Combine(account.Dir ?? (isClaude ? _claude : _codex), isClaude ? "projects" : "sessions");
             var once = new Dictionary<string, (long Hour, long Tokens)>();
             foreach (var file in Logs(dir).Where(f => f.LastWriteTimeUtc >= since.UtcDateTime))
             {
                 stop.ThrowIfCancellationRequested();
                 found.Add(file.FullName);
                 if (!_files.TryGetValue(file.FullName, out var seen) || file.Length < seen.Offset) _files[file.FullName] = seen = new();
-                if (file.Length > seen.Offset) Follow(file.FullName, seen, provider == Provider.ClaudeCode ? Claude : Codex, stop);
+                if (file.Length > seen.Offset) Follow(file.FullName, seen, isClaude ? Claude : Codex, stop);
                 foreach (var (id, entry) in seen.Entries)
                     if (!once.TryGetValue(id, out var known) || entry.Tokens > known.Tokens) once[id] = entry;
             }
-            spends.AddRange(once.Values.GroupBy(e => e.Hour).Select(g => new Spend(provider, DateTimeOffset.FromUnixTimeSeconds(g.Key * 3600), g.Sum(e => e.Tokens))).Where(s => s.Hour >= since));
+            spends.AddRange(once.Values.GroupBy(e => e.Hour).Select(g => new Spend(account.Who, DateTimeOffset.FromUnixTimeSeconds(g.Key * 3600), g.Sum(e => e.Tokens))).Where(s => s.Hour >= since));
         }
         foreach (var gone in _files.Keys.Except(found).ToList()) _files.Remove(gone);
         return spends;

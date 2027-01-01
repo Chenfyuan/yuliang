@@ -67,11 +67,11 @@ public sealed partial class UsagePage : Page
 
         BarsTitle.Text = today ? "每小时用了多少" : "每天用了多少";
         Legend.Children.Clear();
-        foreach (var provider in report.Providers)
+        foreach (var who in report.Accounts)
         {
             var item = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            item.Children.Add(new Border { Width = 10, Height = 10, CornerRadius = new(2), VerticalAlignment = VerticalAlignment.Center, Style = (Style)Application.Current.Resources[BarChart.SlotOf(provider) + "BarStyle"] });
-            item.Children.Add(new TextBlock { Text = provider.Name(), Style = (Style)Application.Current.Resources["SecondaryCaptionStyle"] });
+            item.Children.Add(new Border { Width = 10, Height = 10, CornerRadius = new(2), VerticalAlignment = VerticalAlignment.Center, Style = (Style)Application.Current.Resources[BarChart.SlotOf(who) + "BarStyle"] });
+            item.Children.Add(new TextBlock { Text = who.Full, Style = (Style)Application.Current.Resources["SecondaryCaptionStyle"] });
             Legend.Children.Add(item);
         }
         Bars.Report = report;
@@ -87,15 +87,15 @@ public sealed partial class UsagePage : Page
         var from = midnight.AddDays(_range switch { UsageRange.Today => 0, UsageRange.Week => -6, _ => -29 });
         var times = state.RanOut.Where(r => r.At >= from).ToList();
         GoneText.Text = $"{times.Count} 次";
-        var kinds = times.GroupBy(t => (t.Provider, t.Window)).Select(g => (g.Key, Count: g.Count())).OrderByDescending(g => g.Count).ToList();
+        var kinds = times.GroupBy(t => (Who: state.WhoIs(t.Account) ?? t.Provider, t.Window)).Select(g => (g.Key, Count: g.Count())).OrderByDescending(g => g.Count).ToList();
         // 装上之前的不知道，要说清楚从哪天数起
         var since = state.Readings.Select(r => r.ObservedAt).Concat(state.RanOut.Select(r => r.At)).DefaultIfEmpty(now).Min();
         GoneNote.Text = kinds.Count switch
         {
             0 when since > from.AddDays(1) => $"从{Format.Past(since, now).Split(' ', 2) switch { ["今天", ..] => "今天", ["昨天", ..] => "昨天", _ => $" {since.ToLocalTime():M 月 d 日}" }}数起",
             0 => "一直够用",
-            1 => $"都是 {kinds[0].Key.Provider.Name()} 的{(kinds[0].Key.Window == WindowKind.FiveHour ? " " : "")}{Headline.Of(kinds[0].Key.Window)}",
-            _ => string.Join("，", times.GroupBy(t => t.Provider).Select(g => $"{g.Key.Name()} {g.Count()} 次")),
+            1 => $"都是 {kinds[0].Key.Who.Full} 的{(kinds[0].Key.Window == WindowKind.FiveHour ? " " : "")}{Headline.Of(kinds[0].Key.Window)}",
+            _ => string.Join("，", times.GroupBy(t => state.WhoIs(t.Account) ?? t.Provider).Select(g => $"{g.Key.Full} {g.Count()} 次")),
         };
     }
 
@@ -103,10 +103,10 @@ public sealed partial class UsagePage : Page
     {
         var from = now.AddHours(-12);
         var lines = new List<TrendLine>();
-        foreach (var provider in new[] { Provider.ClaudeCode, Provider.Codex })
+        foreach (var who in App.Current.Shown.Everyone.Where(w => w.Provider is Provider.ClaudeCode or Provider.Codex))
         {
-            var points = Trend.Of(App.Current.Shown.Readings.Where(r => r.Provider == provider && r.Window == WindowKind.FiveHour), from, now);
-            if (points.Count > 0) lines.Add(new(points, BarChart.SlotOf(provider), $"{provider.Name()} {Format.Percent(points[^1].Left)}%"));
+            var points = Trend.Of(App.Current.Shown.Of(who).Where(r => r.Window == WindowKind.FiveHour), from, now);
+            if (points.Count > 0) lines.Add(new(points, BarChart.SlotOf(who), $"{who.Full} {Format.Percent(points[^1].Left)}%"));
         }
         TrendCard.Visibility = lines.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (lines.Count > 0) Chart.Show(lines, Trend.Ticks(from, now), $"5 小时额度过去 12 小时的走势，现在剩 {string.Join("，", lines.Select(l => l.Label))}");

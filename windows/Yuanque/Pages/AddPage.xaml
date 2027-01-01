@@ -27,6 +27,15 @@
                 Style="{StaticResource TitleTextBlockStyle}"
                 Text="添加账户" />
 
+            <InfoBar x:Name="Waiting" Margin="0,12,0,0">
+                <InfoBar.ActionButton>
+                    <Button
+                        x:Name="WaitingButton"
+                        Click="OnStopWaiting"
+                        Content="不登录了" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+
             <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="装在这台电脑上的" />
             <StackPanel x:Name="Tools" Spacing="{StaticResource SettingsCardSpacing}" />
             <TextBlock

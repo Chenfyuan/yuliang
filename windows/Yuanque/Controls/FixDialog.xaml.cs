@@ -10,6 +10,7 @@ namespace Yuanque.Controls;
 public sealed partial class FixDialog : ContentDialog
 {
     private readonly Fix _fix;
+    private bool _copied;
 
     private FixDialog(Fix fix)
     {
@@ -20,8 +21,12 @@ public sealed partial class FixDialog : ContentDialog
         Command.Text = fix.Command;
     }
 
-    public static async Task Ask(Fix fix, XamlRoot root) =>
-        await new FixDialog(fix) { XamlRoot = root, RequestedTheme = ((FrameworkElement)root.Content).ActualTheme }.ShowAsync();
+    /// <returns>打开了窗口，或者至少复制了命令。</returns>
+    public static async Task<bool> Ask(Fix fix, XamlRoot root)
+    {
+        var dialog = new FixDialog(fix) { XamlRoot = root, RequestedTheme = ((FrameworkElement)root.Content).ActualTheme };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary || dialog._copied;
+    }
 
     private void OnRun(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
@@ -41,6 +46,7 @@ public sealed partial class FixDialog : ContentDialog
             data.SetText(_fix.Command);
             Clipboard.SetContent(data);
             SecondaryButtonText = "已复制";
+            _copied = true;
         }
         // 别的程序正占着剪贴板。命令可以选中，用户还能自己复制
         catch (System.Runtime.InteropServices.COMException) { return; }

@@ -9,6 +9,7 @@ public static class Sample
 {
     public static AppState State(DateTimeOffset now, Config config)
     {
+        var accounts = new[] { Provider.ClaudeCode, Provider.Codex, Provider.Kiro, Provider.OpenRouter, Provider.DeepSeek }.Select(p => new Tracked(p.ToString(), p)).ToList();
         var readings = new List<Reading>();
         void Used(Provider provider, WindowKind kind, DateTimeOffset? reset, params (double MinutesAgo, double Percent)[] points) =>
             readings.AddRange(points.Select(p => new Reading(provider, kind, now.AddMinutes(-p.MinutesAgo), Source.Sample, UsedPercent: p.Percent, ResetsAt: reset)));
@@ -27,12 +28,12 @@ public static class Sample
         readings.Add(new(Provider.DeepSeek, WindowKind.Balance, now.AddMinutes(-6), Source.Sample, Balance: 36.8, Unit: "CNY"));
 
         var ok = new Link(OkAt: now);
-        return new(new Config { Look = config.Look, Alerts = config.Alerts, Back = config.Back })
+        return new(new Config { Accounts = accounts, Look = config.Look, Alerts = config.Alerts, Back = config.Back })
         {
-            Readings = readings,
+            Readings = [.. readings.Select(r => r with { Account = r.Provider.ToString() })],
             Claude = ClaudeState.Ready,
-            Links = new[] { Engine.Claude, Engine.Codex, Engine.Kiro, Engine.OpenRouter, Engine.DeepSeek }.ToImmutableDictionary(n => n, n => ok with { Plan = n switch { Engine.Claude => "Max", Engine.Codex => "Plus", _ => null } }),
-            RanOut = [new(Provider.ClaudeCode, WindowKind.FiveHour, now.AddMinutes(-285)), new(Provider.ClaudeCode, WindowKind.FiveHour, now.AddDays(-2)), new(Provider.ClaudeCode, WindowKind.FiveHour, now.AddDays(-4)), new(Provider.ClaudeCode, WindowKind.FiveHour, now.AddDays(-12))],
+            Links = accounts.ToImmutableDictionary(a => a.Id, a => ok with { Plan = a.Provider switch { Provider.ClaudeCode => "Max", Provider.Codex => "Plus", _ => null } }),
+            RanOut = [.. new RanOut[] { new(Provider.ClaudeCode, WindowKind.FiveHour, now.AddMinutes(-285)), new(Provider.ClaudeCode, WindowKind.FiveHour, now.AddDays(-2)), new(Provider.ClaudeCode, WindowKind.FiveHour, now.AddDays(-4)), new(Provider.ClaudeCode, WindowKind.FiveHour, now.AddDays(-12)) }.Select(r => r with { Account = r.Provider.ToString() })],
         };
     }
 

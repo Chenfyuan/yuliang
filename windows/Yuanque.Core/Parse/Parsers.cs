@@ -78,6 +78,9 @@ public static class Plans
         return Name((result.Obj("rateLimitsByLimitId").Obj("codex") ?? result.Obj("rateLimits")).Str("planType"));
     }
 
+    /// <summary>官方程序直接给的名字。太长的不像套餐名，不要。</summary>
+    public static string? Short(string? plan) => Name(plan) ?? (plan is { Length: > 0 and <= 20 } && !plan.Contains('@') ? plan : null);
+
     private static string? Name(string? plan) => Known.FirstOrDefault(k => string.Equals(k, plan, StringComparison.OrdinalIgnoreCase));
 }
 
@@ -174,15 +177,88 @@ public static partial class KiroUsage
     public static DateTimeOffset NextMonth(DateTimeOffset now) => new DateTimeOffset(now.UtcDateTime.Year, now.UtcDateTime.Month, 1, 0, 0, 0, TimeSpan.Zero).AddMonths(1);
 }
 
-/// <summary>两家按量付费服务的官方余额接口。</summary>
-public static class Balances
+/// <summary>grok usage --json 的输出。status 不是 ok、或者只拿到一部分时都不用。</summary>
+public static partial class GrokUsage
 {
-    /// <summary>GET https://openrouter.ai/api/v1/key。Key 没设上限时 limit_remaining 是 null，这时没有余额可显示。</summary>
-    public static List<Reading> ParseOpenRouter(string json, DateTimeOffset at) =>
-        Json.Object(json).Obj("data").Num("limit_remaining") is { } left ? [Of(Provider.OpenRouter, left, "USD", at)] : [];
+    [GeneratedRegex(@"(?<![\d.])(\d+)\.\d+")]
+    private static partial Regex Dotted { get; }
 
-    /// <summary>GET https://api.deepseek.com/user/balance，可能同时有人民币和美元两个钱包。</summary>
-    public static List<Reading> ParseDeepSeek(string json, DateTimeOffset at)
+    /// <summary>grok --version 里的主版本号。</summary>
+    public static int? MajorOf(string output) => Dotted.Match(output) is { Success: true } m && int.TryParse(m.Groups[1].Value, out var n) ? n : null;
+
+    public static (List<Reading> Readings, string? Plan) Parse(string output, DateTimeOffset at)
+    {
+        var start = output.IndexOf('{');
+        var usage = Json.Object(start < 0 ? "" : output[start..]);
+        if (usage.Str("status") != "ok" || usage!["partialFailure"] is not null) return ([], null);
+        WindowKind? kind = usage.Str("period") switch { "weekly" => WindowKind.Week, "monthly" => WindowKind.Month, _ => null };
+        if (kind is null || usage.Num("usedPercent") is not { } used) return ([], null);
+        return ([new(Provider.Grok, kind.Value, at, Source.OfficialApi, UsedPercent: Math.Clamp(used, 0, 100), ResetsAt: usage.Time("resetsAt"))], Plans.Short(usage.Str("plan")));
+    }
+
+    public static bool SaysSignIn(string output) => output.Contains("grok login", StringComparison.OrdinalIgnoreCase) || output.Contains("not logged in", StringComparison.OrdinalIgnoreCase) || output.Contains("sign in", StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>account.getQuota 的回复，整个 JSON-RPC 对象。只看付费的那份额度，不限量的不显示。</summary>
+public static class CopilotUsage
+{
+    private static JsonObject? Premium(string json) => Json.Object(json).Obj("result").Obj("quotaSnapshots").Obj("premium_interactions");
+
+    public static List<Reading> Parse(string json, DateTimeOffset at)
+    {
+        var quota = Premium(json);
+        if (IsUnlimited(json) || quota.Num("remainingPercentage") is not { } left) return [];
+        return [new(Provider.Copilot, WindowKind.Month, at, Source.OfficialApi, UsedPercent: Math.Clamp(100 - left, 0, 100), Used: quota.Num("usedRequests"), Limit: quota.Num("entitlementRequests"), Unit: "requests", ResetsAt: quota.Time("resetDate"))];
+    }
+
+    public static bool IsUnlimited(string json) => Premium(json) is { } quota && (quota.Str("isUnlimitedEntitlement") == "true" || quota.Num("entitlementRequests") == -1);
+}
+
+/// <summary>填 Key 查的服务，各家官方接口的回复。出处和样例见 docs/功能清单.md。</summary>
+public static class KeyedServices
+{
+    /// <param name="global">国际版。</param>
+    public static string Address(Provider provider, bool global) => provider switch
+    {
+        Provider.MiniMax => $"https://api.minimax.{(global ? "io" : "cn")}/backend/account/token_plan/remains_percent",
+        Provider.Moonshot => $"https://api.moonshot.{(global ? "ai" : "cn")}/v1/users/me/balance",
+        Provider.SiliconFlow => $"https://api.siliconflow.{(global ? "com" : "cn")}/v1/user/info",
+        Provider.OpenRouter => "https://openrouter.ai/api/v1/key",
+        _ => "https://api.deepseek.com/user/balance",
+    };
+
+    public static List<Reading> Parse(Provider provider, string json, bool global, DateTimeOffset at) => provider switch
+    {
+        Provider.MiniMax => MiniMax(json, at),
+        // 国内版是人民币，国际版是美元
+        Provider.Moonshot => Json.Object(json) is var reply && reply.Num("code") == 0 && reply.Obj("data").Num("available_balance") is { } left ? [Of(provider, left, global ? "USD" : "CNY", at)] : [],
+        Provider.SiliconFlow => Json.Object(json).Obj("data").Num("totalBalance") is { } total ? [Of(provider, total, global ? "USD" : "CNY", at)] : [],
+        // Key 没设上限时 limit_remaining 是 null，这时没有余额可显示
+        Provider.OpenRouter => Json.Object(json).Obj("data").Num("limit_remaining") is { } rest ? [Of(provider, rest, "USD", at)] : [],
+        _ => DeepSeek(json, at),
+    };
+
+    /// <summary>回了 200，但内容里说 Key 不对。</summary>
+    public static bool IsBadKey(Provider provider, string json) => provider == Provider.MiniMax && Json.Object(json).Obj("base_resp").Num("status_code") is 1003 or 1004 or 1016;
+
+    private static List<Reading> MiniMax(string json, DateTimeOffset at)
+    {
+        var reply = Json.Object(json);
+        if (reply.Obj("base_resp").Num("status_code") is not (null or 0) || (reply?["model_remains"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault() is not { } quota) return [];
+        var found = new List<Reading>();
+        foreach (var (kind, name, end) in new[] { (WindowKind.FiveHour, "current_interval", "end_time"), (WindowKind.Week, "current_weekly", "weekly_end_time") })
+        {
+            // 1 正常，2 用完，3 不限量
+            var status = quota.Num(name + "_status");
+            if (status == 3 || quota.Num(name + "_used_percent") is not { } used || quota.Num(name + "_total_percent") is not { } total || total <= 0) continue;
+            var reset = quota.Num(end) is > 0 and < 100_000_000_000_000 and var ms ? DateTimeOffset.FromUnixTimeMilliseconds((long)ms) : (DateTimeOffset?)null;
+            found.Add(new(Provider.MiniMax, kind, at, Source.OfficialApi, UsedPercent: status == 2 ? 100 : Math.Clamp(used / total * 100, 0, 100), ResetsAt: reset));
+        }
+        return found;
+    }
+
+    /// <summary>可能同时有人民币和美元两个钱包。</summary>
+    private static List<Reading> DeepSeek(string json, DateTimeOffset at)
     {
         if (Json.Object(json)?["balance_infos"] is not JsonArray wallets) return [];
         var all = wallets.OfType<JsonObject>().Where(w => w.Num("total_balance") is not null)

@@ -107,30 +107,112 @@ public sealed class HostTests : IDisposable
     [Fact]
     public void AccountsSayWhatIsMissing()
     {
-        var codex = Of(Provider.Codex, WindowKind.FiveHour, 0, default, Hours(5));
-        var start = new AppState(new Config()) { Readings = [codex] };
-        static List<Account> List(AppState s, TimeSpan later = default) => Accounts.Of(s, s.Everything(Now + later));
-        static AppState With(AppState s, string link, Link value) => s with { Links = s.Links.SetItem(link, value) };
+        var config = new Config().Settled();
+        var (claude, codexId) = (config.First(Provider.ClaudeCode)!.Id, config.First(Provider.Codex)!.Id);
+        var codex = Of(Provider.Codex, WindowKind.FiveHour, 0, default, Hours(5)) with { Account = codexId };
+        var start = new AppState(config) { Readings = [codex] };
+        static List<Account> List(AppState s, TimeSpan later = default) => Accounts.Of(s, Now + later);
+        static AppState With(AppState s, string id, Link value) => s with { Links = s.Links.SetItem(id, value) };
         Assert.Equal([Provider.Codex], List(start).Select(s => s.Provider));
-        Assert.Equal([Provider.Codex], List(With(start, Engine.Claude, new("没找到官方的终端版", Missing: true, Fix: Fix.InstallClaude))).Select(s => s.Provider));
+        Assert.Equal([Provider.Codex], List(With(start, claude, new("没找到官方的终端版", Why: Trouble.NotInstalled, Fix: Fix.InstallClaude))).Select(s => s.Provider));
 
-        var login = Fix.LoginClaude(new("C:\\x\\claude.exe"));
-        Assert.Equal(("Claude Code 还没登录。", login), List(With(start, Engine.Claude, new("Claude Code 还没登录", Fix: login))).Select(s => (s.Note, s.Fix)).First());
+        var login = Fix.Login(Provider.ClaudeCode, new("C:\\x\\claude.exe"));
+        Assert.Equal(("Claude Code 还没登录。", login), List(With(start, claude, new("Claude Code 还没登录", Fix: login))).Select(s => (s.Note, s.Fix)).First());
         Assert.Equal("& \"C:\\x\\claude.exe\" auth login", login.Command);
 
         // 有新读数时不提旧毛病，读数旧了才算读不到；只是没有命令、还有日志可看的不算
-        var broken = With(start, Engine.Codex, new("codex 没有回应"));
+        var broken = With(start, codexId, new("codex 没有回应", Why: Trouble.Failed));
         Assert.False(List(broken).Single().Unreadable);
         Assert.True(List(broken, Hours(1)).Single().Unreadable);
-        Assert.False(List(With(start, Engine.Codex, new("没找到 codex 命令，只读会话日志", Partial: true)), Hours(1)).Single().Unreadable);
+        Assert.False(List(With(start, codexId, new("没找到 codex 命令，只读会话日志", Partial: true)), Hours(1)).Single().Unreadable);
         // 切到别的供应商一问就知道，不用等
-        Assert.True(List(With(start, Engine.Codex, new("正在用其他供应商", Switched: true))).Single().Unreadable);
+        Assert.True(List(With(start, codexId, new("正在用其他供应商", Why: Trouble.OtherProvider))).Single().Unreadable);
 
         var hidden = start with { Config = start.Config.Show(Provider.Codex, false) };
         Assert.Equal((1, 0), (List(hidden).Count, hidden.Overview(Now).Tools.Count));
         Assert.Empty(hidden.Config.Show(Provider.Codex, true).Hidden);
-        Assert.Empty(List(start with { Config = start.Config.Track(Provider.Codex, false) }));
-        Assert.All(Accounts.Of(Sample.State(Now, new()), Sample.State(Now, new()).Everything(Now)), a => Assert.True(a.HasData));
+        Assert.Empty(List(start with { Config = new Config { Codex = false }.Settled() }));
+        Assert.All(Accounts.Of(Sample.State(Now, new()), Now), a => Assert.True(a.HasData));
+    }
+
+    /// <summary>一个工具两个账户各算各的；别的电脑上同名的合在一起，名字不同的分开列。</summary>
+    [Fact]
+    public void AccountsOfOneToolStayApart()
+    {
+        var config = new Config().Settled();
+        config = config with { Accounts = [.. config.Accounts, Tracked.New(Provider.ClaudeCode, "公司")] };
+        var (own, work) = (config.Accounts[0], config.Accounts[1]);
+        Assert.Equal(("", "公司"), (own.Name, work.Name));
+        Reading Used(string id, double used, double ago) => Of(Provider.ClaudeCode, WindowKind.FiveHour, used, Min(ago), Hours(2)) with { Account = id };
+        var state = new AppState(config)
+        {
+            Readings = [Used(own.Id, 100, 1), Used(work.Id, 20, 30), Used("m1", 20, 2), Used("m2", 5, 3)],
+            Distant = [new("m1", work.Who, "公司的 Mac", Trouble: Trouble.SignedOut), new("m2", new(Provider.ClaudeCode, "副业"), "公司的 Mac")],
+        };
+        var all = Accounts.Of(state, Now);
+        Assert.Equal(["Claude Code", "Claude Code · 公司", "Claude Code · 副业"], all.Select(a => a.Who.Full));
+        Assert.Equal([0.0, 80, 95], all.Select(a => a.Tool!.Windows.Single().LeftPercent!.Value));
+        Assert.Equal((work, null), (all[1].Here, all[2].Here));
+        var h = Headline.Of(state.Overview(Now), Now, Singapore);
+        Assert.Equal(("Claude Code 用完了，还要等 2 小时", "16:20 重置。现在先用 Claude Code · 副业。"), (h.Title, h.Detail));
+
+        // 这台电脑上读得到，就不提别的电脑上读不到；两边都读不到才说
+        var old = state with { Readings = [Used(work.Id, 10, 60)] };
+        Assert.False(Accounts.Of(old, Now).Single().Unreadable);
+        var lost = Accounts.Of(old with { Links = old.Links.SetItem(work.Id, new("Claude Code · 公司 还没登录", Why: Trouble.SignedOut)) }, Now).Single();
+        Assert.True(lost.Unreadable);
+        Assert.Equal("Claude Code · 副业 要在“公司的 Mac”上重新登录", Accounts.Say(Trouble.SignedOut, state.Distant[1].Who, "公司的 Mac"));
+    }
+
+    [Fact]
+    public void NamesMustTellAccountsApart()
+    {
+        var config = new Config().Settled();
+        config = config with { Accounts = [.. config.Accounts, Tracked.New(Provider.ClaudeCode, "公司")] };
+        var (own, work) = (config.Accounts[0], config.Accounts[1]);
+        Assert.Null(config.ProblemWith("自己的", Provider.ClaudeCode));
+        Assert.Null(config.ProblemWith("公司", Provider.Codex));
+        Assert.Equal("已经有一个“公司”了", config.ProblemWith(" 公司 ", Provider.ClaudeCode));
+        Assert.Null(config.ProblemWith("公司", Provider.ClaudeCode, work.Id));
+        Assert.Equal("最多 12 个字", config.ProblemWith("一二三四五六七八九十十一二", Provider.ClaudeCode));
+        // 第一个可以没有名字，别的不行
+        Assert.Null(config.ProblemWith("", Provider.ClaudeCode, own.Id));
+        Assert.NotNull(config.ProblemWith("", Provider.ClaudeCode, work.Id));
+        Assert.NotNull(config.ProblemWith("", Provider.ClaudeCode));
+
+        config = config.Show(work.Who, false).Mute(own.Who, true).Rename(work.Id, "工作").Rename(own.Id, "自己的");
+        Assert.Equal(["CLAUDE_CODE/工作", "CLAUDE_CODE/自己的"], config.Hidden.Concat(config.Muted).Select(w => w.ToString()));
+        Assert.Equal([own.Id, work.Id], config.Accounts.Take(2).Select(a => a.Id));
+        _home.SaveConfig(config);
+        Assert.Equal(config.Accounts, _home.LoadConfig().Accounts);
+        Assert.Equal(new Who(Provider.ClaudeCode, "a/b"), Who.Parse("CLAUDE_CODE/a/b"));
+        Assert.Null(Who.Parse("SOMETHING_NEW"));
+    }
+
+    /// <summary>2.0 的设置和数据要接得上：添加了哪些、藏起来的、Key、历史一样不少。</summary>
+    [Fact]
+    public void TakesOverFromTwoPointZero()
+    {
+        _home.Write("config.json", """{"claude":true,"codex":false,"kiro":true,"openRouter":true,"deepSeek":true,"hidden":["KIRO","SOMETHING_NEW"],"muted":["CLAUDE_CODE"],"server":"","alerts":true,"back":true,"look":"DARK"}""");
+        new Secrets(_home).Set("deepseek-key", "sk-abc");
+        _home.Append("history.jsonl", """{"provider":"CLAUDE_CODE","window":"FIVE_HOUR","observedAt":"2027-01-15T06:20:00.123Z","source":"CLAUDE_STATUS_LINE","usedPercent":41.5,"resetsAt":"2027-01-15T07:46:00Z"}""" + "\n");
+        _home.Append("history.jsonl", """{"provider":"CODEX","window":"WEEK","observedAt":"2027-01-15T06:20:00Z","source":"CODEX_LOG","usedPercent":5}""" + "\n");
+        _home.Append("ran-out.jsonl", """{"provider":"CLAUDE_CODE","window":"FIVE_HOUR","at":"2027-01-10T06:20:00Z"}""" + "\n");
+        _home.Write("alerts.json", """{"entries":[{"provider":"CLAUDE_CODE","window":"FIVE_HOUR","level":80,"resetsAt":"2027-01-15T07:46:00Z"}]}""");
+        using var engine = new Engine(_home, Http.Create(), (_, _) => { }, new Wsl(), _setup);
+        var config = engine.State.Config;
+        Assert.Equal([Provider.ClaudeCode, Provider.Grok, Provider.Copilot, Provider.Kiro, Provider.DeepSeek], config.Accounts.Select(a => a.Provider));
+        Assert.Equal((new Who(Provider.Kiro), new Who(Provider.ClaudeCode), Look.Dark), (config.Hidden.Single(), config.Muted.Single(), config.Look));
+        var id = config.First(Provider.ClaudeCode)!.Id;
+        Assert.Equal([id], engine.State.Readings.Select(r => r.Account));
+        Assert.Equal([id], engine.State.RanOut.Select(r => r.Account));
+        Assert.Equal("sk-abc", engine.Secrets.Get(Secrets.KeyOf(config.First(Provider.DeepSeek)!.Id)));
+
+        // 再打开一次，编号还是那些；移除过的不会自己回来
+        engine.Configure(c => c with { Accounts = [.. c.Accounts.Where(a => a.Provider != Provider.Grok)] });
+        using var again = new Engine(_home, Http.Create(), (_, _) => { }, new Wsl(), _setup);
+        Assert.Equal(engine.State.Config.Accounts, again.State.Config.Accounts);
+        Assert.DoesNotContain("\"codex\":", _home.Read("config.json"));
     }
 
     /// <summary>用过“余量”的人继续用原来的文件夹，没用过的用新名字。</summary>
@@ -175,14 +257,20 @@ public sealed class HostTests : IDisposable
         File.WriteAllLines(Path.Combine(codex, "r.jsonl"), [Codex(1000, 800, 50, 2), Codex(1000, 800, 50, 1.9), Codex(3000, 2500, 80, 1)]);
 
         var usage = new UsageLog(_claude, Path.Combine(_root, ".codex"));
-        static (long, long) Sum(List<Spend> s) => (s.Where(x => x.Provider == Provider.ClaudeCode).Sum(x => x.Tokens), s.Where(x => x.Provider == Provider.Codex).Sum(x => x.Tokens));
-        Assert.Equal((200 + 110, 580), Sum(await usage.Read(now)));
+        // 另外登录的账户只数自己目录里的
+        var room = Directory.CreateDirectory(Path.Combine(_root, "room", "projects", "p")).FullName;
+        File.WriteAllLines(Path.Combine(room, "w.jsonl"), [Claude("w1", 7, 1)]);
+        Tracked[] accounts = [Tracked.New(Provider.ClaudeCode), Tracked.New(Provider.ClaudeCode, "公司") with { Dir = Path.Combine(_root, "room") }, Tracked.New(Provider.Codex), Tracked.New(Provider.Kiro)];
+        Assert.Equal(117, (await usage.Read(now, accounts)).Single(s => s.Who.Name == "公司").Tokens);
+        accounts = [accounts[0], accounts[2]];
+        static (long, long) Sum(List<Spend> s) => (s.Where(x => x.Who.Provider == Provider.ClaudeCode).Sum(x => x.Tokens), s.Where(x => x.Who.Provider == Provider.Codex).Sum(x => x.Tokens));
+        Assert.Equal((200 + 110, 580), Sum(await usage.Read(now, accounts)));
         // 写到一半的行等写完再算
         File.AppendAllText(log, Claude("m4", 1, 1)[..40]);
-        Assert.Equal((310, 580), Sum(await usage.Read(now)));
+        Assert.Equal((310, 580), Sum(await usage.Read(now, accounts)));
         File.AppendAllText(log, Claude("m4", 1, 1)[40..] + "\n");
-        Assert.Equal((310 + 111, 580), Sum(await usage.Read(now)));
-        Assert.Empty(await new UsageLog(Path.Combine(_root, "没有"), Path.Combine(_root, "也没有")).Read(now));
+        Assert.Equal((310 + 111, 580), Sum(await usage.Read(now, accounts)));
+        Assert.Empty(await new UsageLog(Path.Combine(_root, "没有"), Path.Combine(_root, "也没有")).Read(now, accounts));
     }
 
     [Fact]
@@ -193,7 +281,7 @@ public sealed class HostTests : IDisposable
         List<Spend> spends = [S(Provider.ClaudeCode, 1, 400), S(Provider.Codex, 2, 100), S(Provider.ClaudeCode, 24, 300), S(Provider.ClaudeCode, 24 * 8, 200), S(Provider.ClaudeCode, 12, 200)];
         var week = UsageReport.Of(spends, UsageRange.Week, Now, Singapore);
         Assert.Equal(["周六", "周日", "周一", "周二", "周三", "周四", "今天"], week.Bars.Select(b => b.Label));
-        Assert.Equal([Provider.ClaudeCode, Provider.Codex], week.Providers);
+        Assert.Equal([Provider.ClaudeCode, Provider.Codex], week.Accounts.Select(w => w.Provider));
         Assert.Equal((1000, 142), (week.Total, week.DailyAverage));
         Assert.Equal([600, 100], week.Bars[^1].Parts);
         Assert.Equal((12, "八成"), (week.Busiest!.Value.From, UsageReport.Tenths(week.Busiest.Value.Share)));
@@ -239,8 +327,8 @@ public sealed class HostTests : IDisposable
         Environment.SetEnvironmentVariable("ANTHROPIC_BASE_URL", "https://example.com");
         try
         {
-            var got = await new ClaudeCli(new Wsl(), _home).Ask();
-            Assert.Equal(login == "api_key", got.Switched);
+            var got = await new ClaudeCli(new Wsl(), _home).Ask(Tracked.New(Provider.ClaudeCode));
+            Assert.Equal(login == "api_key", got.Why == Trouble.OtherProvider);
             Assert.Equal((problem, button), (got.Problem, got.Fix?.Button));
             if (problem is null) Assert.Equal([(WindowKind.FiveHour, 39.0, true), (WindowKind.Week, 12.5, false)], got.Readings.Select(r => (r.Window, r.UsedPercent!.Value, r.ResetsAt is not null)));
         }
@@ -255,7 +343,7 @@ public sealed class HostTests : IDisposable
         var bin = FakeCommand("claude", "if (process.argv.includes('--setting-sources')) process.exit(1);\n" + FakeClaude.Replace(" --setting-sources local", "").Replace("LOGIN", "'claude.ai'").Replace("VERSION", "2.1.358").Replace("REPORT", report));
         var path = Environment.GetEnvironmentVariable("PATH");
         Environment.SetEnvironmentVariable("PATH", bin + Path.PathSeparator + path);
-        try { Assert.Equal(39, Assert.Single((await new ClaudeCli(new Wsl(), _home).Ask()).Readings).UsedPercent); }
+        try { Assert.Equal(39, Assert.Single((await new ClaudeCli(new Wsl(), _home).Ask(Tracked.New(Provider.ClaudeCode))).Readings).UsedPercent); }
         finally { Environment.SetEnvironmentVariable("PATH", path); }
     }
 
@@ -264,7 +352,7 @@ public sealed class HostTests : IDisposable
     public async Task WorksWithTheRealClaudeCode()
     {
         if (Environment.GetEnvironmentVariable("YUANQUE_TEST_CLAUDE") is null) return;
-        var got = await new ClaudeCli(new Wsl(), _home).Ask();
+        var got = await new ClaudeCli(new Wsl(), _home).Ask(Tracked.New(Provider.ClaudeCode));
         Assert.Equal(("Claude Code 还没登录", "登录"), (got.Problem, got.Fix?.Button));
     }
 
@@ -391,7 +479,7 @@ public sealed class HostTests : IDisposable
 
             Assert.Equal(distro, (await wsl.Find("codex"))?.Distro);
             Assert.Null(await wsl.Find("no-such-command"));
-            var answer = await new CodexCollector(wsl, Path.Combine(_root, ".codex")).Ask();
+            var answer = await new CodexCollector(wsl, Path.Combine(_root, ".codex")).Ask(Tracked.New(Provider.Codex));
             Assert.Null(answer.Problem);
             Assert.Equal(12, answer.Readings.Single().UsedPercent);
         }
@@ -425,21 +513,22 @@ public sealed class HostTests : IDisposable
     public void SecretsAreNotStoredAsPlainText()
     {
         var secrets = new Secrets(_home);
-        secrets.Set(SecretName.DeepSeek, " sk-abc ");
-        Assert.Equal("sk-abc", new Secrets(_home).Get(SecretName.DeepSeek));
-        Assert.DoesNotContain("sk-abc", File.ReadAllText(_home.File("deepseek-key.dpapi")));
-        Assert.Throws<ArgumentException>(() => secrets.Set(SecretName.DeepSeek, "a\" b"));
-        secrets.Set(SecretName.DeepSeek, "");
-        Assert.Null(new Secrets(_home).Get(SecretName.DeepSeek));
+        secrets.Set("key-a", " sk-abc ");
+        Assert.Equal("sk-abc", new Secrets(_home).Get("key-a"));
+        Assert.DoesNotContain("sk-abc", File.ReadAllText(_home.File("key-a.dpapi")));
+        Assert.Throws<ArgumentException>(() => secrets.Set("key-a", "a\" b"));
+        secrets.Set("key-a", "");
+        Assert.Null(new Secrets(_home).Get("key-a"));
     }
 
     [Fact]
     public void ReadsConfigWrittenByTheOtherDesktopApp()
     {
         _home.Write("config.json", """{ "codex": false, "kiro": true, "server": "https://q.example.com", "alerts": true, "look": "DARK", "later": 1 }""");
-        Assert.Equal(new Config { Codex = false, Server = "https://q.example.com", Look = Look.Dark }, _home.LoadConfig());
+        var config = _home.LoadConfig();
+        Assert.Equal((false, true, "https://q.example.com", Look.Dark), (config.Codex, config.Kiro, config.Server, config.Look));
         _home.Write("config.json", "broken");
-        Assert.Equal(new Config(), _home.LoadConfig());
+        Assert.Empty(_home.LoadConfig().Accounts);
     }
 
     /// <summary>npm 装的命令在 Windows 上是 .cmd，在别处是可执行脚本，这里照样做一个假的。</summary>
@@ -456,23 +545,33 @@ public sealed class HostTests : IDisposable
         return bin;
     }
 
+    /// <summary>假的后端：记下推来的，回一份别的电脑上的。</summary>
     private sealed class FakeServer : HttpMessageHandler
     {
+        public readonly Dictionary<string, Distant> Accounts = [];
         public readonly List<Reading> Stored = [];
         public readonly List<string> Seen = [];
+        public string Others = "\"accounts\":[],\"readings\":[]";
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken stop)
         {
             lock (Seen) Seen.Add($"{request.RequestUri!.Host} {request.Headers.Authorization?.Parameter}");
             static HttpResponseMessage Ok(string json) => new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
             if (request.RequestUri!.Host == "openrouter.ai") return Ok("""{"data":{"limit_remaining":12.4}}""");
+            if (request.RequestUri.Host == "api.moonshot.ai") return new(HttpStatusCode.Unauthorized);
             if (request.Headers.Authorization?.Parameter != "yl_good") return new(HttpStatusCode.Unauthorized);
-            if (request.Method == HttpMethod.Get)
+            if (request.Method == HttpMethod.Get) return Ok("{\"name\":\"q\",\"os\":\"server\",\"cursor\":\"c1\"," + Others + "}");
+            var text = await request.Content!.ReadAsStringAsync(stop);
+            Assert.DoesNotContain("or-key", text);
+            Assert.DoesNotContain(text.Split("\"readings\"")[1], "provider");
+            // 推来的格式和拿回去的一样，少了游标
+            var pushed = Wire.Read("{\"cursor\":\"\"," + text[1..])!;
+            lock (Stored)
             {
-                lock (Stored) return Ok("""[{"provider":"SOMETHING_NEW","window":"WEEK","observedAt":"2027-01-01T00:00:00Z","source":"SAMPLE"}]""");
+                Accounts.Clear();
+                foreach (var a in pushed.Accounts) Accounts[a.Id] = a;
+                Stored.AddRange(pushed.Readings);
             }
-            var pushed = JsonSerializer.Deserialize<PushRequest>(await request.Content!.ReadAsStringAsync(stop), Parse.Json.Wire)!;
-            lock (Stored) Stored.AddRange(pushed.Readings);
             return Ok($$"""{"accepted":{{pushed.Readings.Count}}}""");
         }
     }
@@ -511,7 +610,7 @@ public sealed class HostTests : IDisposable
         using var engine = new Engine(_home, Http.Create(server), (title, text) => { lock (notes) notes.Add($"{title}|{text}"); }, new Wsl(), _setup, new(new Wsl(), Path.Combine(_root, ".codex")));
         try
         {
-            Assert.Null(engine.SaveKey(SecretName.OpenRouter, "or-key"));
+            Assert.Null(engine.SaveKey(Provider.OpenRouter, "or-key", true));
             engine.Start();
             await Until(() => engine.State.Claude == ClaudeState.Ready, "找到 Claude Code");
             Assert.Null(await engine.ConnectClaude(true));

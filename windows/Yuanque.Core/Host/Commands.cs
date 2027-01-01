@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using Yuanque.Model;
 
 namespace Yuanque.Host;
 
@@ -12,8 +13,20 @@ public sealed record Launch(string File, params string[] Prefix)
     /// <summary>WSL 里的命令整条交给登录 shell，不能拆成一个个参数。</summary>
     public bool OneLine { get; init; }
 
+    /// <summary>另外登录的账户：用官方规定的环境变量，把登录和设置指到它自己的目录。</summary>
+    private (string Name, string Value)? Room { get; init; }
+
+    public Launch For(Tracked account) => account.Dir is null ? this : this with
+    {
+        Room = (account.Provider == Provider.ClaudeCode ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME", Distro is null ? account.Dir : "$HOME/" + Rooms.InWsl(account)),
+    };
+
     /// <summary>写进 PowerShell 里给人看、给人运行的样子。</summary>
-    public string Typed(string args) => Distro is null ? $"& \"{(Prefix.Length > 0 ? Prefix[^1] : File)}\" {args}" : $"wsl -d {Distro} -- bash -lic \"{Prefix[^1]} {args}\"";
+    public string Typed(string args) => Distro is null
+        ? $"{(Room is { } room ? $"$env:{room.Name} = '{room.Value.Replace("'", "''")}'; " : "")}& \"{(Prefix.Length > 0 ? Prefix[^1] : File)}\" {args}"
+        : $"wsl -d {Distro} -- bash -lic '{InRoom(Prefix[^1])} {args}'";
+
+    private string InRoom(string command) => Room is { } room ? $"env {room.Name}={room.Value} {command}" : command;
 
     public ProcessStartInfo With(params string[] args)
     {
@@ -30,7 +43,9 @@ public sealed record Launch(string File, params string[] Prefix)
             WorkingDirectory = Home.User,
         };
         foreach (var arg in Prefix) info.ArgumentList.Add(arg);
-        if (OneLine) info.ArgumentList[^1] += " " + string.Join(' ', args);
+        if (OneLine) info.ArgumentList[^1] = InRoom(info.ArgumentList[^1]) + " " + string.Join(' ', args);
+        else if (Room is { } room) info.Environment[room.Name] = room.Value;
+        if (OneLine) { /* 参数已经在那一条里了 */ }
         else foreach (var arg in args) info.ArgumentList.Add(arg);
         info.Environment["PATH"] = Commands.SearchPath;
         info.Environment["NO_COLOR"] = "1";

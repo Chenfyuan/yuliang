@@ -1,24 +1,33 @@
 using System.Security.Cryptography;
 using System.Text;
+using Yuanque.Model;
 
 namespace Yuanque.Host;
-
-public enum SecretName { Server, OpenRouter, DeepSeek }
 
 /// <summary>后端令牌和 API Key。用 Windows 自带的 DPAPI 加密后存盘，只有当前 Windows 账号能解开。</summary>
 public sealed class Secrets(Home home)
 {
     private readonly Lock _gate = new();
-    private readonly Dictionary<SecretName, string?> _cache = [];
+    private readonly Dictionary<string, string?> _cache = [];
 
-    private static string FileOf(SecretName name) => name switch
+    public const string Server = "server-token";
+
+    public static string KeyOf(string id) => "key-" + id;
+
+    private static string FileOf(string name) => name + ".dpapi";
+
+    /// <summary>2.0 里每个服务只有一个 Key，文件名是服务的名字。</summary>
+    private static string OldKeyOf(Provider provider) => provider == Provider.OpenRouter ? "openrouter-key" : "deepseek-key";
+
+    public static Provider[] OldKeys(Home home) => [.. new[] { Provider.OpenRouter, Provider.DeepSeek }.Where(p => File.Exists(home.File(FileOf(OldKeyOf(p)))))];
+
+    public static void MoveOldKey(Home home, Tracked account)
     {
-        SecretName.Server => "server-token.dpapi",
-        SecretName.OpenRouter => "openrouter-key.dpapi",
-        _ => "deepseek-key.dpapi",
-    };
+        var old = home.File(FileOf(OldKeyOf(account.Provider)));
+        if (File.Exists(old)) File.Move(old, home.File(FileOf(KeyOf(account.Id))), overwrite: true);
+    }
 
-    public string? Get(SecretName name)
+    public string? Get(string name)
     {
         lock (_gate)
         {
@@ -28,7 +37,7 @@ public sealed class Secrets(Home home)
     }
 
     /// <summary>空文字表示删除。</summary>
-    public void Set(SecretName name, string value)
+    public void Set(string name, string value)
     {
         var text = value.Trim();
         if (text.Any(c => char.IsWhiteSpace(c) || c is '"' or '\'' or '\\')) throw new ArgumentException("不能有空格或引号");

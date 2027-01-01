@@ -18,8 +18,15 @@ public sealed partial class BarChart : UserControl
 
     public UsageReport? Report { get => (UsageReport?)GetValue(ReportProperty); set => SetValue(ReportProperty, value); }
 
-    /// <summary>颜色跟着工具走，不跟着名次走：少了一个工具，剩下的颜色不变。</summary>
-    public static string SlotOf(Provider provider) => provider == Provider.ClaudeCode ? "First" : "Second";
+    private static readonly string[] Slots = ["First", "Second", "Third", "Fourth"];
+
+    /// <summary>颜色跟着账户走，不跟着名次走：少了一个账户，剩下的颜色不变。平时用的 Claude 和 Codex 固定是头两个。</summary>
+    public static string SlotOf(Who who)
+    {
+        var accounts = App.Current.Shown.Config.Accounts.Where(a => a.Provider is Provider.ClaudeCode or Provider.Codex).ToList();
+        if (accounts.FirstOrDefault(a => a.Who == who) is not { Dir: not null } other) return who.Provider == Provider.ClaudeCode ? Slots[0] : Slots[1];
+        return Slots[Math.Min(Slots.Length - 1, 2 + accounts.Where(a => a.Dir is not null).ToList().IndexOf(other))];
+    }
 
     private void Build()
     {
@@ -74,7 +81,7 @@ public sealed partial class BarChart : UserControl
         {
             if (bar.Parts[k] == 0) continue;
             Row(bar.Parts[k]);
-            var part = new Border { CornerRadius = new(first ? 4 : 0, first ? 4 : 0, 0, 0), Margin = new(0, first ? 0 : 2, 0, 0), Style = Axis.Style(SlotOf(report.Providers[k]) + "BarStyle") };
+            var part = new Border { CornerRadius = new(first ? 4 : 0, first ? 4 : 0, 0, 0), Margin = new(0, first ? 0 : 2, 0, 0), Style = Axis.Style(SlotOf(report.Accounts[k]) + "BarStyle") };
             Grid.SetRow(part, column.RowDefinitions.Count - 1);
             column.Children.Add(part);
             first = false;
@@ -82,7 +89,7 @@ public sealed partial class BarChart : UserControl
         // 整个格子都能停，不用对准细细的柱子
         var hit = new Grid { Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent) };
         hit.Children.Add(column);
-        var detail = bar.Total == 0 ? "没有用" : string.Join("\n", report.Providers.Select((p, k) => $"{p.Name()} {Format.Tokens(bar.Parts[k])}"));
+        var detail = bar.Total == 0 ? "没有用" : string.Join("\n", report.Accounts.Select((w, k) => $"{w.Full} {Format.Tokens(bar.Parts[k])}"));
         ToolTipService.SetToolTip(hit, $"{bar.Title}\n{detail}");
         AutomationProperties.SetName(hit, $"{bar.Title}，{detail.Replace("\n", "，")}");
         return hit;
