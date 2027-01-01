@@ -165,6 +165,15 @@ Select-Page $h '设置'
 Save-Window $h '3-设置-浅色'
 Test-Layout $h '设置'
 
+$toggle = Wait-For { Find-Element $h '开机启动' $Types::Button } '开机启动开关'
+$flip = $toggle.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$flip.Toggle(); Start-Sleep -Milliseconds 500
+"开机启动项：$((Get-ItemProperty $run).Yuliang)"
+if ((Get-ItemProperty $run).Yuliang -ne "`"$Exe`" --hidden") { throw '开机启动没有写对' }
+$flip.Toggle(); Start-Sleep -Milliseconds 500
+if ((Get-ItemProperty $run).PSObject.Properties.Name -contains 'Yuliang') { throw '关掉开机启动后还在' }
+
 # ---- 深色、宽窗口、窄窗口 ----
 $box = Wait-For { Find-Element $h '应用主题' $Types::ComboBox } '主题下拉框'
 $box.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
@@ -225,6 +234,9 @@ $command = (Get-Content "$claude\settings.json" -Raw | ConvertFrom-Json).statusL
 [void](Wait-For { (Show-Texts $h) -match '\b4%' } '界面跟着变成 4%')
 Start-Sleep 2
 Save-Screen '13-用量提醒'
+# 通知走的是系统通知还是托盘气泡，登记上了就是系统通知
+Get-ChildItem HKCU:\Software\Classes\AppUserModelId -ErrorAction Ignore | ForEach-Object { $v = Get-ItemProperty $_.PSPath; "通知登记：$($_.PSChildName)，名字 $($v.DisplayName)，图标 $($v.IconUri)" }
+foreach ($t in '新通知', 'New notification') { $n = [W]::FindWindowW('Windows.UI.Core.CoreWindow', $t); if ($n -ne 0) { "屏幕上的通知：$(Show-Texts $n)" } }
 Save-Window $h '14-快用完'
 Show-Bars $h
 Get-Content "$data\alerts.json"
