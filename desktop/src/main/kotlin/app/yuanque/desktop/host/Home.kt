@@ -121,6 +121,8 @@ class Home(val dir: Path = System.getenv("YUANQUE_HOME")?.let(Path::of) ?: choos
             known = (saved.known + Config.FOUND_BY_ITSELF).distinct(),
             // 从“余量”升级来的不用再看一遍介绍
             welcomed = saved.welcomed || ("accounts" !in root && root.isNotEmpty()),
+            // “余量”只有中文，升级上来不该忽然变成英文
+            language = if (root.isNotEmpty() && "language" !in root) Tongue.ZH else saved.language,
         ).also { if (it != saved) saveConfig(it) }
     }
 

@@ -3,10 +3,8 @@ package app.yuliang
 import app.yuliang.forecast.AdviceKind
 import app.yuliang.forecast.AlertEngine
 import app.yuliang.forecast.AlertMemory
-import app.yuliang.forecast.Alerts
 import app.yuliang.forecast.Alert
 import app.yuliang.forecast.Forecaster
-import app.yuliang.forecast.Headline
 import app.yuliang.forecast.Outlook
 import app.yuliang.forecast.Overview
 import app.yuliang.forecast.StretchKind
@@ -125,12 +123,12 @@ class ForecastTest {
         val polled = listOf(reading(KIRO, MONTH, 100.0, 60.minutes, 17.days), reading(KIRO, MONTH, 100.0, 1.minutes, 17.days), reading(CODEX, WEEK, 36.0, 1.minutes, 3.days))
         val o = Overview.from(calm + polled, NOW)
         assertEquals(AdviceKind.FINE to CLAUDE_CODE, o.advice.kind to o.advice.tool)
-        val h = Headline.of(o, NOW)
+        val h = zh.headline(o, NOW)
         assertEquals("Claude Code 够用" to "Claude Code 的 5 小时额度还剩 75%，按现在的速度撑得到重置。", h.title to h.detail)
     }
 
     @Test fun headlineWording() {
-        fun line(vararg r: Reading) = Headline.of(Overview.from(r.toList(), NOW), NOW, sg).let { it.line to it.detail }
+        fun line(vararg r: Reading) = zh.headline(Overview.from(r.toList(), NOW), NOW, sg).let { it.line to it.detail }
         val soon = steady(78.0, 22.0, 86.minutes).toTypedArray()
         assertEquals("Claude Code 还能用 1 小时" to "15:20 用完，15:46 重置。中间先换 Codex。", line(*soon, *codex.toTypedArray()))
         assertEquals("Claude Code 还能用 1 小时" to "15:20 用完，15:46 重置。", line(*soon))
@@ -191,17 +189,17 @@ class ForecastTest {
     @Test fun alertSaysWhatIsReallyLeft() {
         fun say(vararg r: Reading): Pair<String, String> {
             val o = Overview.from(r.toList(), NOW)
-            return Alerts.text(AlertEngine.evaluate(AlertMemory(), o, NOW).second.single(), o, NOW, sg)
+            return zh.alert(AlertEngine.evaluate(AlertMemory(), o, NOW).second.single(), o, NOW, sg).let { it.title to it.text }
         }
         assertEquals("Claude Code 快用完了" to "5 小时额度剩 22%，照现在的速度 15:20 用完，15:46 重置。中间可以先换 Codex。", say(*steady(78.0, 22.0, 86.minutes).toTypedArray(), *codex.toTypedArray()))
         assertEquals("Claude Code 用完了" to "5 小时额度用完了，15:46 重置。可以先换 Codex。", say(reading(CLAUDE_CODE, FIVE_HOUR, 100.0, resetsIn = 86.minutes), *codex.toTypedArray()))
         assertEquals("Claude Code 只剩 4% 了", say(reading(CLAUDE_CODE, FIVE_HOUR, 96.0, resetsIn = 86.minutes)).first)
-        assertEquals("Codex 额度回来了" to "5 小时额度已重置，可以接着用。", Alerts.text(Alert(CODEX, FIVE_HOUR, AlertEngine.BACK, null), Overview.from(emptyList(), NOW), NOW, sg))
+        assertEquals("Codex 额度回来了" to "5 小时额度已重置，可以接着用。", zh.alert(Alert(CODEX, FIVE_HOUR, AlertEngine.BACK, null), Overview.from(emptyList(), NOW), NOW, sg).let { it.title to it.text })
     }
 
     /** 不用操心时说够用，顺便说还剩多少。 */
     @Test fun calmUntilItMatters() {
-        fun calm(vararg r: Reading) = Headline.of(Overview.from(r.toList(), NOW), NOW, sg).let { it.title to it.detail }
+        fun calm(vararg r: Reading) = zh.headline(Overview.from(r.toList(), NOW), NOW, sg).let { it.title to it.detail }
         assertEquals("额度是满的" to "还没开始用。用起来以后，这里会告诉你几点用完。", calm(reading(CODEX, FIVE_HOUR, 0.0, resetsIn = 5.hours), reading(CODEX, WEEK, 0.0, resetsIn = 7.days)))
         assertEquals("额度够用" to "Claude Code 的 5 小时额度还剩 97%，再用一会儿就能估出几点用完。", calm(reading(CLAUDE_CODE, FIVE_HOUR, 3.0, resetsIn = 294.minutes)))
         assertEquals("额度够用" to "Claude Code 的 5 小时额度还剩 70%，按现在的速度撑得到重置。", calm(reading(CLAUDE_CODE, FIVE_HOUR, 30.0, resetsIn = 1.hours)))
@@ -211,7 +209,7 @@ class ForecastTest {
     /** 平时用的那个问不到时，说眼下能用哪个；只有它一个时，直说问不到。 */
     @Test fun saysWhatCannotBeRead() {
         fun of(r: List<Reading>) = Overview.from(r, NOW) { it.provider == CLAUDE_CODE }
-        fun line(r: List<Reading>) = Headline.of(of(r), NOW, sg).let { it.title to it.detail }
+        fun line(r: List<Reading>) = zh.headline(of(r), NOW, sg).let { it.title to it.detail }
         val claude = steady(78.0, 22.0, 86.minutes)
         assertEquals("先用 Codex，每周额度还剩 64%" to "Claude Code 的额度暂时问不到。", line(claude + codex))
         assertEquals("Claude Code 的额度暂时问不到" to "下面是上次读到的数字。", line(claude))
@@ -261,11 +259,11 @@ class ForecastTest {
         val o = Overview.from(steady(78.0, 22.0, 86.minutes) + work, NOW)
         assertEquals(listOf(Account(CLAUDE_CODE), Account(CLAUDE_CODE, "公司")), o.tools.map { it.owner })
         assertEquals(Account(CLAUDE_CODE) to Account(CLAUDE_CODE, "公司"), o.advice.current to o.advice.next)
-        assertEquals("15:20 用完，15:46 重置。中间先换 Claude Code · 公司。", Headline.of(o, NOW, sg).detail)
+        assertEquals("15:20 用完，15:46 重置。中间先换 Claude Code · 公司。", zh.headline(o, NOW, sg).detail)
         val out = Overview.from(listOf(work.copy(usedPercent = 100.0)), NOW)
-        assertEquals("Claude Code · 公司 用完了，还要等 3 小时", Headline.of(out, NOW, sg).title)
+        assertEquals("Claude Code · 公司 用完了，还要等 3 小时", zh.headline(out, NOW, sg).title)
         val (memory, fired) = AlertEngine.evaluate(AlertMemory(), out, NOW)
-        assertEquals("Claude Code · 公司 用完了", Alerts.text(fired.single(), out, NOW, sg).first)
+        assertEquals("Claude Code · 公司 用完了", zh.alert(fired.single(), out, NOW, sg).title)
         // 一个提醒过，不耽误另一个提醒
         val both = Overview.from(listOf(work.copy(usedPercent = 100.0), work.copy(usedPercent = 100.0, account = null)), NOW)
         assertEquals(listOf(Account(CLAUDE_CODE)), AlertEngine.evaluate(memory, both, NOW).second.map { it.owner })

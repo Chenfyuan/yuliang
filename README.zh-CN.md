@@ -71,7 +71,7 @@ Claude Code 和 Codex 已经用真实账号试过。Kiro、OpenRouter 和 DeepSe
 | --- | --- | --- |
 | Windows | 2.0.0 已做好，还没公开发布 | Windows 11，或 Windows 10 2004 以上，x64 和 ARM64 |
 | Mac | 开发中 | 安装包暂时没有苹果签名 |
-| Linux | 开发中 | |
+| Linux | 已做好，还没公开发布 | Ubuntu 22.04、Debian 12 以上有安装包，别的发行版用 jar，x64 |
 | 安卓 | 开发中 | |
 | iPhone | 开发中 | 先做模拟器里能跑的版本，暂时装不到真机上 |
 

@@ -74,7 +74,7 @@ Claude Code와 Codex는 실제 계정으로 확인했습니다. Kiro, OpenRouter
 | --- | --- | --- |
 | Windows | 2.0.0 완성, 아직 공개 전 | Windows 11 또는 Windows 10 버전 2004 이상, x64와 ARM64 |
 | Mac | 개발 중 | 당분간 Apple 서명 없이 제공 |
-| Linux | 개발 중 | |
+| Linux | 완성, 아직 공개 전 | Ubuntu 22.04, Debian 12 이상은 패키지, 다른 배포판은 jar, x64 |
 | Android | 개발 중 | |
 | iPhone | 개발 중 | 시뮬레이터용부터 만들고 있어 실제 기기에는 아직 설치할 수 없음 |
 

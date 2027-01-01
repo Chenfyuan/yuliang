@@ -19,6 +19,7 @@ import app.yuanque.desktop.host.OfflineKind
 import app.yuanque.desktop.host.Problem
 import app.yuanque.desktop.host.Secrets
 import app.yuanque.desktop.host.Terminal
+import app.yuanque.desktop.host.Tongue
 import app.yuanque.desktop.host.UsageLog
 import app.yuliang.model.Account
 import app.yuliang.model.Provider
@@ -111,7 +112,7 @@ class HostTest {
         home.write("deepseek-key.secret", "sk-old")
         val engine = engine()
         val config = engine.state.value.config
-        assertEquals(listOf(Shade.DARK, false, "https://q.example.com", true), listOf(config.look, config.alerts, config.server, config.welcomed))
+        assertEquals(listOf(Shade.DARK, false, "https://q.example.com", true, Tongue.ZH), listOf(config.look, config.alerts, config.server, config.welcomed, config.language))
         assertEquals(listOf(Provider.CLAUDE_CODE, Provider.CODEX, Provider.GROK, Provider.COPILOT, Provider.DEEPSEEK), config.accounts.map { it.provider })
         assertEquals(listOf(41.5, null), engine.state.value.ledger.readings.map { it.usedPercent })
         assertEquals("sk-old", engine.secrets.key(config.of(Provider.DEEPSEEK).single()))

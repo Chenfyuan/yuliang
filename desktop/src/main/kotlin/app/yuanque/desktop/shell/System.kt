@@ -28,7 +28,7 @@ object Autostart {
         get() = file.exists()
         set(value) {
             val path = program ?: return
-            if (value) { dir.mkdirs(); file.writeText("[Desktop Entry]\nType=Application\nName=Yuanque\nName[zh_CN]=圆缺\nIcon=$APP_ID\nExec=\"$path\" --hidden\nX-GNOME-Autostart-enabled=true\n") } else file.delete()
+            if (value) { dir.mkdirs(); file.writeText("[Desktop Entry]\nType=Application\nName=Yuanque\nName[zh_CN]=圆缺\nIcon=$APP_ID\nTryExec=$path\nExec=\"$path\" --hidden\nX-GNOME-Autostart-enabled=true\n") } else file.delete()
             old.delete()
         }
 
