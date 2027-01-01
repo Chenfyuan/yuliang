@@ -64,6 +64,8 @@ public struct AccountCard: Equatable, Sendable, Identifiable {
     public var id: AccountKey { account }
     public var title: String { account.title }
     public var isPrepaid: Bool { account.provider.isPrepaid }
+    /// 刚读不到，数字还新，照常显示，只在详情页说一句原因。
+    public var reason: String { hasData && !unreadable ? trouble.map { Format.stop($0.sentence) } ?? "" : "" }
     public var others: [Quota] { quotas.filter { $0.kind != main?.kind } }
     public var hasData: Bool { main != nil || !money.isEmpty }
     public var mood: Mood { main?.mood ?? (unreadable ? .old : .normal) }

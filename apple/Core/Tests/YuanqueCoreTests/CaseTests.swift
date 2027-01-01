@@ -192,7 +192,9 @@ import Testing
                     #expect(tokens == want["tokens"].tally, title)
                     let money = (want["balance"].items ?? []).map { Format.money($0.items![0].number!, $0.items![1].text!) }
                     #expect(card.money == money.joined(separator: "  "), title)
-                    #expect(card.trouble.map { Format.stop($0.sentence) } == want["note"][language].text, title)
+                    // 数字旧了的写在顶上的提示里，那里不带句号
+                    let said = card.unreadable ? card.trouble.map { Format.stop($0.sentence) } ?? "" : card.hasData ? card.reason : card.note
+                    #expect(said == want["note"][language].text ?? "", title)
                 }
             }
         }

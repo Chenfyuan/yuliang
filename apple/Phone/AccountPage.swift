@@ -19,7 +19,8 @@ struct AccountPage: View {
 
     @ViewBuilder private func content(_ card: AccountCard) -> some View {
         if let notice = desk.board.notices.first(where: { $0.account == key }) { NoticeBar(title: notice.title, text: notice.text) }
-        else if !card.hasData { NoticeBar(title: card.note, text: L("会自动再试。")) }
+        else if !card.hasData { NoticeBar(title: card.trouble?.sentence ?? card.note, text: L("会自动再试。")) }
+        if !card.reason.isEmpty { Text(card.reason).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18) }
         if let main = card.main { MainQuota(card: card, main: main) }
         if card.isPrepaid, card.hasData {
             Panel {

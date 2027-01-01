@@ -27,12 +27,13 @@ struct AccountPage: View {
     }
 
     @ViewBuilder private func content(_ card: AccountCard) -> some View {
-        if !card.about.isEmpty { Text(card.about).font(.title3).foregroundStyle(.secondary).padding(.bottom, 14) }
+        if !card.about.isEmpty { Text(card.about).font(.title3).foregroundStyle(.secondary) }
+        if !card.reason.isEmpty { Text(card.reason).foregroundStyle(.secondary).padding(.top, 4) }
         VStack(spacing: 12) {
             if let notice = desk.board.notices.first(where: { $0.account == key }) {
                 NoticeBar(title: notice.title, text: notice.text, button: notice.button) { if let fix = notice.fix { desk.sheet = .fix(fix) } else { desk.engine.refresh() } }
             } else if !card.hasData {
-                NoticeBar(title: card.note, text: card.fix?.explain ?? L("会自动再试。"), button: card.fix?.button ?? L("再问一次")) { if let fix = card.fix { desk.sheet = .fix(fix) } else { desk.engine.refresh() } }
+                NoticeBar(title: card.trouble?.sentence ?? card.note, text: card.fix?.explain ?? L("会自动再试。"), button: card.fix?.button ?? L("再问一次")) { if let fix = card.fix { desk.sheet = .fix(fix) } else { desk.engine.refresh() } }
             }
             if desk.state.elsewhere, key.provider == .claudeCode, card.trouble == nil, own(card)?.folder == nil {
                 NoticeBar(title: L("Claude Code 现在连的是别家"), text: L("你的设置里填了别家的地址或 Key，这会儿用的不是订阅额度。下面仍然是你的订阅额度。"), symbol: "info.circle.fill")
@@ -56,6 +57,7 @@ struct AccountPage: View {
                 .accessibilityElement(children: .ignore).accessibilityLabel(chart.spoken)
             }
         }
+        .padding(.top, 14)
         Heading(L("这个账户"))
         settings(card)
     }
