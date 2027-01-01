@@ -58,8 +58,8 @@ jobs:
 
   mac:
     needs: server
-    runs-on: macos-26
-    timeout-minutes: 40
+    runs-on: macos-26-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - name: 编译、打包、装上打开，每一页点一遍
@@ -75,8 +75,8 @@ jobs:
 
   phone:
     needs: server
-    runs-on: macos-26
-    timeout-minutes: 45
+    runs-on: macos-26-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
