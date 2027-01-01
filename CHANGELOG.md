@@ -1,0 +1,58 @@
+# Changelog
+
+**English** · [简体中文](CHANGELOG.zh-CN.md)
+
+What changed in each version, newest first. Dates are in Singapore time.
+
+Versions up to 2.0.0 are trial builds from before the first public release, so there is no public download for them. In 1.0.0 and 1.0.1 the app was called 余量 (Yuliang).
+
+## [Unreleased]
+
+## [2.0.0] - 2027-01-02
+
+A new name and a fully redesigned Windows app. Open it and you know how long you have left and what to switch to.
+
+### Added
+
+- **The next six hours:** a timeline on the overview shows when each tool runs out and when it comes back.
+- **Usage page:** tokens used today, over 7 days and over 30 days, your busiest hours, and how often you ran out. Covers Claude Code and Codex so far, counted entirely on your computer.
+- **A page for each account:** see its trend, turn off its alerts, or hide it from the overview.
+- **First launch:** the app finds the tools on your computer and gives you a button for any that still need a sign-in. You can also look around with sample data first.
+- **Knows when you've switched provider:** after you move Claude Code to another provider with a tool like CC Switch, the app still asks for your official subscription's quota, and notes that your current chats aren't using it.
+
+### Improved
+
+- **Better-timed alerts:** the first alert used to come at 20% left. It now comes when you have about an hour left at your current pace, and it says when you'll run out.
+- **Plan names:** cards show Pro, Max or Plus when the tool reports it.
+- **Upgrading from 余量:** install over it. Your settings, history, API keys and Claude Code connection stay, and the old program is removed for you.
+
+## [1.0.1] - 2027-01-02
+
+People who only use the Claude desktop app can now see their Claude Code quota too.
+
+### Added
+
+- **A new way to read Claude Code:** the official command-line version reports the quota itself, every 5 minutes. It costs no quota, and you no longer have to change your status line.
+- **Install and sign in with one button:** the home page offers it when an official tool is missing or signed out.
+
+### Improved
+
+- The home page explains why a tool has no numbers and lets you fix it there, instead of leaving a large empty area.
+
+### Fixed
+
+- Uneven margins, and title bar buttons in the wrong place at 125% and 150% display scaling.
+
+## [1.0.0] - 2027-01-02
+
+The first version you could install, then called 余量.
+
+### Added
+
+- **Quotas:** what's left in Claude Code, Codex and Kiro, when it resets, when you'll run out at your current pace, and what to switch to.
+- **Balances:** add an API key to see your OpenRouter and DeepSeek balance.
+- **Alerts:** one notification at 20% left, at 5%, when you run out, and when the quota is back.
+- **Tray:** the icon is a ring that shows how much is left. Click it for everything. The app can start with Windows.
+- **WSL:** reads tools installed inside WSL, and never wakes it up just to check.
+- **Several devices:** run your own server and see the same numbers on all your computers.
+- **Android and Linux:** early versions with the old design. New ones are in the works.

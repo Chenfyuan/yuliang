@@ -3,31 +3,38 @@
   "os": "windows",
   "cursor": "7f3a:42",
   "devices": [
-    {"name": "书房电脑", "os": "windows", "seenAt": "2027-01-01T08:38:00Z"}
+    {"name": "书房电脑", "os": "windows", "seenAt": "2027-01-01T08:38:00Z"},
+    {"name": "公司的 Mac", "os": "mac", "seenAt": "2027-01-01T08:20:00Z"}
   ],
   "accounts": [
-    {"provider": "CLAUDE_CODE", "plan": "Max", "from": ["书房电脑"]},
-    {"provider": "CLAUDE_CODE", "account": "公司", "plan": "Team", "from": ["书房电脑"]},
-    {"provider": "CODEX", "plan": "Plus", "from": ["书房电脑"]},
-    {"provider": "OPENROUTER", "from": ["书房电脑"]},
-    {"provider": "SOMETHING_NEW", "from": ["书房电脑"]}
+    {"id": "k3v9x1a7mq", "provider": "CLAUDE_CODE", "plan": "Max", "from": "书房电脑"},
+    {"id": "p8d2w6n4zt", "provider": "CLAUDE_CODE", "name": "公司", "plan": "Team", "from": "书房电脑"},
+    {"id": "c5r7h0j2ys", "provider": "CLAUDE_CODE", "name": "公司", "plan": "Team", "trouble": "OTHER_PROVIDER", "from": "公司的 Mac"},
+    {"id": "t1b6f8g3ek", "provider": "CODEX", "plan": "Plus", "trouble": "SIGNED_OUT", "from": "书房电脑"},
+    {"id": "u4m0q9s5ld", "provider": "KIRO", "trouble": "SOMETHING_NEW", "from": "书房电脑"},
+    {"id": "n7z3e2i8ow", "provider": "OPENROUTER", "from": "书房电脑"},
+    {"id": "x6y1a4v0rc", "provider": "SOMETHING_NEW", "from": "书房电脑"}
   ],
   "readings": [
-    {"provider": "CLAUDE_CODE", "window": "FIVE_HOUR", "observedAt": "2027-01-01T08:30:00.250Z", "source": "OFFICIAL_API", "usedPercent": 73, "resetsAt": "2027-01-01T10:03:00Z"},
-    {"provider": "CLAUDE_CODE", "window": "FIVE_HOUR", "observedAt": "2027-01-01T08:37:00Z", "source": "CLAUDE_STATUS_LINE", "usedPercent": 78, "resetsAt": "2027-01-01T10:03:00Z"},
-    {"provider": "CLAUDE_CODE", "window": "WEEK", "observedAt": "2027-01-01T08:37:00Z", "source": "OFFICIAL_API", "usedPercent": 39, "resetsAt": "2027-01-05T10:57:00Z"},
-    {"provider": "CLAUDE_CODE", "account": "公司", "window": "FIVE_HOUR", "observedAt": "2027-01-01T08:37:00Z", "source": "OFFICIAL_API", "usedPercent": 12.5, "resetsAt": "2027-01-01T12:00:00Z"},
-    {"provider": "CODEX", "window": "WEEK", "observedAt": "2027-01-01T08:36:00Z", "source": "CODEX_APP_SERVER", "usedPercent": 36, "resetsAt": "2027-01-04T13:17:00Z"},
-    {"provider": "KIRO", "window": "MONTH", "observedAt": "2027-01-01T08:00:00Z", "source": "KIRO_CLI", "used": 590, "limit": 1000, "unit": "credits", "resetsAt": "2027-02-01T00:00:00Z"},
-    {"provider": "OPENROUTER", "window": "BALANCE", "observedAt": "2027-01-01T08:32:00Z", "source": "OFFICIAL_API", "balance": 12.4, "unit": "USD"},
-    {"provider": "SOMETHING_NEW", "window": "WEEK", "observedAt": "2027-01-01T08:37:00Z", "source": "OFFICIAL_API", "usedPercent": 5}
+    {"account": "k3v9x1a7mq", "window": "FIVE_HOUR", "observedAt": "2027-01-01T08:30:00.250Z", "source": "OFFICIAL_API", "usedPercent": 73, "resetsAt": "2027-01-01T10:03:00Z"},
+    {"account": "k3v9x1a7mq", "window": "FIVE_HOUR", "observedAt": "2027-01-01T08:37:00Z", "source": "CLAUDE_STATUS_LINE", "usedPercent": 78, "resetsAt": "2027-01-01T10:03:00Z"},
+    {"account": "k3v9x1a7mq", "window": "WEEK", "observedAt": "2027-01-01T08:37:00Z", "source": "OFFICIAL_API", "usedPercent": 39, "resetsAt": "2027-01-05T10:57:00Z"},
+    {"account": "p8d2w6n4zt", "window": "FIVE_HOUR", "observedAt": "2027-01-01T08:37:00Z", "source": "OFFICIAL_API", "usedPercent": 12.5, "resetsAt": "2027-01-01T12:00:00Z"},
+    {"account": "c5r7h0j2ys", "window": "FIVE_HOUR", "observedAt": "2027-01-01T08:10:00Z", "source": "OFFICIAL_API", "usedPercent": 9, "resetsAt": "2027-01-01T12:00:00Z"},
+    {"account": "t1b6f8g3ek", "window": "WEEK", "observedAt": "2027-01-01T05:36:00Z", "source": "CODEX_APP_SERVER", "usedPercent": 36, "resetsAt": "2027-01-04T13:17:00Z"},
+    {"account": "u4m0q9s5ld", "window": "MONTH", "observedAt": "2027-01-01T08:00:00Z", "source": "KIRO_CLI", "used": 590, "limit": 1000, "unit": "credits", "resetsAt": "2027-02-01T00:00:00Z"},
+    {"account": "n7z3e2i8ow", "window": "BALANCE", "observedAt": "2027-01-01T08:32:00Z", "source": "OFFICIAL_API", "balance": 12.4, "unit": "USD"},
+    {"account": "k3v9x1a7mq", "window": "SOMETHING_NEW", "observedAt": "2027-01-01T08:37:00Z", "source": "OFFICIAL_API", "usedPercent": 5},
+    {"account": "x6y1a4v0rc", "window": "WEEK", "observedAt": "2027-01-01T08:37:00Z", "source": "OFFICIAL_API", "usedPercent": 5},
+    {"account": "notlisted0", "window": "WEEK", "observedAt": "2027-01-01T08:37:00Z", "source": "OFFICIAL_API", "usedPercent": 5}
   ],
   "usage": [
-    {"provider": "CLAUDE_CODE", "hour": "2027-01-01T07:00:00Z", "tokens": 184320},
-    {"provider": "CLAUDE_CODE", "account": "公司", "hour": "2027-01-01T07:00:00Z", "tokens": 9321},
-    {"provider": "CODEX", "hour": "2027-01-01T07:00:00Z", "tokens": 70211}
+    {"account": "k3v9x1a7mq", "hour": "2027-01-01T07:00:00Z", "tokens": 184320},
+    {"account": "p8d2w6n4zt", "hour": "2027-01-01T07:00:00Z", "tokens": 9321},
+    {"account": "c5r7h0j2ys", "hour": "2027-01-01T07:00:00Z", "tokens": 679},
+    {"account": "t1b6f8g3ek", "hour": "2027-01-01T04:00:00Z", "tokens": 70211}
   ],
   "ranOut": [
-    {"provider": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2026-12-31T06:12:00Z", "resetsAt": "2026-12-31T08:03:00Z"}
+    {"account": "k3v9x1a7mq", "window": "FIVE_HOUR", "at": "2026-12-31T06:12:00Z", "resetsAt": "2026-12-31T08:03:00Z"}
   ]
 }
