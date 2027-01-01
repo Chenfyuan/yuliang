@@ -87,7 +87,7 @@ fun OverviewScreen(
 @Composable
 private fun TopBar(overview: Overview, now: Instant, sample: Boolean, onSettings: () -> Unit, modifier: Modifier) =
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Txt("余量", 15.sp, weight = 600)
+        Txt("圆缺", 15.sp, weight = 600)
         Spacer(Modifier.weight(1f))
         Txt(if (sample) "样例数据" else overview.updatedAt?.let { ago(it, now) }.orEmpty(), 12.sp, color = palette.mute)
         Spacer(Modifier.width(6.dp))
