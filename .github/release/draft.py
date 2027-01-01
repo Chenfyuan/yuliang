@@ -97,6 +97,10 @@ def page(version: str, found: list, missing: list[str], problems: dict) -> tuple
     zh, en = changes("CHANGELOG.zh-CN.md", version), changes("CHANGELOG.md", version)
     todo = [f"{NAMES.get(k, k)}：{v}" for k, v in problems.items()]
     todo += [f"缺少 {version} 的更新说明（{file}）" for file, text in (("CHANGELOG.zh-CN.md", zh), ("CHANGELOG.md", en)) if not text]
+    docs = subprocess.run([sys.executable, "docs/check.py"], capture_output=True, text=True)
+    if docs.returncode:
+        todo.append("更新说明或 README 对不上，跑一遍 `python3 docs/check.py` 看是哪里")
+        print(docs.stdout + docs.stderr)
     out = []
     if todo:
         out += ["> [!CAUTION]", "> **先别发布，还有没齐的：**", *[f"> - {line}" for line in todo], ""]
