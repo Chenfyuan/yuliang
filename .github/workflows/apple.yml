@@ -5,7 +5,7 @@ on:
   workflow_call:
   push:
     branches: ["**"]
-    paths: ["apple/**", "docs/sync-example.json", "docs/words.json", "docs/cases/**", ".github/workflows/apple.yml"]
+    paths: ["apple/**", "docs/*.json", "docs/cases/**", ".github/workflows/apple.yml"]
 
 concurrency:
   group: apple-${{ github.workflow }}-${{ github.ref }}
