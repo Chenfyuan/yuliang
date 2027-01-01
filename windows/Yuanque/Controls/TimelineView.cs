@@ -29,7 +29,7 @@ public sealed partial class TimelineView : UserControl
 
         root.Children.Add(new TextBlock { Text = "接下来 6 小时", Style = Axis.Style("SecondaryCaptionStyle") });
         var head = new Grid();
-        head.Children.Add(new TextBlock { Text = "现在", Style = Axis.Style("SecondaryCaptionStyle") });
+        head.Children.Add(new TextBlock { Text = "现在", HorizontalAlignment = HorizontalAlignment.Left, Style = Axis.Style("SecondaryCaptionStyle") });
         foreach (var tick in timeline.Ticks) head.Children.Add(Axis.Label(tick));
         Grid.SetColumn(head, 1);
         root.Children.Add(head);

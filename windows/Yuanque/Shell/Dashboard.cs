@@ -43,11 +43,11 @@ public sealed partial class QuotaView(WindowKind kind) : Observable
         Left = left;
         LeftText = w.LeftPercent is null ? "未知" : $"{Format.Percent(left)}%";
         Level = old ? Level.Old : w.Forecast.Outlook == Outlook.Exhausted || left <= 5 ? Level.Critical : w.Forecast.Outlook == Outlook.RunsOut || left <= 20 ? Level.Caution : Level.Normal;
-        var reset = w.ResetsAt is { } r ? $"{Format.Clock(r, now)} 重置" : "";
+        var reset = w.ResetsAt is { } r ? Format.Clock(r, now, null, "重置") : "";
         var fate = old ? "" : w.Forecast.Outlook switch
         {
             Outlook.Exhausted => "用完了",
-            Outlook.RunsOut => $"{Format.Clock(w.Forecast.RunsOutAt!.Value, now)} 用完",
+            Outlook.RunsOut => Format.Clock(w.Forecast.RunsOutAt!.Value, now, null, "用完"),
             _ => "",
         };
         var amount = w.Used is { } used && w.Limit is { } limit ? $"剩 {limit - used:#,0}，共 {limit:#,0}" : "";

@@ -59,10 +59,10 @@ public sealed record Timeline(IReadOnlyList<Lane> Lanes, IReadOnlyList<Tick> Tic
             if (from > at)
             {
                 stretches.Add(new(At(at), At(from), stretches.Count == 0 ? StretchKind.Tight : StretchKind.Free));
-                spoken.Add($"{Format.Clock(from, now, zone)} 用完");
+                spoken.Add(Format.Clock(from, now, zone, "用完"));
             }
             stretches.Add(new(At(from), At(to), StretchKind.Gone));
-            spoken.Add(to < end ? $"{Format.Clock(to, now, zone)} 又能用" : "6 小时内回不来");
+            spoken.Add(to < end ? Format.Clock(to, now, zone, "又能用") : "6 小时内回不来");
             at = to;
         }
         if (at < end) stretches.Add(new(At(at), 1, StretchKind.Free));

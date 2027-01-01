@@ -14,7 +14,7 @@ public sealed record Headline(string Title, string Detail, Provider? Tool)
 
         var tools = overview.Readable.ToList();
         var back = a.BackAt > now ? a.BackAt : null;
-        var reset = back is { } b ? $"{Format.Clock(b, now, zone)} 重置。" : "";
+        var reset = back is { } b ? $"{Format.Clock(b, now, zone, "重置")}。" : "";
         if (a.Kind == AdviceKind.Fine)
         {
             var tight = tools.FirstOrDefault(t => t.Provider == a.Tool)?.Tightest;
@@ -31,7 +31,7 @@ public sealed record Headline(string Title, string Detail, Provider? Tool)
         var exhausted = a.RunsOutAt is null || a.RunsOutAt <= now;
         var next = a.SwitchTo is { } to ? (exhausted ? $"现在先用 {to.Name()}。" : $"中间先换 {to.Name()}。") : tools.Count < 2 ? "" : "其他工具也不够用。";
         if (exhausted) return new(back is null ? $"{name} 用完了" : $"{name} 用完了，还要等 {Format.Duration(back.Value - now)}", reset + next, a.Tool);
-        var gone = $"{Format.Clock(a.RunsOutAt!.Value, now, zone)} 用完";
+        var gone = Format.Clock(a.RunsOutAt!.Value, now, zone, "用完");
         return new($"{name} 还能用 {Format.Duration(a.RunsOutAt.Value - now)}", (reset == "" ? $"{gone}。" : $"{gone}，{reset}") + next, a.Tool);
     }
 

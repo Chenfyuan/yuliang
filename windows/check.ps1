@@ -46,6 +46,7 @@ $Shots = (New-Item -ItemType Directory -Force $Shots).FullName
 $Exe = (Resolve-Path $Exe).Path
 # 出错时把程序自己记的错误和系统记的崩溃都打出来
 trap {
+  $Problems
   "出错的地方：$($_.InvocationInfo.ScriptLineNumber) 行，$($_.Exception.Message)"
   if ($app) { $app.Refresh(); "程序$(if ($app.HasExited) { "已经退出，退出码 0x{0:X8}" -f $app.ExitCode } else { '还在运行' })" }
   if ($app -and -not $app.HasExited -and ($w = Main-Window)) { "界面上的字：$(Show-Texts $w)" }
@@ -112,6 +113,10 @@ function Show-Texts([IntPtr]$h) {
   ($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $c) | ForEach-Object { $_.Current.Name } | Where-Object { $_.Trim() }) -join ' | '
 }
 
+# 布局上的问题先记着，全部跑完再一起报
+$Problems = [System.Collections.Generic.List[string]]::new()
+function Bad([string]$What) { $script:Problems.Add($What); "!! $What" }
+
 # 把界面上每样东西的位置列出来，并检查：文字没有互相压住，没有超出窗口，按钮够大好点
 function Test-Layout([IntPtr]$h, [string]$Name) {
   $r = [W+R]::new(); [void][W]::DwmGetWindowAttribute($h, 9, [ref]$r, 16)
@@ -129,15 +134,15 @@ function Test-Layout([IntPtr]$h, [string]$Name) {
   $texts = @($items | Where-Object { $_.Type -eq 'Text' -and $_.Name.Trim() })
   for ($i = 0; $i -lt $texts.Count; $i++) {
     $a = $texts[$i]
-    if ($a.X -lt 0 -or $a.X + $a.W -gt ($r.Rt - $r.L)) { throw "$Name：文字超出窗口：$($a.Name)" }
+    if ($a.X -lt 0 -or $a.X + $a.W -gt ($r.Rt - $r.L)) { Bad "$Name：文字超出窗口：$($a.Name)" }
     for ($j = $i + 1; $j -lt $texts.Count; $j++) {
       $b = $texts[$j]
       $w = [Math]::Min($a.X + $a.W, $b.X + $b.W) - [Math]::Max($a.X, $b.X); $t = [Math]::Min($a.Y + $a.H, $b.Y + $b.H) - [Math]::Max($a.Y, $b.Y)
-      if ($w -gt 2 -and $t -gt 2) { throw "$Name：文字压在一起：$($a.Name) / $($b.Name)" }
+      if ($w -gt 2 -and $t -gt 2) { Bad "$Name：文字压在一起：$($a.Name) / $($b.Name)" }
     }
   }
   $unnamed = @($items | Where-Object { $_.Focus -and -not $_.Name.Trim() -and $_.Type -notin 'Pane', 'Window', 'Custom', 'Group', 'ScrollBar' })
-  if ($unnamed) { throw "$Name：有 $($unnamed.Count) 个能操作的控件没有名字，读屏软件念不出来：$($unnamed[0].Type) $($unnamed[0].X),$($unnamed[0].Y)" }
+  if ($unnamed) { Bad "$Name：有 $($unnamed.Count) 个能操作的控件没有名字，读屏软件念不出来：$($unnamed[0].Type) $($unnamed[0].X),$($unnamed[0].Y)" }
 }
 # 看某一点的颜色，用来确认进度条的颜色和深浅色真的换了
 function Get-Pixel([IntPtr]$h, [int]$x, [int]$y) {
@@ -171,8 +176,8 @@ function Left-Of([IntPtr]$h, [string]$Name) {
 function Test-Edges([IntPtr]$h, [string]$Title, [string]$InCard, [int]$Indent = 17) {
   $a = Left-Of $h $Title; $b = (Left-Of $h $InCard) - $Indent
   "左边缘：标题 $a，卡片 $b"
-  if ([Math]::Abs($a - $b) -gt 1) { throw "标题和卡片没对齐：$a / $b" }
-  if ($a -lt 80) { throw "页面边距没生效：$a" }
+  if ([Math]::Abs($a - $b) -gt 1) { Bad "标题和卡片没对齐：$a / $b" }
+  if ($a -lt 80) { Bad "页面边距没生效：$a" }
 }
 
 # 装成官方终端版的 Claude Code，照官方文档的格式回答 /usage。登录没登录看同目录的 login.txt
@@ -518,4 +523,5 @@ $after = Get-Content "$claude\settings.json" -Raw
 "还原后的 settings.json：$after"
 if ($after -match 'statusLine') { throw '状态栏没有还原' }
 if (Test-Path "$data\last-error.txt") { Get-Content "$data\last-error.txt"; throw '运行中出过错' }
+if ($Problems.Count) { $Problems; throw "布局有 $($Problems.Count) 处不对" }
 '全部通过'

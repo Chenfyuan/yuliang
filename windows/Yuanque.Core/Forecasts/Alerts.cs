@@ -58,7 +58,7 @@ public static class AlertEngine
         var name = alert.Provider.Name();
         var quota = Headline.Of(alert.Window);
         var window = overview.Tools.FirstOrDefault(t => t.Provider == alert.Provider)?.Windows.FirstOrDefault(w => w.Kind == alert.Window);
-        var back = alert.ResetsAt > now ? $"{Format.Clock(alert.ResetsAt.Value, now, zone)} 重置" : "";
+        var back = alert.ResetsAt > now ? Format.Clock(alert.ResetsAt.Value, now, zone, "重置") : "";
         var other = overview.Advice.SwitchTo is { } to && to != alert.Provider ? to.Name() : null;
         switch (alert.Level)
         {
@@ -67,7 +67,7 @@ public static class AlertEngine
         }
         // 两次读数之间可能一下跳过好几个点，通知里写真实的剩余，不写档位
         var left = Format.Percent(window?.LeftPercent ?? 100 - alert.Level);
-        var fate = window?.Forecast is { Outlook: Outlook.RunsOut, RunsOutAt: { } at } ? $"照现在的速度 {Format.Clock(at, now, zone)} 用完" : "";
+        var fate = window?.Forecast is { Outlook: Outlook.RunsOut, RunsOutAt: { } at } ? $"照现在的速度 {Format.Clock(at, now, zone, "用完")}" : "";
         var facts = string.Join("，", new[] { $"{quota}剩 {left}%", fate, back }.Where(t => t != ""));
         return (alert.Level == Low ? $"{name} 只剩 {left}% 了" : $"{name} 快用完了", $"{facts}。{(other is null ? "" : $"中间可以先换 {other}。")}");
     }

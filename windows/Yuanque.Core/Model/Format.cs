@@ -17,19 +17,24 @@ public static class Format
         };
     }
 
-    /// <summary>当天只写时刻，明天写“明天 09:00”，更远写“1 月 8 日 09:00”。</summary>
-    public static string Clock(DateTimeOffset at, DateTimeOffset now, TimeZoneInfo? zone = null)
+    private static readonly string[] Weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+
+    /// <summary>当天只写时刻，明天写“明天 09:00”，一周内写“周一 09:00”，更远只写日子“2 月 1 日”。</summary>
+    /// <param name="then">跟在后面的词，比如“重置”。数字和汉字之间空一格。</param>
+    public static string Clock(DateTimeOffset at, DateTimeOffset now, TimeZoneInfo? zone = null, string then = "")
     {
         zone ??= TimeZoneInfo.Local;
         var t = TimeZoneInfo.ConvertTime(at, zone);
         var time = t.ToString("HH:mm", CultureInfo.InvariantCulture);
         var days = DateOnly.FromDateTime(t.DateTime).DayNumber - DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime).DayNumber;
+        var gap = then == "" ? "" : " ";
         return days switch
         {
-            0 => time,
-            1 => $"明天 {time}",
-            _ => $"{t.Month} 月 {t.Day} 日 {time}",
-        };
+            <= 0 => time + gap,
+            1 => $"明天 {time}{gap}",
+            < 7 => $"{Weekdays[(int)t.DayOfWeek]} {time}{gap}",
+            _ => $"{t.Month} 月 {t.Day} 日",
+        } + then;
     }
 
     /// <summary>过去的某一刻：今天 16:12、昨天 23:40、1 月 2 日 09:00。</summary>
