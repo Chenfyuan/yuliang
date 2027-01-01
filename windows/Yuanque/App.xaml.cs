@@ -25,6 +25,13 @@ public sealed partial class App : Application
         _hidden = hidden;
         // 界面是中文的，控件自带的文字也要跟着用中文
         Microsoft.Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = "zh-CN";
+        if (Environment.GetEnvironmentVariable("YUANQUE_TRACE") is { Length: > 0 } trace)
+        {
+            AppDomain.CurrentDomain.FirstChanceException += (_, e) => { try { File.AppendAllText(trace, $"{e.Exception.GetType()} {e.Exception.HResult:X8} {e.Exception.Message}\n{new System.Diagnostics.StackTrace(1)}\n\n"); } catch (IOException) { } };
+            DebugSettings.LayoutCycleTracingLevel = LayoutCycleTracingLevel.High;
+            DebugSettings.IsXamlResourceReferenceTracingEnabled = true;
+            DebugSettings.XamlResourceReferenceFailed += (_, e) => File.AppendAllText(trace, $"缺资源 {e.Message}\n");
+        }
         UnhandledException += (_, e) => _home.Write("last-error.txt", $"{DateTimeOffset.Now:O}\n{e.Message}\n{e.Exception}");
         // 关掉窗口后还要留在托盘里
         DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
