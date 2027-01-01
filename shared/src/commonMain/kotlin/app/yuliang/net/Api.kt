@@ -50,12 +50,6 @@ class YuliangApi(private val http: HttpClient, address: String, private val toke
     suspend fun readings(since: Instant? = null): List<Reading> =
         http.get("$base/v1/readings") { bearerAuth(token); since?.let { parameter("since", it.toString()) } }.orFail().bodyAsText().let { wireJson.decodeFromString(EachReading, it) }
 
-    private fun HttpResponse.orFail(): HttpResponse = apply {
-        if (!status.isSuccess()) throw ApiException(
-            status.value, Wording.ZH.serverStatus(status.value),
-        )
-    }
-
     companion object {
         /** 只有中文，安卓换成 [check] 以后删掉。 */
         fun problemWith(address: String): String? = check(address)?.let(Wording.ZH::addressProblem)
@@ -74,6 +68,26 @@ class YuliangApi(private val http: HttpClient, address: String, private val toke
             if (p.size != 4 || p.any { it !in 0..255 }) return false
             return p[0] == 10 || p[0] == 127 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && p[1] in 16..31) || (p[0] == 100 && p[1] in 64..127)
         }
+    }
+}
+
+private fun HttpResponse.orFail(): HttpResponse = apply { if (!status.isSuccess()) throw ApiException(status.value, Wording.ZH.serverStatus(status.value)) }
+
+/** 同步格式 v2，见 docs/同步.md。端可能是自己搭的后端，也可能是开着“同步到手机”的电脑。没有 v2 的旧后端回 404。 */
+class SyncApi(private val http: HttpClient, address: String, private val token: String) {
+    private val base = address.trim().trimEnd('/')
+
+    /** [after] 是上次的 cursor，不带就是全部。 */
+    suspend fun state(after: String? = null): StateReply =
+        http.get("$base/v2/state") { bearerAuth(token); after?.let { parameter("after", it) } }.orFail().body()
+
+    suspend fun push(push: StatePush): Int =
+        http.post("$base/v2/push") { bearerAuth(token); contentType(ContentType.Application.Json); setBody(push) }.orFail().body<PushResponse>().accepted
+
+    companion object {
+        /** 扫码后用配对码换令牌，不用先有令牌。 */
+        suspend fun claim(http: HttpClient, address: String, request: ClaimRequest): ClaimReply =
+            http.post("${address.trim().trimEnd('/')}/v2/pair/claim") { contentType(ContentType.Application.Json); setBody(request) }.orFail().body()
     }
 }
 

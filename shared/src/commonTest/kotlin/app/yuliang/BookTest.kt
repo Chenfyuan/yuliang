@@ -105,6 +105,8 @@ class BookTest {
     @Test fun nameRules() {
         assertEquals("公司" to null, Tracked.clean("  公司 ") to Tracked.clean("  "))
         assertNull(Tracked.problemWith("公司", listOf(null, "家里")))
+        assertEquals(NameProblem.NEEDED, Tracked.problemWith("  ", listOf(null)))
+        assertNull(Tracked.problemWith("", emptyList(), first = true))
         assertEquals(NameProblem.TAKEN, Tracked.problemWith(" 公司 ", listOf("公司")))
         assertEquals(NameProblem.TOO_LONG, Tracked.problemWith("一二三四五六七八九十一二三", emptyList()))
     }

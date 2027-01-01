@@ -43,5 +43,5 @@ object Format {
     /** 小组件用的短写：1:26、3 天。 */
     fun shortDuration(d: Duration): String = d.inWholeMinutes.coerceAtLeast(0).let { if (it < 24 * 60) "${it / 60}:${two(it % 60)}" else duration(d) }
 
-    fun clock(at: Instant, now: Instant, zone: TimeZone = TimeZone.currentSystemDefault()): String = Wording.ZH.clock(at, now, zone)
+    fun clock(at: Instant, now: Instant, zone: TimeZone = TimeZone.currentSystemDefault()): String = Wording.ZH.whenAt(at, now, zone)
 }

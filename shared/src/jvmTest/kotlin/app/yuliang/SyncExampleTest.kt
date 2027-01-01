@@ -30,7 +30,7 @@ class SyncExampleTest {
         )
         // 公司的账户有一台读得到；Codex 要重新登录；Kiro 的原因认不出，当成别的原因
         assertEquals(listOf(null, null, Trouble.SIGNED_OUT, Trouble.FAILED, null), all.lines.map { it.trouble })
-        assertEquals("要在“书房电脑”上重新登录", all.lines[2].let { Wording.ZH.elsewhere(it.trouble!!, it.troubleAt) })
+        assertEquals("Codex 要在“书房电脑”上重新登录", all.lines[2].let { Wording.ZH.troubleThere(it.trouble!!, it.account, it.troubleAt!!) })
         // 11 条里有 3 条认不出：新的窗口、新的服务、名单里没有的账户
         assertEquals(8, all.readings.size)
         assertEquals(listOf(9.0, 12.5), all.readings(work, WindowKind.FIVE_HOUR).map { it.usedPercent })

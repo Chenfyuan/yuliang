@@ -9,7 +9,7 @@ import kotlinx.serialization.encoding.Encoder
 import kotlin.random.Random
 import kotlin.time.Instant
 
-/** 现在为什么读不到。能读到时没有这一项。在别的设备上怎么说，见 [app.yuliang.words.Wording.elsewhere]。 */
+/** 现在为什么读不到。能读到时没有这一项。在别的设备上怎么说，见 [app.yuliang.words.Wording.troubleThere]。 */
 @Serializable(TroubleSerializer::class)
 enum class Trouble {
     /** Claude Code 正在用别家的供应商，订阅额度问不到，额度没有丢。 */
@@ -54,9 +54,10 @@ data class Tracked(
         /** 名字去掉两头的空格，空的当没起。 */
         fun clean(name: String): String? = name.trim().ifEmpty { null }
 
-        /** 名字能不能用。返回 null 表示可以，[others] 是同一家的其他名字。 */
-        fun problemWith(name: String, others: List<String?>): NameProblem? = clean(name)?.let {
+        /** 名字能不能用，返回 null 表示可以。[others] 是同一家的其他名字；[first] 是这家的第一个账户，可以不起名字。 */
+        fun problemWith(name: String, others: List<String?>, first: Boolean = false): NameProblem? = clean(name).let {
             when {
+                it == null -> if (first) null else NameProblem.NEEDED
                 it.length > 12 -> NameProblem.TOO_LONG
                 it in others -> NameProblem.TAKEN
                 else -> null
@@ -65,7 +66,8 @@ data class Tracked(
     }
 }
 
-enum class NameProblem { TOO_LONG, TAKEN }
+/** [NEEDED] 是再加的账户必须起名字。 */
+enum class NameProblem { NEEDED, TOO_LONG, TAKEN }
 
 /** 存盘和同步用的读数：只写账户的编号，服务和名字在账户名单里。 */
 @Serializable

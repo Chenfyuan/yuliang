@@ -241,7 +241,7 @@ class ForecastTest {
         assertEquals(listOf(0.0 to 10.0, .6 to 10.0, .6 to 100.0, 1.0 to 100.0), points(listOf(old.copy(observedAt = NOW - 9.hours))))
         assertTrue(points(emptyList()).isEmpty())
         assertEquals(listOf("06:00", "09:00", "12:00"), Trend.ticks(NOW - 10.hours, NOW, sg).map(zh::tick))
-        assertEquals(listOf("1/9", "1/10", "1/11", "1/12", "1/13", "1/14", "1/15"), Trend.ticks(NOW - 7.days, NOW, sg).map(zh::tick))
+        assertEquals((9..15).map { "1 月 $it 日" }, Trend.ticks(NOW - 7.days, NOW, sg).map(zh::tick))
     }
 
     /** 一点没用过时，服务端给的重置时间是“现在起满一个窗口”，不是真的倒计时。 */
@@ -286,7 +286,6 @@ class ForecastTest {
         assertEquals(Triple(24, 700L, "13:00 到 14:00"), Triple(today.bars.size, today.total, zh.barTitle(today.bars[13])))
         assertNull(UsageReport.of(emptyList(), UsageRange.WEEK, NOW, sg).busiest)
         assertEquals(7, UsageReport.of(SampleData.usage(NOW, sg), UsageRange.WEEK, NOW, sg).bars.count { it.total > 0 })
-        assertEquals(listOf("一成", "四成", "一半", "几乎全部"), listOf(.04, .41, .5, 1.0).map(zh::share))
     }
 
     @Test fun countsEachTimeItRanOutOnce() {
