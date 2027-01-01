@@ -1,13 +1,20 @@
 package app.yuliang
 
 import app.yuliang.model.Provider
+import app.yuliang.model.Trouble
 import app.yuliang.model.WindowKind
+import app.yuliang.model.WindowKind.FIVE_HOUR
+import app.yuliang.model.WindowKind.WEEK
 import app.yuliang.parse.Balances
 import app.yuliang.parse.ClaudeStatusLine
+import app.yuliang.parse.ClaudeUsage
 import app.yuliang.parse.Codex
 import app.yuliang.parse.KiroUsage
+import app.yuliang.parse.Plans
+import app.yuliang.parse.Region
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -86,5 +93,50 @@ class ParserTest {
         assertTrue(Balances.parseOpenRouter("""{"data":{"limit":null,"limit_remaining":null}}""", NOW).isEmpty())
         val ds = Balances.parseDeepSeek("""{"is_available":true,"balance_infos":[{"currency":"CNY","total_balance":"110.00","granted_balance":"10.00","topped_up_balance":"100.00"},{"currency":"USD","total_balance":"0.00"}]}""", NOW)
         assertEquals(Triple(Provider.DEEPSEEK, 110.0, "CNY"), ds.single().let { Triple(it.provider, it.balance, it.unit) })
+    }
+
+    /** 样例抄自各家的官方说明，没用真账号试过。 */
+    @Test fun keyServices() {
+        val kimi = """{"code":0,"data":{"available_balance":-3.5,"voucher_balance":0,"cash_balance":-3.5},"scode":"0x0","status":true}"""
+        assertEquals(listOf(-3.5 to "CNY", -3.5 to "USD"), Region.entries.map { Balances.parseMoonshot(kimi, it, NOW).single().let { r -> r.balance to r.unit } })
+        assertTrue(Balances.parseMoonshot(kimi.replace("\"code\":0", "\"code\":5"), Region.CHINA, NOW).isEmpty())
+        val flow = """{"code":20000,"message":"OK","status":true,"data":{"name":"不该读","balance":"0.88","chargeBalance":"88.00","totalBalance":"88.88"}}"""
+        assertEquals(88.88 to "CNY", Balances.parseSiliconFlow(flow, Region.CHINA, NOW).single().let { it.balance to it.unit })
+        assertTrue(Balances.parseSiliconFlow("""{"code":20000,"data":{}}""", Region.CHINA, NOW).isEmpty())
+    }
+
+    @Test fun miniMax() {
+        fun body(interval: Int, total: Int = 100, code: Int = 0) = """{"model_remains":[{"model_name":"general","current_interval_used_percent":"40","current_interval_total_percent":"$total","current_interval_status":$interval,"end_time":1798797600000,
+            "current_weekly_used_percent":"12","current_weekly_total_percent":"100","current_weekly_status":1,"weekly_end_time":1799229600000}],"base_resp":{"status_code":$code,"status_msg":"x"}}"""
+        fun used(text: String) = Balances.parseMiniMax(text, NOW).map { it.window to it.usedPercent }
+        assertEquals(listOf(FIVE_HOUR to 40.0, WEEK to 12.0), used(body(1)))
+        assertEquals(20.0, used(body(1, 200)).first().second)
+        assertEquals(100.0, used(body(2)).first().second)
+        assertEquals(listOf(WEEK to 12.0), used(body(3)))
+        assertEquals(Instant.parse("2027-01-01T10:00:00Z"), Balances.parseMiniMax(body(1), NOW).first().resetsAt)
+        assertEquals(listOf(null, Trouble.BAD_KEY, Trouble.FAILED), listOf(0, 1016, 7).map { Balances.troubleOfMiniMax(body(1, code = it)) })
+        assertEquals(Trouble.FAILED, Balances.troubleOfMiniMax("<html>"))
+    }
+
+    @Test fun claudeUsageReport() {
+        fun out(report: String) = """{"type":"system","claude_code_version":"2.1.358"}
+            |{"type":"assistant","message":{"content":[]},"usage_report":$report}""".trimMargin()
+        val got = ClaudeUsage.parse(out("""{"rate_limits":{"limits":[{"kind":"session","percent":39,"resets_at":"2099-01-01T10:00:00Z"},{"kind":"weekly_all","percent":12.5,"resets_at":null},{"kind":"weekly_scoped","percent":90}]}}"""), NOW)!!
+        assertEquals(listOf(Triple(WindowKind.FIVE_HOUR, 39.0, true), Triple(WindowKind.WEEK, 12.5, false)), got.map { Triple(it.window, it.usedPercent, it.resetsAt != null) })
+        assertEquals(emptyList(), ClaudeUsage.parse(out("""{"rate_limits":null}"""), NOW))
+        assertNull(ClaudeUsage.parse("""{"type":"result"}""", NOW))
+        assertFalse(ClaudeUsage.isTooOld(out("{}")))
+        assertTrue(ClaudeUsage.isTooOld("""{"claude_code_version":"2.1.200"}"""))
+        assertTrue(ClaudeUsage.isTooOld("error: unknown option '--safe-mode'"))
+        assertEquals("claude.ai", ClaudeUsage.loginOf("""{"loggedIn":true,"authMethod":"claude.ai"}"""))
+        assertNull(ClaudeUsage.loginOf("""{"loggedIn":false,"authMethod":"none"}"""))
+    }
+
+    @Test fun planNames() {
+        assertEquals("Max", Plans.ofClaude("""{"loggedIn":true,"authMethod":"claude.ai","subscriptionType":"max"}"""))
+        assertNull(Plans.ofClaude("""{"loggedIn":true,"subscriptionType":"something_new"}"""))
+        assertNull(Plans.ofClaude("broken"))
+        assertEquals("Plus", Plans.ofCodex("""{"id":2,"result":{"rateLimits":{"planType":"plus","primary":{"usedPercent":1}}}}"""))
+        assertNull(Plans.ofCodex("""{"id":2,"result":{}}"""))
     }
 }

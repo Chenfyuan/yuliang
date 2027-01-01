@@ -1,7 +1,10 @@
 package app.yuliang.net
 
+import app.yuliang.model.Provider
 import app.yuliang.model.Reading
+import app.yuliang.model.Trouble
 import app.yuliang.parse.Balances
+import app.yuliang.parse.Region
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -41,14 +44,14 @@ class YuliangApi(private val http: HttpClient, address: String, private val toke
             .orFail().body<PushResponse>().accepted
 
     suspend fun readings(since: Instant? = null): List<Reading> =
-        http.get("$base/v1/readings") { bearerAuth(token); since?.let { parameter("since", it.toString()) } }.orFail().body()
+        http.get("$base/v1/readings") { bearerAuth(token); since?.let { parameter("since", it.toString()) } }.orFail().bodyAsText().let { wireJson.decodeFromString(EachReading, it) }
 
     private fun HttpResponse.orFail(): HttpResponse = apply {
         if (!status.isSuccess()) throw ApiException(
             status.value,
             when (status.value) {
                 401, 403 -> "令牌不对，或者已经被吊销"
-                404 -> "这个地址上没有余量后端"
+                404 -> "这个地址上没有圆缺后端"
                 else -> "后端返回 ${status.value}"
             },
         )
@@ -72,8 +75,36 @@ class YuliangApi(private val http: HttpClient, address: String, private val toke
     }
 }
 
-/** 两家按量付费服务的官方余额接口。Key 只发给它自己的服务商。 */
+/** 用 Key 问来的结果。[trouble] 不为空就是没问到；没问到的原因里不带对方返回的原文。 */
+data class KeyAnswer(val readings: List<Reading>, val trouble: Trouble? = null)
+
+/** 用 Key 查的几家官方接口。Key 只发给它自己的服务商。 */
 class BalanceApi(private val http: HttpClient) {
+    /** 问一次。网络不通时照样抛异常，由调用的人决定多久再试。 */
+    suspend fun ask(provider: Provider, key: String, now: Instant, region: Region = Region.CHINA): KeyAnswer {
+        val china = region == Region.CHINA
+        val url = when (provider) {
+            Provider.OPENROUTER -> "https://openrouter.ai/api/v1/key"
+            Provider.DEEPSEEK -> "https://api.deepseek.com/user/balance"
+            Provider.MOONSHOT -> "https://api.moonshot.${if (china) "cn" else "ai"}/v1/users/me/balance"
+            Provider.SILICONFLOW -> "https://api.siliconflow.${if (china) "cn" else "com"}/v1/user/info"
+            Provider.MINIMAX -> "https://api.minimax.${if (china) "cn" else "io"}/backend/account/token_plan/remains_percent"
+            else -> error("$provider 不用 Key")
+        }
+        val text = try { fetch(url, key) } catch (e: ApiException) { return KeyAnswer(emptyList(), if (e.status == 401) Trouble.BAD_KEY else Trouble.FAILED) }
+        if (provider == Provider.MINIMAX) Balances.troubleOfMiniMax(text)?.let { return KeyAnswer(emptyList(), it) }
+        val readings = when (provider) {
+            Provider.OPENROUTER -> Balances.parseOpenRouter(text, now)
+            Provider.DEEPSEEK -> Balances.parseDeepSeek(text, now)
+            Provider.MOONSHOT -> Balances.parseMoonshot(text, region, now)
+            Provider.SILICONFLOW -> Balances.parseSiliconFlow(text, region, now)
+            else -> Balances.parseMiniMax(text, now)
+        }
+        // OpenRouter 的 Key 没设上限时本来就没有余额可显示，MiniMax 两个窗口都不限量时也是，都不算出错
+        val empty = readings.isEmpty() && provider != Provider.OPENROUTER && provider != Provider.MINIMAX
+        return KeyAnswer(readings, if (empty) Trouble.FAILED else null)
+    }
+
     suspend fun openRouter(key: String, now: Instant): List<Reading> =
         Balances.parseOpenRouter(fetch("https://openrouter.ai/api/v1/key", key), now)
 

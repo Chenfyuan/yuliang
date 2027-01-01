@@ -9,7 +9,7 @@ import kotlin.time.Instant
 class History(initial: List<Reading> = emptyList()) {
     private val byKey = LinkedHashMap<Key, MutableList<Reading>>()
 
-    private data class Key(val provider: Provider, val window: WindowKind, val unit: String?)
+    private data class Key(val owner: Account, val window: WindowKind, val unit: String?)
 
     init {
         initial.sortedBy { it.observedAt }.forEach { add(it) }
@@ -22,7 +22,7 @@ class History(initial: List<Reading> = emptyList()) {
     fun add(incoming: Reading): Boolean {
         // 后端按毫秒存，这里先对齐，同一条读数转一圈回来才认得出
         val reading = incoming.copy(observedAt = Instant.fromEpochMilliseconds(incoming.observedAt.toEpochMilliseconds()))
-        val list = byKey.getOrPut(Key(reading.provider, reading.window, reading.unit)) { mutableListOf() }
+        val list = byKey.getOrPut(Key(reading.owner, reading.window, reading.unit)) { mutableListOf() }
         val last = list.lastOrNull()
         if (last != null) {
             if (reading.observedAt <= last.observedAt) return insertOlder(list, reading)
