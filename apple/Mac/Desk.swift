@@ -32,6 +32,8 @@ import YuanqueHost
     static let shared = Desk()
 
     let engine: Engine
+    /// 让手机来读这台 Mac 的额度。
+    let porter: Porter
     var store: Store { engine.store }
 
     private(set) var board: Board
@@ -52,6 +54,7 @@ import YuanqueHost
         let home = ProcessInfo.processInfo.environment["YUANQUE_HOME"].map { URL(filePath: $0) } ?? URL.applicationSupportDirectory.appending(path: "Yuanque")
         let store = Store(Folder(home), secrets: CachedSecrets())
         engine = Engine(store)
+        porter = Porter(store)
         Language.choose(store.state.config.language)
         language = Language.current
         state = store.state
@@ -70,6 +73,7 @@ import YuanqueHost
         if options.bool(forKey: "offline") { return }
         store.jobs.every(30, "clock") { [weak self] in self?.compute() }
         engine.start()
+        porter.follow()
         if store.state.config.welcomed { askToNotify() }
     }
 
@@ -123,6 +127,7 @@ import YuanqueHost
 
     func configure(_ change: (inout Config) -> Void) {
         store.configure(change)
+        if !options.bool(forKey: "offline") { porter.follow() }
         let config = store.state.config
         applyLook()
         Language.choose(config.language)

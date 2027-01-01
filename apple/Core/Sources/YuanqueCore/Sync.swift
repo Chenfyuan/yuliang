@@ -29,8 +29,8 @@ public struct SyncAccount: Codable, Hashable, Sendable {
     /// 是哪台电脑，只在读的时候有。
     public var from: String?
 
-    public init(_ tracked: Tracked) {
-        (id, provider, name, plan) = (tracked.id, tracked.key.provider, tracked.key.name, tracked.plan)
+    public init(_ tracked: Tracked, from: String? = nil) {
+        (id, provider, name, plan, self.from) = (tracked.id, tracked.key.provider, tracked.key.name, tracked.plan, from)
         trouble = tracked.partial ? nil : tracked.trouble
     }
 

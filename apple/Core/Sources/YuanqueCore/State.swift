@@ -34,6 +34,10 @@ public struct Config: Codable, Equatable, Sendable {
     public var toldAboutMenuBar = false
     /// 连着的端：手机连电脑或者后端，电脑连自己的后端。
     public var ends: [End] = []
+    /// 让同一个局域网里配对过的手机读这台电脑的额度。
+    public var sharing = false
+    /// 手机从哪个端口来拿，记下来以后一直用。
+    public var port: Int?
     /// 用户移除过的服务，电脑上又找到它也不自动加回来。
     public var dismissed: Set<Provider> = []
 
@@ -53,6 +57,8 @@ public struct Config: Codable, Equatable, Sendable {
         welcomed = read(.welcomed, false)
         toldAboutMenuBar = read(.toldAboutMenuBar, false)
         ends = read(.ends, [])
+        sharing = read(.sharing, false)
+        port = read(.port, nil)
         dismissed = read(.dismissed, [])
     }
 

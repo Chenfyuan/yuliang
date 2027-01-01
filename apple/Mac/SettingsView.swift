@@ -50,7 +50,7 @@ private struct GeneralTab: View {
     }
 }
 
-/// 电脑把额度推到用户自己的后端，手机从那里拿。
+/// 手机怎么看到这台 Mac 的额度：同一个 Wi-Fi 里直接来读，或者经过用户自己的后端。
 private struct SyncTab: View {
     @Environment(Desk.self) private var desk
     @State private var address = ""
@@ -58,13 +58,44 @@ private struct SyncTab: View {
     @State private var problem: String?
     @State private var busy = false
     @State private var link: PairLink?
+    @State private var shows = false
+    @State private var removing: PairedPhone?
 
     var body: some View {
         Form {
+            phones
             if let end = desk.store.state.config.ends.first { connected(end) } else { connect }
         }
         .formStyle(.grouped).fixedSize(horizontal: false, vertical: true)
         .sheet(item: Binding { link.map(Code.init) } set: { link = $0?.link }) { PairSheet(link: $0.link) }
+        .sheet(isPresented: $shows) { LocalPairSheet().environment(desk) }
+        .confirmationDialog(removing.map { L("断开“\($0.name)”？") } ?? "", isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } }, presenting: removing) { phone in
+            Button(L("断开"), role: .destructive) { desk.porter.door.remove(phone.id) }
+        } message: { _ in Text(L("它马上就看不到新的额度了，想再看要重新扫码。")) }
+    }
+
+    private var phones: some View {
+        let porter = desk.porter, door = porter.door, isOn = desk.store.state.config.sharing
+        return Section {
+            Toggle(isOn: Binding { isOn } set: { on in desk.configure { $0.sharing = on } }) {
+                Text(L("同步到手机"))
+                Text(isOn ? L("这台电脑正在让局域网里配对过的手机读额度。") : L("打开后，连着同一个 Wi-Fi 的手机扫码就能看到这台电脑的额度"))
+            }
+            if let problem = porter.problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Color.caution) }
+            if porter.port != nil {
+                LabeledContent(L("再连一部手机")) { Button(L("显示二维码")) { shows = true } }
+                ForEach(door.phones) { phone in
+                    LabeledContent {
+                        Button(L("断开")) { removing = phone }
+                    } label: {
+                        Text(phone.name)
+                        Text(phone.seenAt.map { L("上次来拿：\(Format.past($0, now: desk.board.now))") } ?? L("还没来过"))
+                    }
+                }
+            }
+        } footer: {
+            if isOn { Text(L("系统问要不要让圆缺接受传入连接时，选允许，手机才连得上。这台 Mac 睡着的时候手机拿不到新数字。")).fixedSize(horizontal: false, vertical: true) }
+        }
     }
 
     private struct Code: Identifiable {
@@ -117,19 +148,55 @@ private struct SyncTab: View {
     }
 }
 
+/// 手机直接来这台 Mac 拿时的二维码。扫上了自己收起来。
+private struct LocalPairSheet: View {
+    @Environment(Desk.self) private var desk
+    @Environment(\.dismiss) private var dismiss
+    @State private var before = 0
+
+    var body: some View {
+        let door = desk.porter.door
+        VStack(spacing: 0) {
+            if let link = desk.porter.link { PairSheet(link: link) { door.renew() } }
+        }
+        .onAppear {
+            before = door.phones.count
+            door.renew()
+        }
+        .onDisappear { door.forget() }
+        .onChange(of: door.phones.count) { _, count in if count > before { dismiss() } }
+    }
+}
+
 private struct PairSheet: View {
     let link: PairLink
+    /// 能换码的才有。
+    var renew: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(spacing: 12) {
             Text(L("用手机上的圆缺扫这个码")).font(.title3).fontWeight(.semibold)
             if let image = Self.code(link.text) { Image(nsImage: image).interpolation(.none).resizable().frame(width: 200, height: 200).padding(12).background(.white, in: .rect(cornerRadius: 12)).accessibilityLabel(L("二维码")) }
-            Text(link.code).font(.title2.monospaced()).textSelection(.enabled)
             Text(L("10 分钟内有效，只能用一次")).foregroundStyle(.secondary)
-            Button(L("好")) { dismiss() }.keyboardShortcut(.defaultAction).controlSize(.large)
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
+                GridRow {
+                    Text(L("地址")).foregroundStyle(.secondary)
+                    Text(link.addresses.first?.absoluteString ?? "").textSelection(.enabled)
+                }
+                GridRow {
+                    Text(L("配对码")).foregroundStyle(.secondary)
+                    Text(link.code).monospaced().textSelection(.enabled)
+                }
+            }
+            .padding(.top, 4)
+            HStack {
+                if let renew { Button(L("换一个码"), action: renew) }
+                Button(L("好")) { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+            .controlSize(.large).padding(.top, 6)
         }
-        .padding(24)
+        .padding(24).frame(minWidth: 320)
     }
 
     private static func code(_ text: String) -> NSImage? {

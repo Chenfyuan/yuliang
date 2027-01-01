@@ -1,0 +1,118 @@
+#if os(macOS)
+import Foundation
+import Network
+import Observation
+import SystemConfiguration
+import YuanqueCore
+
+/// “同步到手机”：只在打开开关后监听，关掉马上停。谁能看、给什么由 PhoneDoor 管。
+@MainActor @Observable public final class Porter {
+    public let door: PhoneDoor
+    /// 正在听的端口，没开是空的。
+    public private(set) var port: Int?
+    public private(set) var problem: String?
+
+    @ObservationIgnored private let store: Store
+    @ObservationIgnored private var listener: NWListener?
+    @ObservationIgnored private var open: [ObjectIdentifier: NWConnection] = [:]
+    static let usual = 8787
+
+    public init(_ store: Store) { (self.store, door) = (store, PhoneDoor(store)) }
+
+    /// 照设置里的开关来。
+    public func follow() {
+        if store.state.config.sharing { if listener == nil { start(store.state.config.port ?? Self.usual) } } else { stop() }
+    }
+
+    /// 端口被占了就让系统挑一个空着的，记下来以后一直用，免得手机找不到。
+    private func start(_ wanted: Int) {
+        problem = nil
+        let options = NWParameters.tcp
+        options.allowLocalEndpointReuse = true
+        guard let listener = try? NWListener(using: options, on: wanted == 0 ? .any : NWEndpoint.Port(rawValue: UInt16(clamping: wanted)) ?? .any) else { return problem = L("没能打开，重新开一次试试") }
+        self.listener = listener
+        listener.newConnectionHandler = { [weak self] connection in MainActor.assumeIsolated { self?.greet(connection) } }
+        listener.stateUpdateHandler = { [weak self, weak listener] state in
+            MainActor.assumeIsolated {
+                guard let self, let listener, self.listener === listener else { return }
+                switch state {
+                case .ready:
+                    self.port = listener.port.map { Int($0.rawValue) }
+                    if let port = self.port, port != self.store.state.config.port { self.store.configure { $0.port = port } }
+                case .failed:
+                    listener.cancel()
+                    self.listener = nil
+                    self.port = nil
+                    if wanted != 0 { self.start(0) } else { self.problem = L("没能打开，重新开一次试试") }
+                default: break
+                }
+            }
+        }
+        listener.start(queue: .main)
+    }
+
+    public func stop() {
+        listener?.cancel()
+        for connection in open.values { connection.cancel() }
+        (listener, port, problem, open) = (nil, nil, nil, [:])
+        door.forget()
+    }
+
+    private func greet(_ connection: NWConnection) {
+        guard open.count < 32 else { return connection.cancel() }
+        let id = ObjectIdentifier(connection)
+        open[id] = connection
+        connection.stateUpdateHandler = { [weak self] state in
+            switch state {
+            case .failed, .cancelled: MainActor.assumeIsolated { _ = self?.open.removeValue(forKey: id) }
+            default: break
+            }
+        }
+        connection.start(queue: .main)
+        listen(connection, Data())
+        // 连上了又不说话的，不一直等
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            self?.open[id]?.cancel()
+        }
+    }
+
+    private func listen(_ connection: NWConnection, _ heard: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, isEnd, error in
+            MainActor.assumeIsolated {
+                guard let self, error == nil else { return connection.cancel() }
+                let heard = heard + (data ?? Data())
+                if let reply = self.door.answer(heard) {
+                    connection.send(content: reply, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
+                } else if isEnd { connection.cancel() } else { self.listen(connection, heard) }
+            }
+        }
+    }
+
+    /// 手机可以从哪些地址找到这台电脑：局域网和 Tailscale 的 IP，再加上换了 IP 也不变的 .local 名字。
+    public var addresses: [URL] {
+        guard let port else { return [] }
+        let local = (SCDynamicStoreCopyLocalHostName(nil) as String?).map { "\($0).local" }
+        return (Self.ips() + [local].compactMap { $0 }).compactMap { Address.check("http://\($0):\(port)").url }
+    }
+
+    /// 二维码里的内容。
+    public var link: PairLink? { door.code.map { PairLink(code: $0.text, name: store.device?.name ?? "Mac", addresses: addresses) } }
+
+    private static func ips() -> [String] {
+        var first: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&first) == 0 else { return [] }
+        defer { freeifaddrs(first) }
+        var found: [(name: String, ip: String)] = []
+        for entry in sequence(first: first, next: { $0?.pointee.ifa_next }) {
+            guard let entry = entry?.pointee, let address = entry.ifa_addr, address.pointee.sa_family == UInt8(AF_INET), entry.ifa_flags & UInt32(IFF_UP) != 0, entry.ifa_flags & UInt32(IFF_LOOPBACK) == 0 else { continue }
+            var text = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(address, socklen_t(address.pointee.sa_len), &text, socklen_t(text.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
+            let ip = String(decoding: text.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self), name = String(cString: entry.ifa_name)
+            // 虚拟机和容器的网段手机到不了
+            if Address.check("http://\(ip)").url != nil, !ip.hasPrefix("169.254."), name.hasPrefix("en") || name.hasPrefix("utun") { found.append((name, ip)) }
+        }
+        return found.sorted { $0.name < $1.name }.map(\.ip)
+    }
+}
+#endif

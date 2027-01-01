@@ -376,7 +376,7 @@ public struct EndStatus: Equatable, Sendable {
     /// 名单每次都是全的，读数只推上次之后的，一次最多四千条，不会超过 1 MB。
     private func push(_ end: End, _ token: String, _ device: DeviceInfo) async throws {
         let own = Set(state.config.accounts.map(\.id))
-        let accounts = state.tracked.filter { $0.from == nil }.map(SyncAccount.init)
+        let accounts = state.tracked.filter { $0.from == nil }.map { SyncAccount($0) }
         var done = pushed[end.id] ?? Pushed()
         var fresh = ledger.readings.filter { own.contains($0.account) && $0.observedAt > done.until ?? .distantPast }.sorted { $0.observedAt < $1.observedAt }
         let before = Set(done.usage)
