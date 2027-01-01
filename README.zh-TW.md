@@ -35,12 +35,12 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/tray-dark.webp">
-    <img src="docs/images/tray-light.webp" width="390" alt="系統匣面板：一句話的結論，下面是每個帳號的剩餘額度">
+    <img src="docs/images/tray-light.webp" width="46%" alt="系統匣面板：一句話的結論，下面是每個帳號的剩餘額度">
   </picture>
   &nbsp;
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/alert-dark.webp">
-    <img src="docs/images/alert-light.webp" width="440" alt="通知：Claude Code 快用完了，剩 22%，照現在的速度 17:40 用完，18:03 重置，中間可以先換 Codex">
+    <img src="docs/images/alert-light.webp" width="51%" alt="通知：Claude Code 快用完了，剩 22%，照現在的速度 17:40 用完，18:03 重置，中間可以先換 Codex">
   </picture>
 </p>
 

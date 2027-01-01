@@ -4,7 +4,7 @@
 
 <p align="center"><b>AI 编程工具的额度还能用多久，抬头就知道。</b></p>
 
-<p align="center">圆缺看着 Claude Code、Codex 和 Kiro 的剩余额度，<br>告诉你照现在的速度几点用完，中间先换哪个。</p>
+<p align="center">圆缺替你盯着 Claude Code、Codex 和 Kiro 的剩余额度，<br>告诉你照现在的速度几点用完，中间先换哪个。</p>
 
 <p align="center"><a href="README.md">English</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
 
@@ -20,7 +20,7 @@
 
 ## 它能做什么
 
-“还剩 22%”够不够撑到下班？这个数字自己不会告诉你。圆缺替你算好，直接说结论：**Claude Code 还能用 1 小时 2 分，17:40 用完，18:03 重置，中间先换 Codex。**
+“还剩 22%”够不够撑到下班？光看这个数字看不出来。圆缺替你算好，直接说结论：**Claude Code 还能用 1 小时 2 分，17:40 用完，18:03 重置，中间先换 Codex。**
 
 - **算出几点用完。** 按你最近的使用速度估，用得快就提前，停下来就往后推。数据不够时不瞎猜。
 - **告诉你先换哪个。** 接下来 6 小时里哪个工具有得用、哪个会断档，都画在一条时间线上。
@@ -32,12 +32,12 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/tray-dark.webp">
-    <img src="docs/images/tray-light.webp" width="390" alt="托盘面板：一句话结论，下面是每个账户的剩余额度">
+    <img src="docs/images/tray-light.webp" width="46%" alt="托盘面板：一句话结论，下面是每个账户的剩余额度">
   </picture>
   &nbsp;
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/alert-dark.webp">
-    <img src="docs/images/alert-light.webp" width="440" alt="通知：Claude Code 快用完了，剩 22%，照现在的速度 17:40 用完，18:03 重置，中间可以先换 Codex">
+    <img src="docs/images/alert-light.webp" width="51%" alt="通知：Claude Code 快用完了，剩 22%，照现在的速度 17:40 用完，18:03 重置，中间可以先换 Codex">
   </picture>
 </p>
 

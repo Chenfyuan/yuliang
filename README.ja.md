@@ -35,12 +35,12 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/tray-dark.webp">
-    <img src="docs/images/tray-light.webp" width="390" alt="トレイのパネル。いちばん上に結論、その下に各アカウントの残り">
+    <img src="docs/images/tray-light.webp" width="46%" alt="トレイのパネル。いちばん上に結論、その下に各アカウントの残り">
   </picture>
   &nbsp;
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/alert-dark.webp">
-    <img src="docs/images/alert-light.webp" width="440" alt="通知。Claude Code がもうすぐなくなります。残り 22%、このペースだと 17:40 に使い切り、18:03 にリセット。その間は Codex が使えます">
+    <img src="docs/images/alert-light.webp" width="51%" alt="通知。Claude Code がもうすぐなくなります。残り 22%、このペースだと 17:40 に使い切り、18:03 にリセット。その間は Codex が使えます">
   </picture>
 </p>
 

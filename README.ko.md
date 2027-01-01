@@ -35,12 +35,12 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/tray-dark.webp">
-    <img src="docs/images/tray-light.webp" width="390" alt="트레이 패널: 맨 위에 결론 한 줄, 그 아래에 계정별 남은 한도">
+    <img src="docs/images/tray-light.webp" width="46%" alt="트레이 패널: 맨 위에 결론 한 줄, 그 아래에 계정별 남은 한도">
   </picture>
   &nbsp;
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/alert-dark.webp">
-    <img src="docs/images/alert-light.webp" width="440" alt="알림: Claude Code를 거의 다 썼습니다. 22% 남음, 지금 속도라면 17:40에 소진, 18:03에 초기화, 그동안은 Codex 사용 가능">
+    <img src="docs/images/alert-light.webp" width="51%" alt="알림: Claude Code를 거의 다 썼습니다. 22% 남음, 지금 속도라면 17:40에 소진, 18:03에 초기화, 그동안은 Codex 사용 가능">
   </picture>
 </p>
 

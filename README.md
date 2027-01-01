@@ -35,12 +35,12 @@ Is 22% enough to get you through the afternoon? The percentage won't say. Yuanqu
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/tray-dark.webp">
-    <img src="docs/images/tray-light.webp" width="390" alt="Tray panel: the headline on top, then what is left in each account">
+    <img src="docs/images/tray-light.webp" width="46%" alt="Tray panel: the headline on top, then what is left in each account">
   </picture>
   &nbsp;
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/alert-dark.webp">
-    <img src="docs/images/alert-light.webp" width="440" alt="Notification: Claude Code is running low, 22% left, out at 17:40 at this pace, resets at 18:03, Codex can fill the gap">
+    <img src="docs/images/alert-light.webp" width="51%" alt="Notification: Claude Code is running low, 22% left, out at 17:40 at this pace, resets at 18:03, Codex can fill the gap">
   </picture>
 </p>
 
