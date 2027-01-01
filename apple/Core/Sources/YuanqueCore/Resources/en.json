@@ -234,6 +234,8 @@
   "刷新": "Refresh",
   "关于圆缺": "About Yuanque",
   "没能改成，到“系统设置 > 通用 > 登录项”里改一下。": "That didn't work. Change it in System Settings > General > Login Items.",
+  "圆缺还在运行": "Yuanque is still running",
+  "它在屏幕顶上的菜单栏里。要退出，点它，再点右下角的设置图标。": "Find it in the menu bar at the top of your screen. To quit, click it, then the settings icon at the bottom right.",
   "好": "OK",
   "概览": "Overview",
   "用量": "Usage",

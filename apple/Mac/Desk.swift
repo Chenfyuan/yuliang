@@ -159,6 +159,13 @@ import YuanqueHost
         Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
     }
 
+    /// 第一次关掉窗口时说一声它去哪了，只说这一次。
+    func sayStillHere() {
+        guard !options.bool(forKey: "offline"), !store.state.config.toldAboutMenuBar else { return }
+        store.configure { $0.toldAboutMenuBar = true }
+        Self.notify(L("圆缺还在运行"), L("它在屏幕顶上的菜单栏里。要退出，点它，再点右下角的设置图标。"))
+    }
+
     private static func notify(_ title: String, _ body: String) {
         let content = UNMutableNotificationContent()
         (content.title, content.body, content.sound) = (title, body, .default)

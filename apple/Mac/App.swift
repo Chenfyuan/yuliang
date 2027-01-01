@@ -65,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             let isOpen = NSApp.windows.contains { $0.isVisible && $0.canBecomeMain }
             let wanted: NSApplication.ActivationPolicy = isOpen ? .regular : .accessory
             if NSApp.activationPolicy() != wanted { NSApp.setActivationPolicy(wanted) }
+            if !isOpen { Desk.shared.sayStillHere() }
         }
     }
 
