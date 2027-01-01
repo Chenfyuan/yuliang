@@ -3,8 +3,6 @@ package app.yuliang.forecast
 import app.yuliang.model.Account
 import app.yuliang.model.Provider
 import app.yuliang.words.Wording
-import kotlinx.datetime.TimeZone
-import kotlin.time.Instant
 
 /**
  * 首屏、托盘和小组件共用的一句话结论：还能用多久，该换哪个。由 [Wording.headline] 按语言拼好。
@@ -23,9 +21,4 @@ data class Headline(val title: String, val value: String, val detail: String, va
 
     /** 把 [value] 拆成一个个数字和单位：1 小时、2 分。 */
     val figures: List<Figure> get() = Regex("""(\d+)\s*([^\d\s]+)""").findAll(value).map { Figure(it.groupValues[1], it.groupValues[2]) }.toList()
-
-    companion object {
-        /** 只有中文。安卓换成 [Wording.headline] 以后删掉。 */
-        fun of(overview: Overview, now: Instant, zone: TimeZone = TimeZone.currentSystemDefault()): Headline = Wording.ZH.headline(overview, now, zone)
-    }
 }

@@ -1,29 +1,32 @@
 #!/bin/bash
-# 装上 deb，核对版本号，在虚拟屏幕上打开、截图，再卸掉；jar 也打开一次
-# 用法：linux.sh 包.deb 包.jar 版本号
+# 装上 deb，核对版本号，在虚拟屏幕上打开、截图，再卸掉；jar 也打开一次。
+# 用法：linux.sh 包.deb 包.jar 版本号 [系统名]，不想试哪个就写 -
+# 在容器里也能跑，用来看别的发行版装不装得上，见 linux-distros.sh
 set -euo pipefail
-deb=$(realpath "$1") jar=$(realpath "$2") version=$3
+deb=$1 jar=$2 version=$3 on=${4:-here}
 mkdir -p shots
-name=$(dpkg-deb -f "$deb" Package)
-has=$(dpkg-deb -f "$deb" Version)
-# 版本号不对先记下，后面照样查完，一次看到全部问题
 failed=0
-[[ "$has" == "$version" || "$has" == "$version-"* ]] || { echo "::error::deb 里的版本号是 $has，VERSION 里是 $version"; failed=1; }
+[ "$(id -u)" = 0 ] && root=() || root=(sudo)
+log=shots/install-$on.log
+install() {
+  if command -v apt-get > /dev/null; then
+    "${root[@]}" apt-get update -qq && "${root[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@"
+  else
+    "${root[@]}" dnf install -y -q "$@"
+  fi >> "$log" 2>&1 || { tail -30 "$log"; echo "::error::$on：装不上 $*"; exit 1; }
+}
 
-sudo apt-get update -qq
-# GitHub 的机器没有桌面，也就没有放菜单的文件夹，安装脚本登记图标时会出错；有桌面的系统本来就有
-sudo mkdir -p /usr/share/desktop-directories
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$deb" xvfb xdotool imagemagick fonts-noto-cjk > install.log 2>&1 \
-  || { tail -30 install.log; echo "::error::deb 装不上"; exit 1; }
+if command -v apt-get > /dev/null; then install xvfb xdotool imagemagick procps; else install xorg-x11-server-Xvfb xdotool ImageMagick procps-ng java-latest-openjdk; fi
 export HOME; HOME=$(mktemp -d)
-export YULIANG_SAMPLE=1 DISPLAY=:99
+export YUANQUE_SAMPLE=1 DISPLAY=:99
 Xvfb :99 -screen 0 1400x1000x24 > /dev/null 2>&1 &
-trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
+screen=$!
+trap 'kill $screen 2>/dev/null || true' EXIT
 sleep 2
 
 # 名字 命令…：打开后要在 40 秒内出现窗口，再等几秒还活着才算数
 open() {
-  local shot=$1; shift
+  local shot=$1-$on; shift
   "$@" > "shots/$shot.log" 2>&1 &
   local pid=$!
   for _ in $(seq 40); do
@@ -46,11 +49,18 @@ open() {
   echo "::error::$shot 40 秒了还没有窗口"; return 1
 }
 
-bin=$(dpkg -L "$name" | grep -E '/bin/[^/]+$' | head -1)
-open deb "$bin"
-open jar java -jar "$jar"
-
-sudo apt-get remove -y -qq "$name" > /dev/null
-[ ! -e "$bin" ] || { echo "::error::卸载后 $bin 还在"; exit 1; }
-echo "装上、打开、卸掉都正常"
+if [ "$deb" != - ]; then
+  deb=$(realpath "$deb")
+  name=$(dpkg-deb -f "$deb" Package)
+  has=$(dpkg-deb -f "$deb" Version)
+  # 版本号不对先记下，后面照样查完，一次看到全部问题
+  [[ "$has" == "$version" || "$has" == "$version-"* ]] || { echo "::error::deb 里的版本号是 $has，VERSION 里是 $version"; failed=1; }
+  install "$deb"
+  bin=$(dpkg -L "$name" | grep -E '/bin/[^/]+$' | head -1)
+  open deb "$bin"
+  "${root[@]}" apt-get remove -y -qq "$name" > /dev/null
+  [ ! -e "$bin" ] || { echo "::error::卸载后 $bin 还在"; exit 1; }
+fi
+if [ "$jar" != - ]; then open jar java -jar "$(realpath "$jar")"; fi
+echo "$on：装上、打开、卸掉都正常"
 exit $failed

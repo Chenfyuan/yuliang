@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=Yuanque
+Name[zh_CN]=圆缺
+Name[zh_TW]=圆缺
+Name[zh_HK]=圆缺
+Comment=See how long the quota of your AI coding tools will last
+Comment[zh_CN]=看 AI 编程工具的额度还能用多久
+Comment[zh_TW]=看 AI 编程工具的额度还能用多久
+Comment[zh_HK]=看 AI 编程工具的额度还能用多久
+Exec=/usr/bin/yuanque
+Icon=io.github.chenfyuan.yuanque
+Terminal=false
+Categories=Utility;
+Keywords=quota;usage;limit;Claude;Codex;AI;yuliang;额度;用量;余量;圆缺;
+StartupNotify=false
+StartupWMClass=io.github.chenfyuan.yuanque

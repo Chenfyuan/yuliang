@@ -8,7 +8,6 @@ import app.yuliang.model.Source
 import app.yuliang.model.Tracked
 import app.yuliang.model.TrackedReading
 import app.yuliang.model.WindowKind.FIVE_HOUR
-import app.yuliang.net.PushRequest
 import app.yuliang.net.StatePush
 import app.yuliang.net.DeviceInfo
 import app.yuliang.net.wireJson
@@ -33,11 +32,14 @@ class ProtocolTest {
 
     /** 新版的电脑推来这边不认识的服务时，别的读数照收。 */
     @Test fun unknownItemsAreSkippedOneByOne() {
-        val unknown = listOf("CLAUDE_CODE" to "SOMETHING_NEW", "FIVE_HOUR" to "DAY", "CLAUDE_STATUS_LINE" to "TELEPATHY").map { (a, b) -> line.replace(a, b) }
-        val got = wireJson.decodeFromString<PushRequest>("""{"readings":[${(unknown + line + "7").joinToString(",")}]}""")
+        val line = """{"account":"k3v9x1a7mq","window":"FIVE_HOUR","observedAt":"2027-01-15T06:20:00.123Z","source":"CLAUDE_STATUS_LINE","usedPercent":41.5}"""
+        val unknown = listOf("FIVE_HOUR" to "DAY", "CLAUDE_STATUS_LINE" to "TELEPATHY").map { (a, b) -> line.replace(a, b) }
+        fun push(readings: String) = wireJson.decodeFromString<StatePush>("""{"device":{"name":"书房","os":"linux"},"accounts":[{"id":"k3v9x1a7mq","provider":"CLAUDE_CODE"},{"id":"t1b6f8g3ek","provider":"SOMETHING_NEW"}],"readings":$readings}""")
+        val got = push("[${(unknown + line + "7").joinToString(",")}]")
         assertEquals(listOf(41.5), got.readings.map { it.usedPercent })
-        assertFailsWith<SerializationException> { wireJson.decodeFromString<PushRequest>("""{"readings":7}""") }
-        assertFailsWith<SerializationException> { wireJson.decodeFromString<PushRequest>("""{}""") }
+        assertEquals(listOf(CLAUDE_CODE), got.accounts.map { it.provider })
+        assertFailsWith<SerializationException> { push("7") }
+        assertFailsWith<SerializationException> { wireJson.decodeFromString<StatePush>("""{}""") }
     }
 
     @Test fun pushLeavesOutWhatIsEmpty() {

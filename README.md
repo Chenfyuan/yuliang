@@ -74,7 +74,7 @@ Claude Code and Codex have been tried with real accounts. Kiro, OpenRouter and D
 | --- | --- | --- |
 | Windows | 2.0.0 is built, not publicly released yet | Windows 11, or Windows 10 version 2004 and later, x64 and ARM64 |
 | Mac | In development | Builds won't be signed by Apple at first |
-| Linux | In development | |
+| Linux | Built, not publicly released yet | A package for Ubuntu 22.04, Debian 12 and later, a jar for other distros, x64 |
 | Android | In development | |
 | iPhone | In development | Simulator builds first, so it can't be installed on a real iPhone yet |
 

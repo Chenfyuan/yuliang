@@ -74,7 +74,7 @@ Claude Code と Codex は実際のアカウントで確認済みです。Kiro、
 | --- | --- | --- |
 | Windows | 2.0.0 が完成、一般公開はこれから | Windows 11、または Windows 10 バージョン 2004 以降。x64 と ARM64 |
 | Mac | 開発中 | 当面は Apple の署名なし |
-| Linux | 開発中 | |
+| Linux | 完成、一般公開はこれから | Ubuntu 22.04、Debian 12 以降はパッケージ、その他のディストリビューションは jar。x64 |
 | Android | 開発中 | |
 | iPhone | 開発中 | まずはシミュレーター版のみで、実機にはまだ入れられません |
 

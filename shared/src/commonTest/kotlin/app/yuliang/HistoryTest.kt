@@ -63,8 +63,8 @@ class HistoryTest {
     }
 
     @Test fun serverAddressRules() {
-        for (ok in listOf("https://q.example.com", "http://100.101.2.3:8787", "http://192.168.1.5:8787", "http://box.tail1234.ts.net", "http://localhost:8787")) assertNull(YuliangApi.problemWith(ok), ok)
-        for (bad in listOf("http://q.example.com", "http://8.8.8.8", "q.example.com", "", "ftp://x")) assertNotNull(YuliangApi.problemWith(bad), bad)
+        for (ok in listOf("https://q.example.com", "http://100.101.2.3:8787", "http://192.168.1.5:8787", "http://box.tail1234.ts.net", "http://localhost:8787")) assertNull(YuliangApi.check(ok), ok)
+        for (bad in listOf("http://q.example.com", "http://8.8.8.8", "q.example.com", "", "ftp://x")) assertNotNull(YuliangApi.check(bad), bad)
     }
 
     /** 两个账户用的是同一家，数字不能混在一起。 */

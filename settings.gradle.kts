@@ -12,4 +12,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "yuliang"
-include(":shared", ":ui", ":server", ":desktop", ":android")
+include(":shared", ":server", ":desktop", ":android")

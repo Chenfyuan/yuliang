@@ -2,13 +2,10 @@ package app.yuliang.model
 
 import app.yuliang.words.Wording
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
 import kotlin.math.absoluteValue
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
-import kotlin.time.Duration
-import kotlin.time.Instant
 
 /** 各种语言写法都一样的数字和时刻。分语言的在 [Wording]。 */
 object Format {
@@ -35,13 +32,4 @@ object Format {
     fun hour(h: Int): String = "${two(h.toLong())}:00"
 
     private fun two(n: Long) = n.toString().padStart(2, '0')
-
-    // ---- 下面几个只有中文，安卓换成 Wording 以后删掉 ----
-
-    fun duration(d: Duration): String = Wording.ZH.duration(d)
-
-    /** 小组件用的短写：1:26、3 天。 */
-    fun shortDuration(d: Duration): String = d.inWholeMinutes.coerceAtLeast(0).let { if (it < 24 * 60) "${it / 60}:${two(it % 60)}" else duration(d) }
-
-    fun clock(at: Instant, now: Instant, zone: TimeZone = TimeZone.currentSystemDefault()): String = Wording.ZH.whenAt(at, now, zone)
 }
