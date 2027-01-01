@@ -18,6 +18,7 @@ import app.yuliang.model.Trouble
 import app.yuliang.net.AddressProblem
 import app.yuliang.net.BalanceApi
 import app.yuliang.net.DeviceInfo
+import app.yuliang.net.PairCode
 import app.yuliang.net.YuliangApi
 import app.yuliang.net.wireJson
 import app.yuliang.parse.ClaudeUsage
@@ -60,6 +61,8 @@ data class AppState(
     /** 上次和后端来回成了的时间，和没成的原因。 */
     val syncedAt: Instant? = null,
     val offline: Offline? = null,
+    /** “同步到手机”开着没有，连过哪些手机。 */
+    val serving: Serving = Serving(),
 ) {
     fun local(account: Account): LocalAccount? = config.accounts.firstOrNull { it.account == account }
     fun link(account: Account): Link? = local(account)?.let { links[it.id] }
@@ -71,7 +74,7 @@ data class AppState(
     fun overview(now: Instant): Overview = overview(now, config.hidden.toSet())
 
     private fun overview(now: Instant, hidden: Set<Account>) =
-        Overview.from(ledger.readings.filter { it.owner !in hidden }, now, ledger.order) { troubleOf(it) != null }
+        Overview.from(ledger.readings.filter { it.owner !in hidden }, now, ledger.order) { ledger.isLost(it, now) }
 
     /** 现在读不到的原因。几台电脑都在看的，有一台读得到就没有。 */
     fun troubleOf(account: Account): Trouble? = ledger.line(account)?.trouble
@@ -85,6 +88,11 @@ data class AppState(
             it != Problem.LOGS_ONLY && it != Problem.NO_LIMIT && (it == Problem.SWITCHED || (seen != null && now - seen > Reading.STALE_AFTER))
         }?.trouble
     }
+}
+
+/** 给手机扫的码：配对码，和手机该去连的地址。 */
+data class Invite(val code: PairCode, val name: String, val at: List<String>) {
+    val link: String get() = Phones.link(code.code, name, at)
 }
 
 /** 定时采集、存盘、同步和提醒。界面只看 [state]。 */
@@ -104,6 +112,7 @@ class Engine(
     private val copilot = CopilotCollector()
     private val kiro = KiroCollector()
     private val sync = Sync(home, http)
+    private val phones = Phones(home, name = { deviceName }) { mine() }
     private val lock = Any()
     private val wakes = mutableMapOf<String, Channel<Unit>>()
     private val askedAt = java.util.concurrent.ConcurrentHashMap<String, Instant>()
@@ -154,6 +163,10 @@ class Engine(
             // Claude Code 干活时每几秒就有新读数，攒一攒再推
             delay(10.seconds)
         }
+        scope.launch { phones.state.collect { now -> _state.update { it.copy(serving = now) } } }
+        scope.launch(Dispatchers.IO) { listen() }
+        // 手机上也要看用量。没有手机要看就不数
+        every({ 10.minutes }, NEARBY) { if (phones.state.value.port != null) countUsage() }
         every(6.hours) { synchronized(lock) { book.prune(Clock.System.now()); rewrite() } }
     }
 
@@ -399,6 +412,7 @@ class Engine(
             synchronized(lock) { sync.reset("") }
             _state.update { it.copy(offline = null, syncedAt = null) }
             publish()
+            withContext(Dispatchers.IO) { listen() }
             return null to null
         }
         YuliangApi.check(address)?.let { return it to null }
@@ -412,10 +426,50 @@ class Engine(
         sync.test(clean, secret)?.let { return null to if (typed.isNotEmpty() && it.status == 401) Offline(OfflineKind.OLD_CODE) else it }
         try { secrets.set(Secrets.SERVER, secret) } catch (_: IllegalArgumentException) { return null to Offline(OfflineKind.OLD_CODE) }
         configure { it.copy(server = clean) }
+        withContext(Dispatchers.IO) { listen() }
         _state.update { it.copy(offline = null, syncedAt = null) }
         wake(SERVER)
         return null to null
     }
+
+    /** 给别的设备看的这一份。没装的工具不算跟踪着，那边不用看到它。 */
+    private fun mine(): BookData = synchronized(lock) { book.data }.let { data ->
+        val gone = data.accounts.filter { a -> state.value.links[a.id].let { it == null || it.problem == Problem.MISSING } && data.readings.none { it.account == a.id } }.map { it.id }.toSet()
+        data.copy(accounts = data.accounts.filter { it.id !in gone })
+    }
+
+    /** 打开或者关上“同步到手机”。返回 false 是开不了端口。 */
+    suspend fun servePhones(on: Boolean): Boolean = withContext(Dispatchers.IO) {
+        configure { it.copy(phones = on) }
+        listen().also { opened -> if (!opened) configure { it.copy(phones = false) } }
+    }
+
+    /** 该听的时候才听：打开了，而且没有自己的后端。有后端时手机连后端，这台电脑不用听。 */
+    private fun listen(): Boolean {
+        val wanted = state.value.config.let { it.phones && it.server.isEmpty() }
+        if (!wanted) { phones.stop(); return true }
+        if (phones.state.value.port != null) return true
+        return phones.start().also { if (it) wake(NEARBY) }
+    }
+
+    /** 不再监听。测试完了用，程序退出时系统会收走端口。 */
+    fun close() = phones.stop()
+
+    fun forgetPhone(id: String) = phones.remove(id)
+
+    /**
+     * 一个新的配对码。有自己的后端时，码是后端给的，手机去连后端，在哪里都能看；没有就连这台电脑。
+     * 后端要不到码时返回原因。
+     */
+    suspend fun invite(): Pair<Invite?, Offline?> = withContext(Dispatchers.IO) {
+        val address = state.value.config.server
+        if (address.isEmpty()) return@withContext Invite(phones.invite(), deviceName, nearby()) to null
+        val token = secrets.get(Secrets.SERVER) ?: return@withContext null to Offline(OfflineKind.STATUS, 401)
+        try { Invite(sync.pair(address, token), deviceName, listOf(address)) to null } catch (e: Exception) { null to (Offline.of(e) ?: throw e) }
+    }
+
+    /** 手机在局域网里找到这台电脑的地址。换了网络会变。 */
+    fun nearby(): List<String> = phones.state.value.port?.let(Lan::addresses).orEmpty()
 
     private suspend fun syncNow() {
         val config = state.value.config
@@ -424,12 +478,7 @@ class Engine(
         // 手机上也要看用量，所以推之前数一遍，之后只读日志里新加的
         countUsage()
         try {
-            // 没装的工具不算跟踪着，别的设备上不用看到它
-            val mine = synchronized(lock) { book.data }.let { data ->
-                val gone = data.accounts.filter { a -> state.value.links[a.id].let { it == null || it.problem == Problem.MISSING } && data.readings.none { it.account == a.id } }.map { it.id }.toSet()
-                data.copy(accounts = data.accounts.filter { it.id !in gone })
-            }
-            sync.run(address, token, mine, DeviceInfo(deviceName, "linux"), lock)
+            sync.run(address, token, mine(), DeviceInfo(deviceName, "linux"), lock)
             _state.update { it.copy(syncedAt = Clock.System.now(), offline = null) }
         } catch (e: Exception) {
             val why = Offline.of(e) ?: throw e
@@ -473,6 +522,7 @@ class Engine(
         private const val RAN_OUT = "ran-out.jsonl"
         private const val KEYS = "keys"
         private const val SERVER = "server"
+        private const val NEARBY = "nearby"
         private val KEY_GAP = 5.minutes
         /** 配对码的样子，不含 0、1、I、O。 */
         private val CODE = Regex("[A-HJ-NP-Z2-9]{10}")

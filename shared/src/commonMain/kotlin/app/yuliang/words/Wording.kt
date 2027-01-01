@@ -345,7 +345,7 @@ class Wording private constructor(val language: Language) {
         bar.hour != null -> if (bar.hour % 3 == 0) Format.hour(bar.hour) else ""
         bar.daysAgo == 0 -> get(W.USAGE_TODAY)
         range == UsageRange.WEEK -> weekday(bar.day)
-        bar.daysAgo % 5 == 0 -> day(bar.day)
+        bar.daysAgo % 5 == 0 -> "${bar.day.month.number}/${bar.day.day}"
         else -> ""
     }
 

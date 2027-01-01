@@ -95,7 +95,7 @@ data class Overview(
     fun tool(owner: Account?): ToolState? = tools.firstOrNull { it.owner == owner }
 
     companion object {
-        fun from(ledger: Ledger, now: Instant): Overview = from(ledger.readings, now, Account.orderOf(ledger.lines.map { it.account })) { ledger.line(it)?.trouble != null }
+        fun from(ledger: Ledger, now: Instant): Overview = from(ledger.readings, now, ledger.order) { ledger.isLost(it, now) }
 
         fun from(history: List<Reading>, now: Instant, order: Comparator<Account> = Account.ORDER, unreadable: (Account) -> Boolean = { false }): Overview {
             val byOwner = history.filter { it.observedAt <= now }.groupBy { it.owner }.entries.sortedWith(compareBy(order) { it.key })

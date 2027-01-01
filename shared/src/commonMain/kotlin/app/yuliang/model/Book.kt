@@ -115,6 +115,13 @@ class Ledger(val lines: List<Line>, val readings: List<Reading>, val usage: List
 
     val order: Comparator<Account> get() = Account.orderOf(lines.map { it.account })
 
+    /** 数字不能再当成现在的：读不到，而且数字旧了。换了别家的供应商时不用等它变旧，马上就算。 */
+    fun isLost(account: Account, now: Instant): Boolean = when (line(account)?.trouble) {
+        null -> false
+        Trouble.OTHER_PROVIDER -> true
+        else -> readings.filter { it.owner == account }.maxOfOrNull { it.observedAt }.let { it == null || now - it > Reading.STALE_AFTER }
+    }
+
     /** 一个账户一个窗口的读数，画走势用。 */
     fun readings(account: Account, window: WindowKind): List<Reading> = readings.filter { it.owner == account && it.window == window }
 

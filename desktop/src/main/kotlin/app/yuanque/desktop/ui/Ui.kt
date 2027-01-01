@@ -9,6 +9,7 @@ import app.yuanque.desktop.host.Engine
 import app.yuanque.desktop.host.Fix
 import app.yuanque.desktop.host.FixKind
 import app.yuanque.desktop.host.LocalAccount
+import app.yuanque.desktop.host.Phone
 import app.yuliang.forecast.UsageRange
 import app.yuliang.model.Account
 import app.yuliang.model.Ledger
@@ -33,6 +34,8 @@ sealed interface Page {
 sealed interface Sheet {
     data object Preferences : Sheet
     data object Server : Sheet
+    data object Phones : Sheet
+    data class Unpair(val phone: Phone) : Sheet
     /** [login] 是正在再登录的那个账户。 */
     data class Repair(val fix: Fix, val login: LocalAccount? = null) : Sheet
     data class Key(val provider: Provider, val existing: LocalAccount? = null) : Sheet

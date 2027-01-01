@@ -402,6 +402,34 @@ class HostTest {
         } finally { server.stop(0) }
     }
 
+    /** 打开才听，配了自己的后端就不听，断开后端又接着听，关掉马上停。 */
+    @Test fun listensOnlyWhenPhonesNeedIt() = runBlocking {
+        home.write("phones.json", """{"port":0}""")
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { x ->
+                val text = when (x.requestURI.path) { "/v2/pair/claim" -> """{"token":"t","for":"computer"}"""; "/v2/pair" -> """{"code":"SERVER2345","expiresAt":"2099-01-01T00:00:00Z"}"""; "/v2/push" -> """{"accepted":0}"""; else -> """{"name":"s","os":"server","cursor":"1"}""" }
+                x.responseHeaders.add("Content-Type", "application/json"); x.sendResponseHeaders(200, text.length.toLong()); x.responseBody.use { it.write(text.toByteArray()) }
+            }
+            start()
+        }
+        val engine = engine().also { it.start() }
+        try {
+            fun port() = engine.state.value.serving.port
+            assertNull(port())
+            assertTrue(engine.servePhones(true))
+            until("开始听") { port() != null }
+            assertTrue(engine.state.value.config.phones)
+            val address = "http://127.0.0.1:${server.address.port}"
+            assertEquals(null to null, engine.saveServer(address, "ABCDEFGH23"))
+            until("后端接手") { port() == null }
+            assertEquals("SERVER2345" to listOf(address), engine.invite().first!!.let { it.code.code to it.at })
+            engine.saveServer("", "")
+            until("又开始听") { port() != null }
+            engine.servePhones(false)
+            until("停了") { port() == null }
+        } finally { engine.close(); server.stop(0) }
+    }
+
     @Test fun terminalScriptSurvivesQuotes() {
         val script = Terminal.script("echo 'a b' && false", "好了 it's done", "没成")
         val out = Commands.exec(listOf("sh", "-c", script), 10, input = "\n")!!.out

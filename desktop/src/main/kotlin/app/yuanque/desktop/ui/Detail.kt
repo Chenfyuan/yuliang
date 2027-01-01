@@ -87,7 +87,7 @@ private fun Path(state: AppState, a: AccountView, now: Instant) {
     if (points.size < 3) return
     Spacer(Modifier.height(12.dp))
     Card(Modifier.fillMaxWidth(), PaddingValues(20.dp, 16.dp)) {
-        val title = w[if (short) D.ACCOUNT_TREND else D.ACCOUNT_TREND_WEEK, "quota" to w.quota(kind)]
+        val title = w[if (short) W.TREND_LAST12 else W.TREND_LAST7, "quota" to w.quota(kind)]
         T(title, weight = 600)
         Spacer(Modifier.height(12.dp))
         TrendChart(listOf(TrendLine(points, look.accent)), Trend.ticks(from, now), says = title)

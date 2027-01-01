@@ -70,6 +70,9 @@ class SyncApi(private val http: HttpClient, address: String, private val token: 
     suspend fun push(push: StatePush): Int =
         http.post("$base/v2/push") { bearerAuth(token); contentType(ContentType.Application.Json); setBody(push) }.orFail().body<PushResponse>().accepted
 
+    /** 要一个给手机用的配对码，只有电脑能要。 */
+    suspend fun pair(): PairCode = http.post("$base/v2/pair") { bearerAuth(token) }.orFail().body()
+
     companion object {
         /** 扫码后用配对码换令牌，不用先有令牌。 */
         suspend fun claim(http: HttpClient, address: String, request: ClaimRequest): ClaimReply =

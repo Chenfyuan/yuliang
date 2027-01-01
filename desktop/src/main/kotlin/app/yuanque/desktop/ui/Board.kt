@@ -100,7 +100,7 @@ class Board(
             val link = state.link(account)
             val tool = everything.tool(account)
             val balances = everything.balances.filter { it.owner == account }
-            val lost = state.troubleOf(account) != null
+            val lost = state.ledger.isLost(account, now)
             val quotas = tool?.windows.orEmpty().map { quota(it, lost, now, words) }
             val tight = tool?.tightest
             val seen = tool?.observedAt ?: balances.maxOfOrNull { it.observedAt }

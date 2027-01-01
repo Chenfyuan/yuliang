@@ -118,7 +118,7 @@ fun UsagePage(ui: Ui, state: AppState, now: Instant) {
     if (trends.isNotEmpty()) {
         Spacer(Modifier.height(12.dp))
         Card(Modifier.fillMaxWidth()) {
-            val title = w[D.ACCOUNT_TREND, "quota" to w.quota(WindowKind.FIVE_HOUR)]
+            val title = w[W.TREND_LAST12, "quota" to w.quota(WindowKind.FIVE_HOUR)]
             T(title, weight = 600)
             Spacer(Modifier.height(14.dp))
             TrendChart(trends.map { (a, points) -> TrendLine(points, look.line(state, a), "${w.title(a)} ${Format.percent(points.last().left)}%") }, Trend.ticks(from, now), says = title, scale = true)
@@ -137,10 +137,10 @@ private fun gone(state: AppState, range: UsageRange, now: Instant, w: Wording): 
     val since = (state.ledger.readings.map { it.observedAt } + state.ledger.ranOut.map { it.at }).minOrNull() ?: now
     return times.size to when {
         // 装上之前的不知道，要说清楚从哪天数起
-        kinds.isEmpty() && since > from + 1.days -> since.toLocalDateTime(zone).date.let { day -> when (day) { today -> w[D.USAGE_SINCE_TODAY]; today.minus(1, DateTimeUnit.DAY) -> w[D.USAGE_SINCE_YESTERDAY]; else -> w[D.USAGE_SINCE, "date" to w.day(day)] } }
+        kinds.isEmpty() && since > from + 1.days -> since.toLocalDateTime(zone).date.let { day -> when (day) { today -> w[W.USAGE_SINCE_TODAY]; today.minus(1, DateTimeUnit.DAY) -> w[W.USAGE_SINCE_YESTERDAY]; else -> w[W.USAGE_SINCE_DATE, "date" to w.day(day)] } }
         kinds.isEmpty() -> w[W.USAGE_NEVER_OUT]
-        kinds.size == 1 -> kinds.single().let { (who, window) -> w[D.USAGE_ALL_ONE, "name" to w.title(who), "quota" to w.inside(w.quota(window))] }
-        else -> times.groupBy { it.owner }.map { (who, some) -> "${w.title(who)} ${w.inside(w.count(W.USAGE_TIMES, some.size))}" }.joinToString(if (w === Wording.ZH) "，" else ", ")
+        kinds.size == 1 -> kinds.single().let { (who, window) -> w[W.USAGE_ALL_ONE, "name" to w.title(who), "quota" to w.inside(w.quota(window))] }
+        else -> times.groupBy { it.owner }.map { (who, some) -> w[W.USAGE_EACH, "name" to w.title(who), "times" to w.inside(w.count(W.USAGE_TIMES, some.size))] }.joinToString(if (w === Wording.ZH) "，" else ", ")
     }
 }
 

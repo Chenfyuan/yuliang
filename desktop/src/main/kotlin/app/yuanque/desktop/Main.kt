@@ -146,7 +146,8 @@ private fun ApplicationScope.App(home: Home, single: SingleInstance, bus: Bus?, 
     val tick by produceState(0) { while (true) { delay(10_000); value++ } }
     // 来了新数据马上按现在算一遍，不等下一次
     val now = remember(tick, live) { Clock.System.now() }
-    val state = if (ui.sample) remember(now, live.config) { Ui.sample(now, live.config) } else live
+    // 看示例的时候，首选项里的手机和后端还是真的
+    val state = if (ui.sample) remember(now, live) { Ui.sample(now, live.config).copy(serving = live.serving, syncedAt = live.syncedAt, offline = live.offline) } else live
     val words = wordsOf(live.config.language, system)
     val board = remember(state, now, words) { Board.of(state, now, words) }
     val style by produceState(first) { asking.thenAccept { value = it }; bus?.onStyle { value = bus.style() } }
