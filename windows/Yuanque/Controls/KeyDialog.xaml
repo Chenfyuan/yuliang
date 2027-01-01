@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="Yuanque.Controls.KeyDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    CloseButtonText="取消"
+    DefaultButton="Primary"
+    IsPrimaryButtonEnabled="False"
+    PrimaryButtonClick="OnSave"
+    PrimaryButtonText="保存"
+    Style="{StaticResource DefaultContentDialogStyle}">
+    <StackPanel Spacing="12">
+        <PasswordBox
+            x:Name="Key"
+            AutomationProperties.Name="Key"
+            PasswordChanged="OnKeyChanged"
+            PlaceholderText="粘贴 Key" />
+        <TextBlock Style="{StaticResource SecondaryCaptionStyle}" Text="Key 加密后存在这台电脑上，只发给它自己的服务商，用来查余额。" />
+        <InfoBar
+            x:Name="Problem"
+            Title="没保存"
+            IsClosable="False"
+            Severity="Error" />
+    </StackPanel>
+</ContentDialog>

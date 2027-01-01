@@ -1,4 +1,4 @@
-# 在真的 Windows 上把余量跑一遍：界面、托盘、通知、单实例、退出，每一步截图。
+# 在真的 Windows 上把圆缺跑一遍：界面、托盘、通知、单实例、退出，每一步截图。
 # 数据来自临时目录和两个假命令，不碰这台电脑上真的 Claude Code、Codex 和 Kiro。
 param([Parameter(Mandatory)][string]$Exe, [string]$Shots = 'shots')
 $ErrorActionPreference = 'Stop'
@@ -64,7 +64,7 @@ function Save-Window([IntPtr]$h, [string]$Name, [int]$Around = 0) {
   Save-Area ($r.L - $Around) ($r.T - $Around) ($r.Rt - $r.L + 2 * $Around) ($r.B - $r.T + 2 * $Around) $Name
   "$Name：$($r.Rt - $r.L) x $($r.B - $r.T)"
 }
-function Main-Window { $h = [W]::FindWindowW('WinUIDesktopWin32WindowClass', '余量'); if ($h -ne 0 -and [W]::IsWindowVisible($h)) { $h } }
+function Main-Window { $h = [W]::FindWindowW('WinUIDesktopWin32WindowClass', '圆缺'); if ($h -ne 0 -and [W]::IsWindowVisible($h)) { $h } }
 function Find-Element([IntPtr]$h, [string]$Name, $Type) {
   $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
   $c = [System.Windows.Automation.AndCondition]::new(
@@ -76,6 +76,16 @@ $Types = [System.Windows.Automation.ControlType]
 function Select-Page([IntPtr]$h, [string]$Name) {
   $item = Wait-For { Find-Element $h $Name $Types::ListItem } "导航里的 $Name"
   $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+}
+# 导航里的账户，名字后面跟着会变的数字
+function Select-Account([IntPtr]$h, [string]$Name) {
+  $item = Wait-For {
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
+    $c = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $Types::ListItem)
+    $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $c) | Where-Object { $_.Current.Name -match "^$Name(，|$)" } | Select-Object -First 1
+  } "导航里的账户 $Name"
+  $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+  Start-Sleep -Milliseconds 700
 }
 # 窄窗口里导航收起来了，先点菜单按钮
 function Select-Page-Narrow([IntPtr]$h, [string]$Name) {
@@ -142,13 +152,15 @@ function Show-Bars([IntPtr]$h) {
 # 找一段文字的左边缘
 function Left-Of([IntPtr]$h, [string]$Name) {
   $r = [W+R]::new(); [void][W]::DwmGetWindowAttribute($h, 9, [ref]$r, 16)
-  $e = Find-Element $h $Name $Types::Text
+  $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
+  $c = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $Types::Text)
+  $e = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $c) | Where-Object { $_.Current.Name -like $Name } | Select-Object -First 1
   if (-not $e) { throw "没有这段文字：$Name" }
   [int]($e.Current.BoundingRectangle.X - $r.L)
 }
 # 标题和卡片的左边要对齐，宽窗口两边要留够空
-function Test-Edges([IntPtr]$h, [string]$Title, [string]$InCard) {
-  $a = Left-Of $h $Title; $b = (Left-Of $h $InCard) - 17
+function Test-Edges([IntPtr]$h, [string]$Title, [string]$InCard, [int]$Indent = 17) {
+  $a = Left-Of $h $Title; $b = (Left-Of $h $InCard) - $Indent
   "左边缘：标题 $a，卡片 $b"
   if ([Math]::Abs($a - $b) -gt 1) { throw "标题和卡片没对齐：$a / $b" }
   if ($a -lt 80) { throw "页面边距没生效：$a" }
@@ -169,8 +181,8 @@ console.log(JSON.stringify({type: 'assistant', message: {content: []}, ...(login
 }
 
 # ---- 第一次打开：Codex 一点没用，没装终端版的 Claude Code，没装 Kiro ----
-$root = Join-Path ([IO.Path]::GetTempPath()) "yuliang-first-$PID"
-$data, $claude, $bin = "$root\.yuliang", "$root\.claude", "$root\bin"
+$root = Join-Path ([IO.Path]::GetTempPath()) "yuanque-first-$PID"
+$data, $claude, $bin = "$root\.yuanque", "$root\.claude", "$root\bin"
 New-Item -ItemType Directory -Force $data, $claude, $bin, "$root\.codex" | Out-Null
 '{"model":"opus"}' | Set-Content "$claude\settings.json"
 @"
@@ -182,21 +194,18 @@ require('readline').createInterface({input: process.stdin}).on('line', l => {
 "@ | Set-Content "$bin\codex.js"
 "@node `"%~dp0codex.js`" %*" | Set-Content -Encoding ascii "$bin\codex.cmd"
 $path = $env:PATH
-$env:YULIANG_HOME = $data; $env:CLAUDE_CONFIG_DIR = $claude; $env:CODEX_HOME = "$root\.codex"; $env:PATH = "$bin;$path"
+$env:YUANQUE_HOME = $data; $env:CLAUDE_CONFIG_DIR = $claude; $env:CODEX_HOME = "$root\.codex"; $env:PATH = "$bin;$path"
 $app = Start-Process $Exe -PassThru
 $h = Wait-For { if ($app.HasExited) { throw "一启动就退出了：$($app.ExitCode) $(Get-Content "$data\last-error.txt" -ErrorAction Ignore)" }; Main-Window } '主窗口'
-$install = '安装并登录 Claude Code'
-[void](Wait-For { Find-Element $h $install $Types::Button } '首页上的安装按钮')
-[void](Wait-For { (Show-Texts $h) -match '额度是满的' } 'Codex 的读数')
-Save-Window $h 'A-第一次打开-浅色'
+$tile = 'Claude Code，安装并登录'
+[void](Wait-For { Find-Element $h $tile $Types::Button } '介绍页上的 Claude Code')
+[void](Wait-For { (Show-Texts $h) -match '找到了一个工具' } '找到 Codex')
+[void](Wait-For { Find-Element $h 'Kiro，装了就自动读' $Types::Button } '知道没装 Kiro')
+Save-Window $h 'A-第一次打开'
 Test-Layout $h '第一次打开'
-Test-Edges $h '额度是满的' 'Claude Code'
-$texts = Show-Texts $h
-if ($texts -match 'Kiro') { throw '没装的 Kiro 不该出现在首页' }
-if ($texts -notmatch '还没开始用，用了才计时') { throw '没用过的额度不该写重置时间' }
 if (Find-Element $h '返回' $Types::Button) { throw '首页不该有返回按钮' }
 
-Press $h $install
+Press $h $tile
 [void](Wait-For { Find-Element $h '打开并运行' $Types::Button } '安装前的说明')
 Save-Window $h 'B-安装前的说明'
 Press $h '复制命令'
@@ -206,16 +215,62 @@ $copied = Get-Clipboard -Raw
 if ($copied.Trim() -ne 'irm https://claude.ai/install.ps1 | iex; & "$HOME\.local\bin\claude.exe" auth login') { throw '复制的命令不对' }
 Press $h '取消'
 [void](Wait-For { -not (Find-Element $h '打开并运行' $Types::Button) } '说明关掉')
+Press $h 'DeepSeek，填 Key'
+[void](Wait-For { Find-Element $h '保存' $Types::Button } '填 Key 的窗口')
+Save-Window $h 'B2-填 Key'
+Press $h '取消'
+[void](Wait-For { -not (Find-Element $h '保存' $Types::Button) } '填 Key 的窗口关掉')
 
-Press $h '不显示 Claude Code'
-[void](Wait-For { (Show-Texts $h) -notmatch 'Claude Code' } '不再显示 Claude Code')
+# ---- 示例数据：和定稿的效果图是同一组数字，每一页都截下来 ----
+Press $h '先用示例数据看看'
+[void](Wait-For { (Show-Texts $h) -match '还能用 .+ 这是示例数据' } '示例数据')
+Save-Window $h 'S1-示例-概览'
+Test-Layout $h '示例概览'
+Select-Account $h 'Claude Code'
+Save-Window $h 'S2-示例-账户'
+Test-Layout $h '示例账户'
+Select-Account $h 'Kiro'
+Save-Window $h 'S3-示例-按月的账户'
+Test-Layout $h '示例按月的账户'
+Select-Account $h 'OpenRouter'
+Save-Window $h 'S4-示例-余额账户'
+Test-Layout $h '示例余额账户'
+Select-Page $h '用量'
+[void](Wait-For { (Show-Texts $h) -match '万 token' } '示例用量')
+Save-Window $h 'S5-示例-用量'
+Test-Layout $h '示例用量'
+foreach ($n in '30 天', '今天') {
+  $tab = Wait-For { Find-Element $h $n $Types::ListItem } "用量页的 $n"
+  $tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+  Start-Sleep -Milliseconds 400
+  Save-Window $h "S6-示例-用量-$n"
+  Test-Layout $h "示例用量，$n"
+}
+$tray = [W]::FindWindowW('YuanqueTray', $null)
+[void][W]::PostMessageW($tray, 0x8001, 0, 0x0400)
+$panel = Wait-For { $p = [W]::FindWindowW('WinUIDesktopWin32WindowClass', '圆缺面板'); if ($p -ne 0 -and [W]::IsWindowVisible($p)) { $p } } '托盘面板'
+Save-Window $panel 'S7-示例-托盘面板' 24
+Test-Layout $panel '示例托盘面板'
+[void][W]::PostMessageW($tray, 0x8001, 0, 0x0400)
+[void](Wait-For { -not [W]::IsWindowVisible($panel) } '面板收起')
+Select-Page $h '概览'
+Press $h '退出示例'
+[void](Wait-For { Find-Element $h $tile $Types::Button } '回到介绍页')
+
+Press $h '进入概览'
+[void](Wait-For { (Show-Texts $h) -match '额度是满的' } 'Codex 的读数')
 Save-Window $h 'C-只有一个工具'
 Test-Layout $h '只有一个工具'
-Select-Page $h '数据来源'
-$switch = Wait-For { Find-Element $h 'Claude Code' $Types::Button } 'Claude Code 的开关'
-$switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+Test-Edges $h '额度是满的' '接下来 6 小时'
+$texts = Show-Texts $h
+if ($texts -match 'Kiro|示例') { throw '没装的 Kiro 和示例数据不该出现在首页' }
+if ($texts -notmatch '用了才计时') { throw '没用过的额度不该写重置时间' }
+Select-Page $h '添加账户'
+[void](Wait-For { Find-Element $h '安装并登录 Claude Code' $Types::Button } '添加账户里的安装按钮')
+Save-Window $h 'C2-添加账户'
+Test-Layout $h '添加账户'
 Press $h '返回'
-[void](Wait-For { Find-Element $h $install $Types::Button } '打开后又出现在首页')
+[void](Wait-For { (Show-Texts $h) -match '额度是满的' } '回到概览')
 Start-Sleep -Milliseconds 400
 if (Find-Element $h '返回' $Types::Button) { throw '回到首页后返回按钮还在' }
 
@@ -227,13 +282,20 @@ Save-Window $h 'D-还没登录'
 [void](Wait-For { (Show-Texts $h) -match '\b61%' } '登录后出现 Claude Code 的额度')
 Save-Window $h 'E-都有数据'
 Test-Layout $h '都有数据'
+# 换成别的供应商：数字留着，说清楚只是暂时问不到
+'third_party' | Set-Content -NoNewline "$bin\login.txt"
+Press $h '刷新'
+[void](Wait-For { (Show-Texts $h) -match 'Claude Code 正在用其他供应商' } '换了供应商的提示')
+Save-Window $h 'F-换了供应商'
+Test-Layout $h '换了供应商'
+if ((Show-Texts $h) -notmatch '上次读到') { throw '问不到时要写清楚数字是什么时候的' }
 if (Test-Path "$data\last-error.txt") { Get-Content "$data\last-error.txt"; throw '运行中出过错' }
 Stop-Process $app; $app.WaitForExit()
 $env:PATH = $path
 
 # ---- 准备数据 ----
-$root = Join-Path ([IO.Path]::GetTempPath()) "yuliang-check-$PID"
-$data, $claude, $bin = "$root\.yuliang", "$root\.claude", "$root\bin"
+$root = Join-Path ([IO.Path]::GetTempPath()) "yuanque-check-$PID"
+$data, $claude, $bin = "$root\.yuanque", "$root\.claude", "$root\bin"
 New-Item -ItemType Directory -Force $data, $claude, $bin, "$root\.codex" | Out-Null
 '{"model":"opus"}' | Set-Content "$claude\settings.json"
 $now = [DateTimeOffset]::UtcNow
@@ -254,9 +316,16 @@ require('readline').createInterface({input: process.stdin}).on('line', l => {
 });
 "@ | Set-Content "$bin\codex.js"
 "console.log('(590.00 of 1,000 covered in plan)')" | Set-Content "$bin\kiro-cli.js"
+# 两家自己的会话日志，用量页从这里数
+New-Item -ItemType Directory -Force "$claude\projects\demo", "$root\.codex\sessions\2027\01\01" | Out-Null
+$log = foreach ($d in 0..8) { foreach ($k in 1..4) { @{ type = 'assistant'; timestamp = (At (-$d * 1440 - $k * 50)); message = @{ id = "m$d-$k"; model = 'claude-opus-5-6'; usage = @{ input_tokens = 2100; cache_creation_input_tokens = 48000 + 9000 * $k; cache_read_input_tokens = 900000; output_tokens = 5200 * ($d % 3 + 1) } } } | ConvertTo-Json -Compress -Depth 5 } }
+[IO.File]::WriteAllLines("$claude\projects\demo\a.jsonl", [string[]]$log)
+$sum = 0
+$log = foreach ($d in 8..0) { $sum += 70000 + 11000 * ($d % 4); @{ type = 'event_msg'; timestamp = (At (-$d * 1440 - 90)); payload = @{ type = 'token_count'; info = @{ total_token_usage = @{ input_tokens = $sum + 300000; cached_input_tokens = 300000; output_tokens = 0 } } } } | ConvertTo-Json -Compress -Depth 6 }
+[IO.File]::WriteAllLines("$root\.codex\sessions\2027\01\01\rollout-a.jsonl", [string[]]$log)
 New-FakeClaude $bin 'none'
 foreach ($n in 'codex', 'kiro-cli') { "@node `"%~dp0$n.js`" %*" | Set-Content -Encoding ascii "$bin\$n.cmd" }
-$env:YULIANG_HOME = $data; $env:CLAUDE_CONFIG_DIR = $claude; $env:CODEX_HOME = "$root\.codex"; $env:PATH = "$bin;$env:PATH"
+$env:YUANQUE_HOME = $data; $env:CLAUDE_CONFIG_DIR = $claude; $env:CODEX_HOME = "$root\.codex"; $env:PATH = "$bin;$env:PATH"
 
 # ---- 启动 ----
 $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -267,16 +336,38 @@ $h = Wait-For { if ($app.HasExited) { throw "一启动就退出了：$($app.Exit
 [void](Wait-For { (Show-Texts $h) -match 'Kiro' } 'Codex 和 Kiro 的读数')
 Save-Window $h '1-概览-浅色'
 Test-Layout $h '概览'
-Test-Edges $h 'Claude Code 还能用' 'Claude Code'
+Test-Edges $h 'Claude Code 还能用*' '接下来 6 小时'
 Show-Bars $h
 "标题栏底色 $(Get-Pixel $h 400 8)，内容区底色 $(Get-Pixel $h 700 60)"
-Select-Page $h '数据来源'
+Select-Account $h 'Claude Code'
 [void](Wait-For { Find-Element $h '接入 终端状态栏' $Types::Button } '接入按钮')
-Save-Window $h '2-数据来源-浅色'
-Test-Layout $h '数据来源'
+Save-Window $h '2-账户-浅色'
+Test-Layout $h '账户'
 Press $h '接入 终端状态栏'
 [void](Wait-For { Find-Element $h '断开 终端状态栏' $Types::Button } '接入成功')
 Get-Content "$claude\settings.json"
+Select-Page $h '用量'
+[void](Wait-For { (Show-Texts $h) -match '万 token' } '从日志算出来的用量')
+Save-Window $h '2b-用量-浅色'
+Test-Layout $h '用量'
+"用量页：$(Show-Texts $h)"
+
+# 只管一个账户的开关：藏起来、移除，再加回来
+Select-Account $h 'Kiro'
+(Wait-For { Find-Element $h '在概览里显示' $Types::Button } '在概览里显示').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+Select-Page $h '概览'
+Start-Sleep -Milliseconds 600
+if ((Show-Texts $h) -match '本月额度') { throw '藏起来的账户还在概览里' }
+Select-Account $h 'Kiro'
+Press $h '移除这个账户'
+Save-Window $h '2c-移除账户'
+Press $h '移除'
+[void](Wait-For { (Show-Texts $h) -notmatch 'Kiro' } '移除后哪里都没有 Kiro')
+Select-Page $h '添加账户'
+Press $h '添加 Kiro'
+[void](Wait-For { (Show-Texts $h) -match '41%' } '加回来后又有 Kiro')
+Save-Window $h '2d-添加账户'
+Test-Layout $h '添加账户'
 Select-Page $h '设置'
 Save-Window $h '3-设置-浅色'
 Test-Layout $h '设置'
@@ -285,13 +376,13 @@ $toggle = Wait-For { Find-Element $h '开机启动' $Types::Button } '开机启�
 $flip = $toggle.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $flip.Toggle(); Start-Sleep -Milliseconds 500
-"开机启动项：$((Get-ItemProperty $run).Yuliang)"
-if ((Get-ItemProperty $run).Yuliang -ne "`"$Exe`" --hidden") { throw '开机启动没有写对' }
+"开机启动项：$((Get-ItemProperty $run).Yuanque)"
+if ((Get-ItemProperty $run).Yuanque -ne "`"$Exe`" --hidden") { throw '开机启动没有写对' }
 $flip.Toggle(); Start-Sleep -Milliseconds 500
-if ((Get-ItemProperty $run).PSObject.Properties.Name -contains 'Yuliang') { throw '关掉开机启动后还在' }
+if ((Get-ItemProperty $run).PSObject.Properties.Name -contains 'Yuanque') { throw '关掉开机启动后还在' }
 
 # ---- 深色、宽窗口、窄窗口 ----
-$box = Wait-For { Find-Element $h '应用主题' $Types::ComboBox } '主题下拉框'
+$box = Wait-For { Find-Element $h '主题' $Types::ComboBox } '主题下拉框'
 $box.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
 Start-Sleep -Milliseconds 600
 Save-Window $h '4-主题下拉框'
@@ -299,8 +390,11 @@ $dark = Wait-For { Find-Element $h '深色' $Types::ListItem } '深色选项'
 $dark.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
 $box.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
 Save-Window $h '5-设置-深色'
-Select-Page $h '数据来源'
-Save-Window $h '6-数据来源-深色'
+Select-Page $h '用量'
+Start-Sleep 1
+Save-Window $h '6-用量-深色'
+Select-Account $h 'Claude Code'
+Save-Window $h '6b-账户-深色'
 Select-Page $h '概览'
 [void][W]::SetWindowPos($h, 0, 200, 80, 1240, 820, 4)
 Save-Window $h '7-概览-深色-宽'
@@ -310,16 +404,20 @@ Show-Bars $h
 [void][W]::SetWindowPos($h, 0, 200, 80, 440, 860, 4)
 Save-Window $h '8-概览-深色-窄'
 Test-Layout $h '概览，窄窗口'
-Select-Page-Narrow $h '数据来源'
-Save-Window $h '8b-数据来源-窄'
-Test-Layout $h '数据来源，窄窗口'
+Select-Page-Narrow $h '用量'
+Start-Sleep 1
+Save-Window $h '8b-用量-窄'
+Test-Layout $h '用量，窄窗口'
+Select-Page-Narrow $h '设置'
+Save-Window $h '8c-设置-窄'
+Test-Layout $h '设置，窄窗口'
 Select-Page-Narrow $h '概览'
 
 # ---- 托盘 ----
-$tray = [W]::FindWindowW('YuliangTray', $null)
+$tray = [W]::FindWindowW('YuanqueTray', $null)
 if ($tray -eq 0) { throw '没有托盘窗口' }
 [void][W]::PostMessageW($tray, 0x8001, 0, 0x0400)
-$panel = Wait-For { $p = [W]::FindWindowW('WinUIDesktopWin32WindowClass', '余量面板'); if ($p -ne 0 -and [W]::IsWindowVisible($p)) { $p } } '托盘面板'
+$panel = Wait-For { $p = [W]::FindWindowW('WinUIDesktopWin32WindowClass', '圆缺面板'); if ($p -ne 0 -and [W]::IsWindowVisible($p)) { $p } } '托盘面板'
 Save-Window $panel '9-托盘面板-深色' 24
 Test-Layout $panel '托盘面板'
 Show-Bars $panel
@@ -350,7 +448,7 @@ $command = (Get-Content "$claude\settings.json" -Raw | ConvertFrom-Json).statusL
 [void](Wait-For { (Show-Texts $h) -match '\b4%' } '界面跟着变成 4%')
 Start-Sleep 2
 Save-Screen '13-用量提醒'
-# 系统登记的通知来源里应该有余量
+# 系统登记的通知来源里应该有圆缺
 Get-ChildItem HKCU:\Software\Classes\AppUserModelId -ErrorAction Ignore | ForEach-Object { $v = Get-ItemProperty $_.PSPath; "通知登记：$($_.PSChildName)，名字 $($v.DisplayName)，图标 $($v.IconUri)" }
 foreach ($t in '新通知', 'New notification') { $n = [W]::FindWindowW('Windows.UI.Core.CoreWindow', $t); if ($n -ne 0) { "屏幕上的通知：$(Show-Texts $n)" } }
 Save-Window $h '14-快用完'
@@ -368,11 +466,11 @@ if ($app.ExitCode -ne 0) { Get-Content "$data\last-error.txt" -ErrorAction Ignor
 
 # ---- 开机启动的样子：只有托盘，没有窗口 ----
 $app = Start-Process $Exe '--hidden' -PassThru
-$tray = Wait-For { $t = [W]::FindWindowW('YuliangTray', $null); if ($t -ne 0) { $t } } '后台启动后的托盘'
+$tray = Wait-For { $t = [W]::FindWindowW('YuanqueTray', $null); if ($t -ne 0) { $t } } '后台启动后的托盘'
 Start-Sleep 3
 if (Main-Window) { throw '后台启动时弹出了窗口' }
 [void][W]::PostMessageW($tray, 0x8001, 0, 0x0400)
-[void](Wait-For { $p = [W]::FindWindowW('WinUIDesktopWin32WindowClass', '余量面板'); $p -ne 0 -and [W]::IsWindowVisible($p) } '后台启动后能打开面板')
+[void](Wait-For { $p = [W]::FindWindowW('WinUIDesktopWin32WindowClass', '圆缺面板'); $p -ne 0 -and [W]::IsWindowVisible($p) } '后台启动后能打开面板')
 Stop-Process $app; $app.WaitForExit()
 
 # ---- 改过显示比例、没有重新登录：标题栏按钮要跟着变 ----
@@ -380,7 +478,7 @@ function Test-Scale([IntPtr]$h, [string]$When) {
   Start-Sleep 2
   $close = @('关闭', 'Close' | ForEach-Object { Find-Element $h $_ $Types::Button } | Where-Object { $_ })[0].Current.BoundingRectangle
   $item = (Find-Element $h '概览' $Types::ListItem).Current.BoundingRectangle
-  $title = (Find-Element $h '余量' $Types::Text).Current.BoundingRectangle
+  $title = (Find-Element $h '圆缺' $Types::Text).Current.BoundingRectangle
   $r = [W+R]::new(); [void][W]::DwmGetWindowAttribute($h, 9, [ref]$r, 16)
   $scale = [W]::GetDpiForWindow($h) / 96
   "{0}：窗口 {1:P0}，系统 {2:P0}，关闭按钮 {3}x{4}，导航项 {5}x{6}，标题中线 {7}，按钮中线 {8}" -f $When, $scale, ([W]::GetDpiForSystem() / 96), $close.Width, $close.Height, $item.Width, $item.Height, ($title.Y + $title.Height / 2 - $r.T), ($close.Y + $close.Height / 2 - $r.T)
