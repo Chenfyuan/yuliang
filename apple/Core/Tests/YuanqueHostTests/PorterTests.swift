@@ -67,7 +67,7 @@ import Testing
 
     @Test(arguments: [
         ("192.168.1.5", true), ("10.0.0.2", true), ("172.20.10.3", true), ("100.101.2.3", true), ("127.0.0.1", true),
-        ("8.8.8.8", false), ("172.32.0.1", false), ("100.128.0.1", false), ("2001:db8::1", false),
+        ("8.8.8.8", false), ("172.32.0.1", false), ("100.128.0.1", false), ("169.254.3.4", false), ("2001:db8::1", false),
     ])
     func onlyAnswersNearbyDevices(from: String, near: Bool) { #expect(Porter.isNear(.hostPort(host: NWEndpoint.Host(from), port: 50000)) == near) }
 
