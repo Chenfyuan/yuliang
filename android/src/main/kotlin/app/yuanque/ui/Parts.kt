@@ -47,6 +47,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -119,6 +121,7 @@ fun Entry(
     lead: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     clickLabel: String? = null,
+    below: Alignment.Horizontal = Alignment.Start,
     end: @Composable () -> Unit = {},
 ) = Row(
     Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClickLabel = clickLabel, role = Role.Button, onClick = onClick) else Modifier)
@@ -126,11 +129,31 @@ fun Entry(
     verticalAlignment = Alignment.CenterVertically,
 ) {
     if (lead != null) Box(Modifier.padding(end = 14.dp).width(38.dp), Alignment.Center) { lead() }
-    Column(Modifier.weight(1f).padding(end = 10.dp)) {
-        T(title, 16.sp, color = if (faded) tones.text2 else tones.text, weight = if (note != null && lead != null) 500 else 400, line = 1.3f, maxLines = 2)
-        if (note != null) T(note, 14.sp, color = tones.text2, line = 1.35f)
+    Sides(Modifier.weight(1f), below, {
+        Column {
+            T(title, 16.sp, color = if (faded) tones.text2 else tones.text, weight = if (note != null && lead != null) 500 else 400, line = 1.3f, maxLines = 2)
+            if (note != null) T(note, 14.sp, color = tones.text2, line = 1.35f)
+        }
+    }, end)
+}
+
+/** 左边说是什么，右边是多少。字调大了或者右边太长，一行挤不下时右边换到下面，不把左边挤成窄窄一条。 */
+@Composable
+fun Sides(modifier: Modifier = Modifier, below: Alignment.Horizontal = Alignment.Start, left: @Composable () -> Unit, right: @Composable () -> Unit) = Layout({ Box { left() }; Box { right() } }, modifier) { (a, b), c ->
+    val all = c.maxWidth
+    val gap = 10.dp.roundToPx()
+    val want = b.maxIntrinsicWidth(Constraints.Infinity)
+    if (want == 0 || all - want - gap >= minOf(a.maxIntrinsicWidth(Constraints.Infinity), all / 2)) {
+        val r = b.measure(Constraints(maxWidth = all))
+        val l = a.measure(Constraints(maxWidth = all - r.width - if (want == 0) 0 else gap))
+        val h = maxOf(l.height, r.height)
+        layout(all, h) { l.placeRelative(0, (h - l.height) / 2); r.placeRelative(all - r.width, (h - r.height) / 2) }
+    } else {
+        val l = a.measure(Constraints(maxWidth = all))
+        val r = b.measure(Constraints(maxWidth = all))
+        val top = l.height + 2.dp.roundToPx()
+        layout(all, top + r.height) { l.placeRelative(0, 0); r.placeRelative(below.align(r.width, all, layoutDirection), top) }
     }
-    end()
 }
 
 @Composable
@@ -236,3 +259,6 @@ fun Segments(names: List<String>, on: Int, modifier: Modifier = Modifier, onPick
 }
 
 fun Modifier.clickNamed(name: String, onClick: () -> Unit): Modifier = clip(CircleShape).clickable(onClickLabel = name, role = Role.Button, onClick = onClick).semantics { contentDescription = name }
+
+/** 换行只在逗号、句号和空格那里换，不把“重置”拆成两行。 */
+fun String.byClause(): String = buildString { this@byClause.forEachIndexed { i, c -> if (i > 0 && c != ' ' && this@byClause[i - 1] !in " ，。") append('\u2060'); append(c) } }

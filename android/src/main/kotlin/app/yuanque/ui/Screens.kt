@@ -79,7 +79,7 @@ fun AccountRow(a: AccountView, onClick: () -> Unit) {
     Entry(
         a.title, a.note, a.faded,
         lead = { Gauge(q?.left, q?.mood ?: Mood.OK, a.glyph, faded = a.faded) },
-        onClick = onClick, clickLabel = say(A.OPEN_ACCOUNT, "name" to a.title),
+        onClick = onClick, clickLabel = say(A.OPEN_ACCOUNT, "name" to a.title), below = Alignment.End,
     ) {
         if (a.money != null) T(a.money, 20.sp, color = if (a.faded) tones.text2 else tones.text, weight = 600, maxLines = 1)
         else if (q != null) Column(horizontalAlignment = Alignment.End) {
@@ -105,7 +105,7 @@ fun AccountPage(
             Column(Modifier.padding(start = 22.dp)) {
                 T(q.title, 15.sp, color = tones.text2)
                 T(q.percent, 44.sp, color = if (a.faded) tones.text2 else tones.text, weight = 600, line = 1.12f, maxLines = 1)
-                T(q.story, 15.sp, color = if (q.mood == Mood.OK || a.faded) tones.text2 else q.mood.color(), weight = if (q.mood == Mood.OK || a.faded) 400 else 500)
+                T(q.story.byClause(), 15.sp, color = if (q.mood == Mood.OK || a.faded) tones.text2 else q.mood.color(), weight = if (q.mood == Mood.OK || a.faded) 400 else 500)
             }
         }
         if (d.watch != null) {
@@ -126,10 +126,7 @@ fun AccountPage(
     a.quotas.drop(1).forEach { w ->
         Spacer(Modifier.height(12.dp))
         Card {
-            Row(verticalAlignment = Alignment.Bottom) {
-                T(w.title, 15.sp, Modifier.weight(1f), tones.text2)
-                T(w.fate, 13.sp, color = if (w.mood == Mood.OK || a.faded) tones.text2 else w.mood.color())
-            }
+            Sides(left = { T(w.title, 15.sp, color = tones.text2) }) { T(w.fate, 13.sp, color = if (w.mood == Mood.OK || a.faded) tones.text2 else w.mood.color()) }
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 T(w.percent, 24.sp, color = if (a.faded) tones.text2 else tones.text, weight = 600, maxLines = 1)
                 Level(w.left ?: 0, if (a.faded) tones.text3 else w.mood.color(), Modifier.padding(start = 16.dp))
@@ -147,7 +144,7 @@ fun AccountPage(
     Spacer(Modifier.height(12.dp))
     Group(listOfNotNull(
         a.plan?.let { { Entry(say(A.PLAN), end = { T(it, 15.sp, color = tones.text2) }) } },
-        { Entry(say(A.DATA_FROM), end = { T(a.from, 15.sp, Modifier.widthIn(max = 220.dp), tones.text2, align = TextAlign.End) }) },
+        { Entry(say(A.DATA_FROM), end = { T(a.from, 15.sp, color = tones.text2) }) },
         if (a.quotas.isEmpty()) null else ({ SwitchEntry(say(A.ACCOUNT_ALERT), d.alerts && d.alertsAllowed, onAlerts, if (d.alertsAllowed) null else say(A.ACCOUNT_ALERT_OFF), d.alertsAllowed) }),
         { SwitchEntry(say(W.ACCOUNT_SHOW_IN_OVERVIEW), d.shown, onShown) },
         if (a.keyed) ({ Entry(say(A.CHANGE_KEY), onClick = onKey, end = { Next() }) }) else null,

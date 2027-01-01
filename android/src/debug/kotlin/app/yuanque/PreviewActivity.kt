@@ -1,5 +1,7 @@
 package app.yuanque
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -38,12 +40,16 @@ class PreviewActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(null)
         asked.value = intent
+        // --es pin One|Ahead|All：请桌面放一个小组件
+        intent.getStringExtra("pin")?.let { getSystemService(AppWidgetManager::class.java).requestPinAppWidget(ComponentName(this, "app.yuanque.widget.${it}Receiver"), null, null) }
         setContent {
             val intent = asked.value ?: return@setContent
             val dark = intent.getBooleanExtra("dark", false)
             enableEdgeToEdge(if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0))
             val (shot, tab, path) = Previews.of(intent.getStringExtra("page") ?: "home")
             val say = Wording.of(Language.of(intent.getStringExtra("lang") ?: "zh"))
+            if (intent.getStringExtra("page") == "widgets") { WidgetPreviews(intent, dark, say); return@setContent }
+            if (intent.getStringExtra("page") == "notes") { NotePreviews(intent, dark, say); return@setContent }
             key(intent) {
                 CompositionLocalProvider(LocalWording provides say) {
                     YuanqueTheme(dark, intent.getBooleanExtra("wall", false)) { Shell(Previews.scene(shot, say, intent.getIntExtra("later", 0)), object : Deeds {}, rememberNavBackStack(Home, *path.toTypedArray()), tab) }

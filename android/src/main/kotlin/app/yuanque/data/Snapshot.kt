@@ -51,8 +51,8 @@ class Snapshot(
         return last.takeIf { now - (alive[it] ?: Instant.DISTANT_PAST) > QUIET }
     }
 
-    /** 数字还能不能当真：问不到的、电脑没动静的都不能。 */
-    fun lost(line: Line, now: Instant): Boolean = line.trouble != null || quiet(line.account, now) != null
+    /** 数字还能不能当真：电脑没动静的不能，读不到的看 [Ledger.isLost]。 */
+    fun lost(line: Line, now: Instant): Boolean = quiet(line.account, now) != null || ledger.isLost(line.account, now)
 
     fun overview(now: Instant): Overview =
         Overview.from(ledger.readings, now, ledger.order) { account -> ledger.line(account)?.let { lost(it, now) } ?: false }

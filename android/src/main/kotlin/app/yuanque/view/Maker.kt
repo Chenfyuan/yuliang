@@ -141,7 +141,8 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
             val own = s.ledger.lines.map { it.account }.filter { a -> shown.any { it.id == a.key && it.keyed && !it.faded } }
             return Notice(title, if (near != null) say[A.QUIET_WIFI] else if (own.isEmpty() || !all) say[A.QUIET_NOTE] else say[if (own.size == 1) A.QUIET_NOTE_KEY else A.QUIET_NOTE_KEYS, "names" to say.names(own)])
         }
-        shown.firstOrNull { it.trouble != null }?.trouble?.let { return it }
+        // 偶尔一次没读到、数字还新的，只在账户里说
+        shown.firstOrNull { it.trouble != null && (it.faded || it.main == null && it.money == null) }?.trouble?.let { return it }
         return s.settings.ends.firstNotNullOfOrNull(::serious)?.let { Notice(it, say[A.END_STAYS]) }
     }
 
@@ -272,12 +273,12 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         val short = kind == WindowKind.FIVE_HOUR
         val from = now - if (short) 12.hours else 7.days
         val points = if (kind == null) emptyList() else Trend.of(s.ledger.readings(line.account, kind), from, now)
-        val title = if (kind == null) "" else say[if (short) A.TREND_HOURS else A.TREND_DAYS, "quota" to say.quota(kind)]
+        val title = if (kind == null) "" else say[if (short) W.TREND_LAST12 else W.TREND_LAST7, "quota" to say.quota(kind)]
         return AccountDetail(
             trendTitle = title,
             trend = if (points.size > 2) TrendLine(say.title(line.account), points.map { it.x.toFloat() to it.left.toFloat() }, 0) else null,
             marks = Trend.ticks(from, now, zone).map { Mark(it.at.toFloat(), say.tick(it)) },
-            spoken = if (points.isEmpty()) "" else say[A.TREND_SPOKEN, "title" to title, "from" to Format.percent(points.first().left), "to" to Format.percent(points.last().left)],
+            spoken = if (points.isEmpty()) "" else say[W.TREND_SAID, "title" to title, "from" to Format.percent(points.first().left), "to" to Format.percent(points.last().left)],
             alerts = id !in s.settings.muted, shown = id !in s.settings.hidden, alertsAllowed = s.settings.alerts,
             watch = watchable(s, line, tool, now),
         )
@@ -319,10 +320,10 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
             bars = if (!known || report.total == 0L) emptyList() else report.bars.map { Bar(say.barLabel(it, which), it.parts, if (range == Range.TODAY) false else it.daysAgo == 0) },
             top = top, topText = say.tokens(top), names = report.accounts.map(say::title),
             barsSpoken = report.bars.filter { it.total > 0 }.joinToString(if (zh) "。" else ". ") { say[A.USAGE_BAR_SPOKEN, "when" to say.barTitle(it), "tokens" to say.tokens(it.total)] },
-            trendTitle = say[A.TREND_HOURS, "quota" to quota],
+            trendTitle = say[W.TREND_LAST12, "quota" to quota],
             trends = lines.map { (a, points) -> TrendLine(say.title(a), points.map { it.x.toFloat() to it.left.toFloat() }, color(a)) },
             marks = Trend.ticks(from, now, zone).map { Mark(it.at.toFloat(), say.tick(it)) },
-            trendSpoken = lines.joinToString { (a, points) -> say[A.TREND_SPOKEN, "title" to say.title(a), "from" to Format.percent(points.first().left), "to" to Format.percent(points.last().left)] },
+            trendSpoken = lines.joinToString { (a, points) -> say[W.TREND_SAID, "title" to say.title(a), "from" to Format.percent(points.first().left), "to" to Format.percent(points.last().left)] },
             ranOut = "", ranOutNote = null,
             busiest = report.busiest?.let { say.hours(it.from, it.to) },
             busiestNote = report.busiest?.let { say[if (range == Range.TODAY) W.USAGE_BUSIEST_TODAY else W.USAGE_BUSIEST_SHARE, "share" to say.share(it.share)] },
@@ -338,12 +339,21 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         return view.copy(
             ranOut = say.count(W.USAGE_TIMES, times.size),
             ranOutNote = when {
-                times.isEmpty() && since > from + 1.days -> say[A.USAGE_SINCE, "when" to say.past(since, now, zone)]
+                times.isEmpty() && since > from + 1.days -> sinceWhen(since, now)
                 times.isEmpty() -> say[W.USAGE_NEVER_OUT]
-                times.map { it.owner to it.window }.distinct().size == 1 -> say[A.USAGE_ALL_OF, "name" to say.title(times[0].owner), "quota" to say.quota(times[0].window).down()]
-                else -> who.joinToString(comma) { (a, some) -> say[A.USAGE_COUNT_OF, "name" to say.title(a), "times" to say.count(W.USAGE_TIMES, some.size)] }
+                times.map { it.owner to it.window }.distinct().size == 1 -> say[W.USAGE_ALL_ONE, "name" to say.title(times[0].owner), "quota" to say.quota(times[0].window).down()]
+                else -> who.joinToString(comma) { (a, some) -> say[W.USAGE_EACH, "name" to say.title(a), "times" to say.count(W.USAGE_TIMES, some.size)] }
             },
         )
+    }
+
+    private fun sinceWhen(since: Instant, now: Instant): String {
+        val day = since.toLocalDateTime(zone).date
+        return when (now.toLocalDateTime(zone).date.toEpochDays() - day.toEpochDays()) {
+            0L -> say[W.USAGE_SINCE_TODAY]
+            1L -> say[W.USAGE_SINCE_YESTERDAY]
+            else -> say[W.USAGE_SINCE_DATE, "date" to say.day(day)]
+        }
     }
 
     /** 刻度顶上的整数：比最高的柱子大一点的 1、1.2、1.6、2、2.4、3、4、5、6、8。 */

@@ -1,6 +1,7 @@
 package app.yuanque.live
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -24,8 +25,11 @@ import app.yuanque.words.wordingOf
 import app.yuliang.forecast.Alert
 import app.yuliang.forecast.AlertEngine
 import app.yuliang.forecast.Outlook
+import app.yuliang.forecast.Overview
 import app.yuliang.model.Format
+import app.yuliang.words.Language
 import app.yuliang.words.W
+import app.yuliang.words.Wording
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -53,33 +57,36 @@ object Notices {
         if (alerts.isEmpty() || !allowed(context)) return
         val say = wordingOf(context)
         val overview = s.overview(now)
-        for (a in alerts) {
-            val (title, text) = say.alert(a, overview, now)
-            val id = a.owner.key
-            val note = NotificationCompat.Builder(context, ALERTS).setSmallIcon(R.drawable.notification).setColor(ACCENT)
-                .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
-                .setContentIntent(open(context, id)).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_STATUS)
-                .apply {
-                    val reset = a.resetsAt
-                    if (a.level != AlertEngine.BACK && reset != null && reset > now && reset - now < 12.hours && s.settings.watching?.account != id) addAction(0, say[A.WATCH_START], Actions.pending(context, Actions.WATCH, id))
-                    addAction(0, say[A.OPEN], open(context, id))
-                }.build()
-            // 同一个额度的新提醒盖掉旧的，不堆成一串
-            NotificationManagerCompat.from(context).notify("$id ${a.window}", 0, note)
-        }
+        // 同一个额度的新提醒盖掉旧的，不堆成一串
+        for (a in alerts) NotificationManagerCompat.from(context).notify("${a.owner.key} ${a.window}", 0, note(context, s, a, overview, say, now))
+    }
+
+    internal fun note(context: Context, s: Snapshot, a: Alert, overview: Overview, say: Wording, now: Instant): Notification {
+        val (title, text) = say.alert(a, overview, now)
+        val id = a.owner.key
+        return NotificationCompat.Builder(context, ALERTS).setSmallIcon(R.drawable.notification).setColor(ACCENT)
+            .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open(context, id)).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_STATUS)
+            .apply {
+                val reset = a.resetsAt
+                if (a.level != AlertEngine.BACK && reset != null && reset > now && reset - now < 12.hours && s.settings.watching?.account != id) addAction(0, say[A.WATCH_START], Actions.pending(context, Actions.WATCH, id))
+                addAction(0, say[A.OPEN], open(context, id))
+            }.build()
     }
 
     /** 倒计时。安卓 16 起会升到锁屏最上面和状态栏上，更早的系统是一条不出声的常驻通知。 */
     fun live(context: Context, s: Snapshot, now: Instant) {
-        val manager = NotificationManagerCompat.from(context)
+        val note = count(context, s, wordingOf(context), now)
+        if (note == null) NotificationManagerCompat.from(context).cancel(LIVE) else if (allowed(context)) NotificationManagerCompat.from(context).notify(LIVE, note)
+    }
+
+    /** 没在盯、到点了，或者这个窗口已经提前重置，就没有倒计时。 */
+    internal fun count(context: Context, s: Snapshot, say: Wording, now: Instant): Notification? {
         val w = s.settings.watching
         val account = w?.let { accountOf(it.account) }
         val overview = s.overview(now)
         val quota = overview.tool(account)?.windows?.firstOrNull { it.kind == w?.window }
-        // 到点了，或者这个窗口已经提前重置
-        if (w == null || account == null || quota == null || w.reset <= now || s.sample || (quota.resetsAt?.let { it - w.reset > 10.minutes } == true)) { manager.cancel(LIVE); return }
-        if (!allowed(context)) return
-        val say = wordingOf(context)
+        if (w == null || account == null || quota == null || w.reset <= now || s.sample || (quota.resetsAt?.let { it - w.reset > 10.minutes } == true)) return null
         val name = say.title(account)
         val out = quota.forecast.takeIf { it.outlook == Outlook.RUNS_OUT }?.runsOutAt
         val gone = quota.forecast.outlook == Outlook.EXHAUSTED
@@ -93,7 +100,7 @@ object Notices {
         val left = say[A.LIVE_LEFT, "quota" to say.quota(w.window), "left" to Format.percent(quota.leftPercent ?: 0.0)]
         val text = when {
             gone -> next?.let { say[W.HEADLINE_SWITCH_NOW, "name" to it] } ?: resets
-            out != null -> say.sentences(listOf(left, resets.down()).joinToString(if (say.language == app.yuliang.words.Language.ZH) "，" else ", ") + say[A.SENTENCE_END], next?.let { say[W.HEADLINE_SWITCH_BETWEEN, "name" to it] })
+            out != null -> say.sentences(listOf(left, resets.down()).joinToString(if (say.language == Language.ZH) "，" else ", ") + say[A.SENTENCE_END], next?.let { say[W.HEADLINE_SWITCH_BETWEEN, "name" to it] })
             else -> left
         }
         val total = ((w.reset - w.since).inWholeMinutes.toInt()).coerceAtLeast(2)
@@ -106,14 +113,13 @@ object Notices {
         style.setProgressTrackerIcon(IconCompat.createWithResource(context, R.drawable.notification))
         // 数到用完的那一刻；已经用完就数到重置
         val target = out?.takeIf { it > now } ?: w.reset
-        val note = NotificationCompat.Builder(context, WATCH).setSmallIcon(R.drawable.notification).setColor(ACCENT)
+        return NotificationCompat.Builder(context, WATCH).setSmallIcon(R.drawable.notification).setColor(ACCENT)
             .setContentTitle(title).setContentText(text).setStyle(style)
             .setWhen(target.toEpochMilliseconds()).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
             .setOngoing(true).setOnlyAlertOnce(true).setRequestPromotedOngoing(true).setCategory(NotificationCompat.CATEGORY_STATUS).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(open(context, w.account)).setDeleteIntent(Actions.pending(context, Actions.UNWATCH, w.account))
             .setTimeoutAfter((w.reset - now).inWholeMilliseconds)
             .addAction(0, say[A.WATCH_STOP], Actions.pending(context, Actions.UNWATCH, w.account)).build()
-        manager.notify(LIVE, note)
     }
 
     private const val ACCENT = 0xFF36618E.toInt()
