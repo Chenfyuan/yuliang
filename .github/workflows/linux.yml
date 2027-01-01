@@ -36,7 +36,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
-        with: { distribution: temurin, java-version: 21, cache: gradle }
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+          # 带上自己这份流程，缓存才不会和别的平台混在一起
+          cache-dependency-path: |
+            **/*.gradle.kts
+            gradle/libs.versions.toml
+            gradle/wrapper/gradle-wrapper.properties
+            .github/workflows/linux.yml
       - name: 读版本号
         run: echo "YUANQUE_VERSION=$(cat VERSION)" >> "$GITHUB_ENV"
       - name: 测试
