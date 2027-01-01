@@ -4,7 +4,7 @@ using Microsoft.Windows.AppNotifications.Builder;
 namespace Yuliang.Shell;
 
 /// <summary>系统通知。用不了 Windows App SDK 的通知时，改由托盘图标弹。</summary>
-public sealed class Notifier
+public sealed partial class Notifier : IDisposable
 {
     private readonly TrayIcon _tray;
     private readonly bool _native;
@@ -22,12 +22,16 @@ public sealed class Notifier
         catch (System.Runtime.InteropServices.COMException) { /* 用托盘的 */ }
     }
 
-    public bool Native => _native;
-
     public void Show(string title, string text)
     {
         if (_native) AppNotificationManager.Default.Show(new AppNotificationBuilder().AddText(title).AddText(text).BuildNotification());
         else _tray.Notify(title, text);
+    }
+
+    /// <summary>退出时收回。以后点通知，系统会重新把余量打开。</summary>
+    public void Dispose()
+    {
+        if (_native) AppNotificationManager.Default.Unregister();
     }
 
     public static void Unregister()

@@ -250,6 +250,15 @@ $quit.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invo
 if (-not $app.WaitForExit(15000)) { throw '点了退出没有退出' }
 if ($app.ExitCode -ne 0) { Get-Content "$data\last-error.txt" -ErrorAction Ignore; throw "退出码 $($app.ExitCode)" }
 
+# ---- 开机启动的样子：只有托盘，没有窗口 ----
+$app = Start-Process $Exe '--hidden' -PassThru
+$tray = Wait-For { $t = [W]::FindWindowW('YuliangTray', $null); if ($t -ne 0) { $t } } '后台启动后的托盘'
+Start-Sleep 3
+if (Main-Window) { throw '后台启动时弹出了窗口' }
+[void][W]::PostMessageW($tray, 0x8001, 0, 0x0400)
+[void](Wait-For { $p = [W]::FindWindowW('WinUIDesktopWin32WindowClass', '余量面板'); $p -ne 0 -and [W]::IsWindowVisible($p) } '后台启动后能打开面板')
+Stop-Process $app; $app.WaitForExit()
+
 # ---- 卸载时还原 ----
 Start-Process $Exe '--uninstall' -Wait
 $after = Get-Content "$claude\settings.json" -Raw

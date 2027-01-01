@@ -46,6 +46,8 @@ public sealed partial class TrayMenu
         else _anchor.Loaded += (_, _) => Open();
     }
 
+    public void Close() => _window.Close();
+
     private void Open() => _menu.ShowAt(_anchor, new FlyoutShowOptions { Placement = FlyoutPlacementMode.TopEdgeAlignedRight });
 
     private void Add(string text, string glyph, Action action)
