@@ -97,6 +97,8 @@ def page(version: str, found: list, missing: list[str], problems: dict) -> tuple
     zh, en = changes("CHANGELOG.zh-CN.md", version), changes("CHANGELOG.md", version)
     todo = [f"{NAMES.get(k, k)}：{v}" for k, v in problems.items()]
     todo += [f"缺少 {version} 的更新说明（{file}）" for file, text in (("CHANGELOG.zh-CN.md", zh), ("CHANGELOG.md", en)) if not text]
+    if changes("CHANGELOG.zh-CN.md", "Unreleased") or changes("CHANGELOG.md", "Unreleased"):
+        todo.append(f"更新说明里还有没归到 {version} 的改动（在 Unreleased 下面），安装包里已经带上了。一般是该改成新版本号再发")
     docs = subprocess.run([sys.executable, "docs/check.py"], capture_output=True, text=True)
     if docs.returncode:
         todo.append("更新说明或 README 对不上，跑一遍 `python3 docs/check.py` 看是哪里")
