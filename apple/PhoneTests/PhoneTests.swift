@@ -99,20 +99,13 @@ final class PhoneTests: XCTestCase {
         XCTAssert(app.buttons["盯到重置"].waitForExistence(timeout: 5))
     }
 
-    /// 手填地址和配对码，连真的后端，直到看见电脑报上来的账户。
-    @MainActor func testPairing() throws {
+    /// 手填地址和配对码，连真的后端，直到看见电脑报上来的账户，再断开。配对码十分钟过期，所以名字排在最前面，最先跑。
+    @MainActor func testConnect() throws {
         let ends = (ProcessInfo.processInfo.environment["SERVER"] ?? "").split(separator: ",").map { $0.split(separator: " ").map(String.init) }.filter { $0.count == 2 }
         try XCTSkipIf(ends.isEmpty, "没有给后端的地址")
-        for end in ends {
+        for (i, end) in ends.enumerated() {
             let app = open("zh", ["-AppleKeyboards", "(en_US@sw=QWERTY;hw=Automatic)"])
-            // 上一轮连上的先断开
-            if !app.buttons["扫二维码"].waitForExistence(timeout: 10) {
-                app.tabBars.buttons["设置"].tap()
-                app.buttons.matching(NSPredicate(format: "label CONTAINS '更新' OR label CONTAINS '同步'")).firstMatch.tap()
-                app.buttons["断开"].firstMatch.tap()
-                app.buttons.matching(identifier: "断开").allElementsBoundByIndex.last?.tap()
-            }
-            XCTAssert(app.buttons["扫二维码"].waitForExistence(timeout: 10))
+            XCTAssert(app.buttons["扫二维码"].waitForExistence(timeout: 20))
             app.buttons["扫二维码"].tap()
             XCTAssert(app.buttons["手动输入"].waitForExistence(timeout: 5))
             app.buttons["手动输入"].tap()
@@ -123,12 +116,23 @@ final class PhoneTests: XCTestCase {
             code.tap()
             code.typeText(end[1])
             app.buttons["连接"].tap()
-            let found = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Claude Code · 公司'")).firstMatch.waitForExistence(timeout: 20)
-            print("配对 \(URL(string: end[0])?.host() ?? "")：\(found ? "连上了" : "没连上")")
-            if !found { shoot("pair-failed-\(URL(string: end[0])?.host() ?? "")") }
-            XCTAssert(found, "没连上 \(end[0])")
+            let host = URL(string: end[0])?.host() ?? "", found = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Claude Code · 公司'")).firstMatch.waitForExistence(timeout: 20)
+            // 没连上时把界面上说的原因也写出来
+            let said = found ? "" : "，页面上写着：" + app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " / ")
+            print("配对 \(host)：\(found ? "连上了" : "没连上")\(said)")
+            XCTAssert(found, "没连上 \(host)")
+            guard found else { app.terminate(); continue }
+            if i == 0 { shoot("paired-zh") }
+            app.tabBars.buttons["设置"].tap()
+            app.buttons.matching(NSPredicate(format: "label CONTAINS 'Test server'")).firstMatch.tap()
+            XCTAssert(app.buttons["断开"].waitForExistence(timeout: 5))
+            app.buttons["断开"].firstMatch.tap()
+            // 问“断开吗”的那个框里也有一个“断开”，底下那个被它挡住了，点不到
+            Thread.sleep(forTimeInterval: 1)
+            app.buttons.matching(identifier: "断开").allElementsBoundByIndex.last { $0.isHittable }?.tap()
+            app.tabBars.buttons["概览"].tap()
+            XCTAssert(app.buttons["扫二维码"].waitForExistence(timeout: 5), "断开以后还留着")
             app.terminate()
         }
-        shoot("paired-zh")
     }
 }

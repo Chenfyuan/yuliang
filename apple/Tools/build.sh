@@ -86,13 +86,17 @@ mac)
     run Mac "platform=macOS,arch=$(uname -m)"
     ;;
 phone)
+    # 模拟器头一次开机要好几分钟，编译的时候就让它先开着
+    name=$(xcrun simctl list devices available -j | python3 -c 'import json, sys; print([d["udid"] for r, l in sorted(json.load(sys.stdin)["devices"].items()) if "iOS" in r for d in l if d["name"].startswith("iPhone") and "Pro" in d["name"] and "Max" not in d["name"]][-1])')
+    xcrun simctl boot "$name"
     build Phone "generic/platform=iOS Simulator"
+    echo "编译好了，用了 $SECONDS 秒"
     app=build/apple/Build/Products/Release-iphonesimulator/Yuanque.app
     has "$app" Info.plist
     has "$app/PlugIns/YuanquePhoneWidgets.appex" Info.plist
     ditto -c -k --keepParent "$app" "$out/yuanque-ios-simulator-$version.zip"
-    name=$(xcrun simctl list devices available -j | python3 -c 'import json, sys; print([d["udid"] for r, l in sorted(json.load(sys.stdin)["devices"].items()) if "iOS" in r for d in l if d["name"].startswith("iPhone") and "Pro" in d["name"] and "Max" not in d["name"]][-1])')
-    xcrun simctl boot "$name" && xcrun simctl bootstatus "$name" -b > /dev/null
+    xcrun simctl bootstatus "$name" -b > /dev/null
+    echo "模拟器开好了，到这里 $SECONDS 秒"
     xcrun simctl status_bar "$name" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 || true
     # 配对码十分钟就过期，开始测之前才去要
     [ -z "${YUANQUE_BOX:-}" ] || source apple/Tools/server.sh "$YUANQUE_BOX"
