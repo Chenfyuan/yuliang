@@ -60,6 +60,4 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.junit4)
     testImplementation(libs.androidx.work.testing)
-    testImplementation(libs.ktor.server.cio)
-    testImplementation(project(":server"))
 }

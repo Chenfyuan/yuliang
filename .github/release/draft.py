@@ -164,7 +164,7 @@ def save(version: str, title: str, body: str, files: list[Path]) -> str:
 def main():
     version = os.environ["VERSION"]
     needs = json.loads(os.environ["NEEDS"])
-    results = {k: v["result"] for k, v in needs.items() if k != "plan"}
+    results = {k: v["result"] for k, v in needs.items() if k not in ("plan", "pin")}
     missing = [k for k, r in results.items() if r == "skipped"]
     found, problems = collect(Path(sys.argv[1]), version, results)
     body, todo = page(version, found, missing, problems)

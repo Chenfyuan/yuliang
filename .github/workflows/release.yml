@@ -27,6 +27,26 @@ jobs:
       - id: plan
         run: python3 .github/release/plan.py
 
+  # 打包要十几分钟，这期间 main 可能又往前走了。先让 release-draft 分支指着这次的提交：
+  # 改过流程文件的旧提交，没有分支指着的话，GitHub 不让流程自带的令牌给它建草稿
+  pin:
+    needs: plan
+    if: github.ref == 'refs/heads/main' && needs.plan.outputs.platforms != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - run: |
+          refs="repos/$GITHUB_REPOSITORY/git/refs"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release-draft" --silent 2> /dev/null; then
+            gh api -X PATCH "$refs/heads/release-draft" -f sha="$GITHUB_SHA" -F force=true --silent
+          else
+            gh api -X POST "$refs" -f ref=refs/heads/release-draft -f sha="$GITHUB_SHA" --silent
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   windows:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.platforms), 'windows')
@@ -61,12 +81,12 @@ jobs:
 
   # 有平台没打出来也照样汇总，草稿里写明缺了哪个；这一步最后会标红提醒
   draft:
-    needs: [plan, windows, apple, linux, android, server]
+    needs: [plan, pin, windows, apple, linux, android, server]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.platforms != '[]' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
-      contents: write # 只有这一步能写，用来建草稿
+      contents: write # 建草稿要用；测试和打包那些步骤都只能读
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
