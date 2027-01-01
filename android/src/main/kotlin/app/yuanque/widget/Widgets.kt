@@ -3,20 +3,22 @@ package app.yuanque.widget
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.PreviewSizeMode
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
@@ -24,6 +26,7 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
 import androidx.glance.action.clickable
+import androidx.glance.LocalContext
 import androidx.glance.background
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
@@ -42,6 +45,7 @@ import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import app.yuanque.App
 import app.yuanque.MainActivity
+import app.yuanque.data.Settings
 import app.yuanque.data.Snapshot
 import app.yuanque.view.AccountView
 import app.yuanque.view.Board
@@ -49,18 +53,20 @@ import app.yuanque.view.Maker
 import app.yuanque.view.Mood
 import app.yuanque.view.WidgetFace
 import app.yuanque.words.A
+import app.yuanque.words.Tongue
 import app.yuanque.words.wordingOf
 import app.yuliang.words.Wording
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-/** 小组件要的东西都在这里，预览时换成编出来的。 */
-class Glimpse(val board: Board, val face: WidgetFace, val wall: Boolean, val fresh: Boolean, val say: Wording)
+/** 小组件要的东西都在这里。[empty] 是还没连过；正在看示例也算，编的数字不放到桌面上。 */
+class Glimpse(val board: Board, val face: WidgetFace, val wall: Boolean, val empty: Boolean, val say: Wording)
 
-fun glimpse(s: Snapshot, now: Instant, maker: Maker, say: Wording) = Glimpse(maker.board(s, now), s.settings.face, s.settings.wallpaper, s.fresh, say)
+fun glimpse(s: Snapshot, now: Instant, maker: Maker, say: Wording) = Glimpse(maker.board(s, now), s.settings.face, s.settings.wallpaper, s.fresh || s.sample, say)
 
-abstract class Widget : GlanceAppWidget() {
+abstract class Widget(preview: DpSize) : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
+    override val previewSizeMode: PreviewSizeMode = SizeMode.Responsive(setOf(preview))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = App.of(context)
@@ -74,8 +80,28 @@ abstract class Widget : GlanceAppWidget() {
 
     @Composable abstract fun Body(g: Glimpse)
 
+    /** 添加小组件的列表里看到的样子，用示例数据画。 */
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        val now = Clock.System.now()
+        val g = glimpse(Snapshot.sample(Settings(), now), now, App.of(context).maker(), wordingOf(context)).let { Glimpse(it.board, it.face, it.wall, false, it.say) }
+        provideContent { Frame(g) { Example(g) } }
+    }
+
+    @Composable open fun Example(g: Glimpse) = Body(g)
+
     companion object {
         val ACCOUNT = stringPreferencesKey("account")
+
+        /** 把上面那张样子交给系统，每个版本、每种语言交一次。系统限制次数，没交成下次打开再来。 */
+        suspend fun publish(context: Context) {
+            if (Build.VERSION.SDK_INT < 35) return
+            val saved = context.getSharedPreferences("previews", Context.MODE_PRIVATE)
+            val mark = "${context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode} ${Tongue.tag(context)}"
+            if (saved.getString("done", null) == mark) return
+            val manager = GlanceAppWidgetManager(context)
+            val done = listOf(OneReceiver::class, AheadReceiver::class, AllReceiver::class).all { manager.setWidgetPreviews(it) == GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS }
+            if (done) saved.edit().putString("done", mark).apply()
+        }
 
         suspend fun refresh(context: Context) { OneWidget().updateAll(context); AheadWidget().updateAll(context); AllWidget().updateAll(context) }
     }
@@ -84,7 +110,7 @@ abstract class Widget : GlanceAppWidget() {
 /** 点小组件进圆缺，说的是哪个账户就直接到哪个账户。 */
 @Composable
 internal fun GlanceModifier.opens(account: String? = null): GlanceModifier {
-    val context = androidx.glance.LocalContext.current
+    val context = LocalContext.current
     val intent: Intent = MainActivity.intent(context, account).setData(Uri.parse("yuanque://widget/${Uri.encode(account.orEmpty())}"))
     return clickable(actionStartActivity(intent))
 }
@@ -93,11 +119,11 @@ internal fun GlanceModifier.opens(account: String? = null): GlanceModifier {
 internal fun Frame(g: Glimpse, content: @Composable () -> Unit) = Box(
     GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(26.dp).background(paint(g.wall).card).opens(),
 ) {
-    if (g.fresh) Box(GlanceModifier.fillMaxSize().padding(16.dp), Alignment.Center) { Say(g.say[A.WIDGET_WAIT], 14, paint(g.wall).text2, lines = 3, center = true) } else content()
+    if (g.empty) Box(GlanceModifier.fillMaxSize().padding(16.dp), Alignment.Center) { Say(g.say[A.WIDGET_WAIT], 14, paint(g.wall).text2, lines = 3, center = true) } else content()
 }
 
 /** 小：一个账户。没指定就是最近在用、最要紧的那个。 */
-class OneWidget : Widget() {
+class OneWidget : Widget(DpSize(165.dp, 165.dp)) {
     override val stateDefinition = PreferencesGlanceStateDefinition
 
     @Composable
@@ -105,6 +131,9 @@ class OneWidget : Widget() {
         val chosen = currentState<Preferences>()[ACCOUNT]
         One(g, chosen?.let(g.board::account) ?: g.board.account(g.board.head.account.orEmpty()) ?: g.board.accounts.firstOrNull())
     }
+
+    /** 预览里没有“选了哪个账户”可读。 */
+    @Composable override fun Example(g: Glimpse) = One(g, g.board.accounts.firstOrNull())
 }
 
 @Composable
@@ -141,7 +170,7 @@ private fun Header(a: AccountView, p: Paint, width: Int) = Row(GlanceModifier.fi
 }
 
 /** 中：一句结论，下面是接下来 6 小时。 */
-class AheadWidget : Widget() {
+class AheadWidget : Widget(DpSize(350.dp, 165.dp)) {
     @Composable override fun Body(g: Glimpse) = Ahead(g)
 }
 
@@ -201,7 +230,7 @@ private fun Rings(g: Glimpse) {
 }
 
 /** 大：结论、每个账户一行、余额。 */
-class AllWidget : Widget() {
+class AllWidget : Widget(DpSize(350.dp, 290.dp)) {
     @Composable override fun Body(g: Glimpse) = All(g)
 }
 

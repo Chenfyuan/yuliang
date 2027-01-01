@@ -20,6 +20,7 @@ import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.time.Clock
 
@@ -32,6 +33,7 @@ open class App : Application() {
         super.onCreate()
         Notices.channels(this)
         SyncWorker.schedule(this)
+        scope.launch { runCatching { Widget.publish(this@App) } }
     }
 
     /** 语言随时可能在系统设置里换掉，所以每次现拿。 */
