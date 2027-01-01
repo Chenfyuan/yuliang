@@ -28,17 +28,6 @@ enum class Provider(val displayName: String, val shortName: String, val metered:
  */
 @Serializable
 data class Account(val provider: Provider, val name: String? = null) {
-    /** Claude Code，或者 Claude Code · 公司。 */
-    val title: String get() = named(provider.displayName)
-
-    /** 地方小的时候用：Claude · 公司。 */
-    val shortTitle: String get() = named(provider.shortName)
-
-    private fun named(base: String) = if (name == null) base else "$base · $name"
-
-    /** 名字后面接着说话，中间空一格：Claude Code 用完了、Claude Code · 公司 用完了。 */
-    fun then(text: String): String = "$title $text"
-
     companion object {
         /** 没有名单可照时的顺序：同一家里没起名字的在前，其余按名字排。 */
         val ORDER: Comparator<Account> = compareBy<Account> { it.provider }.thenBy { it.name != null }.thenBy { it.name.orEmpty() }
@@ -49,19 +38,14 @@ data class Account(val provider: Provider, val name: String? = null) {
     }
 }
 
+/** [label] 只有中文，要按语言写用 [app.yuliang.words.Wording.window]。 */
 @Serializable
 enum class WindowKind(val label: String, val length: Duration?) {
     FIVE_HOUR("5 小时", 5.hours),
     WEEK("每周", 7.days),
     /** 自然月长度不固定，平均速度按 30 天估。 */
     MONTH("本月", 30.days),
-    BALANCE("余额", null);
-
-    /** 5 小时额度、每周额度、本月额度。 */
-    val quota: String get() = label + "额度"
-
-    /** 接在“的”后面时，汉字和数字之间空一格：的 5 小时额度、的每周额度。 */
-    internal val spaced: String get() = if (this == FIVE_HOUR) " $quota" else quota
+    BALANCE("余额", null),
 }
 
 @Serializable
