@@ -19,7 +19,7 @@
 # Windows 版，要 .NET 10 SDK，不用装 Visual Studio
 dotnet test windows/Yuliang.Core.Tests
 dotnet publish windows/Yuliang -c Release -r win-x64 -p:Platform=x64 -o windows/dist/x64
-iscc /DArch=x64 windows/installer.iss    # 安装包，要 Inno Setup 6
+iscc /DArch=x64 windows/installer.iss    # 安装包，要 Inno Setup 6 和它的简体中文，见 windows.yml
 windows/check.ps1 -Exe windows/dist/x64/Yuliang.exe   # 实际跑一遍并截图
 ```
 
