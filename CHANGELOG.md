@@ -8,6 +8,11 @@ Versions up to 2.0.0 are trial builds from before the first public release, so t
 
 ## [Unreleased]
 
+### Added
+
+- **Several accounts:** sign in to the same tool more than once, for work and personal say, and see each quota, trend and alert separately. The official programs handle the sign-in for Claude Code and Codex. For services that use a key, just add another one.
+- **More services:** MiniMax, Grok, GitHub Copilot, the Kimi API and SiliconFlow. Each one is read the official way, but none has been tried with a real account yet.
+
 ## [2.0.0] - 2027-01-02
 
 A new name and a fully redesigned Windows app. Open it and you know how long you have left and what to switch to.
