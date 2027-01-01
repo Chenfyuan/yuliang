@@ -47,6 +47,12 @@ jobs:
           dotnet-version: 10.0.x
       - name: 发布
         run: dotnet publish windows/Yuliang -c Release -r win-${{ matrix.arch }} -p:Platform=${{ matrix.arch }} -o windows/dist/${{ matrix.arch }}
+      - name: 看看发布了什么
+        run: |
+          $files = Get-ChildItem windows/dist/${{ matrix.arch }} -Recurse -File
+          "{0} 个文件，{1:N0} MB" -f $files.Count, (($files | Measure-Object Length -Sum).Sum / 1MB)
+          $files | Sort-Object Length -Descending | Select-Object -First 15 Name, Length | Format-Table
+          $files | Where-Object Extension -in .pri, .xbf, .png, .ico | Select-Object FullName, Length | Format-Table -Wrap
       - name: 实际运行并截图
         timeout-minutes: 8
         run: windows/check.ps1 -Exe windows/dist/${{ matrix.arch }}/Yuliang.exe -Shots shots

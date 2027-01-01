@@ -2,6 +2,7 @@
 # 数据来自临时目录和两个假命令，不碰这台电脑上真的 Claude Code、Codex 和 Kiro。
 param([Parameter(Mandatory)][string]$Exe, [string]$Shots = 'shots')
 $ErrorActionPreference = 'Stop'
+$PSStyle.OutputRendering = 'PlainText'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
 Add-Type @'
 using System; using System.Runtime.InteropServices; using System.Text;

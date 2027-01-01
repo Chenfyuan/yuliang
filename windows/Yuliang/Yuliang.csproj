@@ -18,6 +18,8 @@
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <!-- 不打 MSIX，运行库全部带上：双击安装就能用，不用先装运行库，也不用信任证书 -->
     <WindowsPackageType>None</WindowsPackageType>
+    <!-- 少了这个，发布出来的文件里没有界面资源 -->
+    <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
     <PublishReadyToRun>true</PublishReadyToRun>
