@@ -18,6 +18,9 @@ dependencies {
 
 kotlin { jvmToolchain(21) }
 
+// 版本号只写在根目录的 VERSION 里，程序运行时从这份读
+tasks.processResources { from(rootProject.file("VERSION")) }
+
 tasks.test {
     useJUnitPlatform()
     environment("LC_ALL", "C.UTF-8")
@@ -30,7 +33,7 @@ compose.desktop.application {
         targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
         modules("java.net.http", "java.sql", "jdk.crypto.ec", "jdk.unsupported")
         packageName = "Yuliang"
-        packageVersion = "1.0.0"
+        packageVersion = project.version.toString()
         description = "AI 工具额度监控"
         macOS {
             bundleID = "app.yuliang.desktop"
@@ -56,7 +59,7 @@ compose.desktop.application {
 
 // 一个 jar 里带齐 Mac、Windows、Linux 的图形库，装了 Java 21 就能双击运行，不用等安装包
 val portableJar by tasks.registering(Jar::class) {
-    archiveFileName = "yuliang-desktop-1.0.0.jar"
+    archiveFileName = "yuliang-desktop-${project.version}.jar"
     destinationDirectory = layout.buildDirectory.dir("portable")
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     isZip64 = true
