@@ -6,7 +6,9 @@ deb=$(realpath "$1") jar=$(realpath "$2") version=$3
 mkdir -p shots
 name=$(dpkg-deb -f "$deb" Package)
 has=$(dpkg-deb -f "$deb" Version)
-[[ "$has" == "$version" || "$has" == "$version-"* ]] || { echo "::error::deb 里的版本号是 $has，VERSION 里是 $version"; exit 1; }
+# 版本号不对先记下，后面照样查完，一次看到全部问题
+failed=0
+[[ "$has" == "$version" || "$has" == "$version-"* ]] || { echo "::error::deb 里的版本号是 $has，VERSION 里是 $version"; failed=1; }
 
 sudo apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$deb" xvfb xdotool imagemagick fonts-noto-cjk > /dev/null
@@ -48,3 +50,4 @@ open jar java -jar "$jar"
 sudo apt-get remove -y -qq "$name" > /dev/null
 [ ! -e "$bin" ] || { echo "::error::卸载后 $bin 还在"; exit 1; }
 echo "装上、打开、卸掉都正常"
+exit $failed

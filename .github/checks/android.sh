@@ -10,7 +10,9 @@ mkdir -p shots
 has=$("$(find "$sdk/build-tools" -name aapt2 | sort -V | tail -1)" dump badging "$apk" | grep -m1 ^package:)
 package=$(sed -E "s/.*[^a-z]name='([^']+)'.*/\1/" <<< "$has")
 echo "$has"
-grep -q "versionName='$version'" <<< "$has" || { echo "::error::APK 里的版本号和 VERSION（$version）不一样"; exit 1; }
+# 版本号不对先记下，后面照样查完，一次看到全部问题
+failed=0
+grep -q "versionName='$version'" <<< "$has" || { echo "::error::APK 里的版本号和 VERSION（$version）不一样"; failed=1; }
 
 # GitHub 的机器有 KVM，只是默认不让普通用户用
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
@@ -35,4 +37,5 @@ if adb logcat -d -b crash | grep -q "$package"; then
 fi
 [ -n "$(adb shell pidof "$package")" ] || { adb logcat -d | tail -80; echo "::error::打开后程序不在了"; exit 1; }
 adb uninstall "$package"
-echo "装上、打开都正常：$package $version"
+echo "装上、打开都正常：$package"
+exit $failed
