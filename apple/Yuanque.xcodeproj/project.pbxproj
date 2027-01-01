@@ -54,6 +54,20 @@
 			remoteGlobalIDString = D2F92FEA577EFD804A256BC7;
 			remoteInfo = PhoneWidgets;
 		};
+		149808812B9CECD09F67DAD8 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 9C5896E6D384269F4CA1789B;
+			remoteInfo = Mac;
+		};
+		5F22FCFE5012A69556086978 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 341491F640B67A7D9E55B065;
+			remoteInfo = Phone;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -110,6 +124,20 @@
 			path = YuanquePhoneWidgets.appex;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
+		6A122B83078A0AAC01268692 /* MacTests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = MacTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		2DDB846CAD671BC830A837BB /* PhoneTests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = PhoneTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
 		14EDEF7BD8DD5EC6886691CA /* Mac.plist */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.xml;
@@ -159,6 +187,11 @@
 			path = MacWidgets;
 			sourceTree = "<group>";
 		};
+		E5DC04FE7E43D559191CED63 /* MacTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = MacTests;
+			sourceTree = "<group>";
+		};
 		70D822047CE248F8C1076109 /* Phone */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Phone;
@@ -172,6 +205,11 @@
 		825E735B81FE9B1C97CEFEED /* PhoneShared */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = PhoneShared;
+			sourceTree = "<group>";
+		};
+		95F7C7371FA33963779A925D /* PhoneTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PhoneTests;
 			sourceTree = "<group>";
 		};
 		3C58DEE0E8159C25E902656E /* Shared */ = {
@@ -215,6 +253,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		81EAB9A02D1D578BA4CB81C3 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DB07218CA719D34241811E98 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -223,9 +275,11 @@
 			children = (
 				5A6BC27BAA9899C539C0F546 /* Mac */,
 				CF1B818E3E4211124DAF4205 /* MacWidgets */,
+				E5DC04FE7E43D559191CED63 /* MacTests */,
 				70D822047CE248F8C1076109 /* Phone */,
 				6066DF0D5B9F73722206F339 /* PhoneWidgets */,
 				825E735B81FE9B1C97CEFEED /* PhoneShared */,
+				95F7C7371FA33963779A925D /* PhoneTests */,
 				3C58DEE0E8159C25E902656E /* Shared */,
 				6EDE00FA7A261151470098F6 /* Config */,
 				CC0F68FE2D81F9614883F277 /* Products */,
@@ -252,6 +306,8 @@
 				BD852662236926DEF5647B76 /* YuanqueWidgets.appex */,
 				30A7ECE224B0B282CB228596 /* Yuanque.app */,
 				0F5F221B0B3750CCC5DE385E /* YuanquePhoneWidgets.appex */,
+				6A122B83078A0AAC01268692 /* MacTests.xctest */,
+				2DDB846CAD671BC830A837BB /* PhoneTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -362,6 +418,52 @@
 			productReference = 0F5F221B0B3750CCC5DE385E /* YuanquePhoneWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		D94FC2ECB030397C638D34A1 /* MacTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 55CD3F0DE1125FC94F97F35F /* Build configuration list for PBXNativeTarget "MacTests" */;
+			buildPhases = (
+				B71570FFE7D96DC67872D231 /* Sources */,
+				81EAB9A02D1D578BA4CB81C3 /* Frameworks */,
+				7D580CFF485F55F6E8D7B05D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				DA8D458BFF0FAADEE9B8A0C3 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				E5DC04FE7E43D559191CED63 /* MacTests */,
+			);
+			name = MacTests;
+			packageProductDependencies = (
+			);
+			productName = MacTests;
+			productReference = 6A122B83078A0AAC01268692 /* MacTests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		A2C3A9608657AA9D2D13ED3C /* PhoneTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C05297E86504BC0E4E1AF69E /* Build configuration list for PBXNativeTarget "PhoneTests" */;
+			buildPhases = (
+				3D3D9857F18297C8987AAF7D /* Sources */,
+				DB07218CA719D34241811E98 /* Frameworks */,
+				3F38BF5FE02D05954D295CF8 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7BDE70E9585119FDAC348AAA /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				95F7C7371FA33963779A925D /* PhoneTests */,
+			);
+			name = PhoneTests;
+			packageProductDependencies = (
+			);
+			productName = PhoneTests;
+			productReference = 2DDB846CAD671BC830A837BB /* PhoneTests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -371,6 +473,14 @@
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2660;
 				LastUpgradeCheck = 2660;
+				TargetAttributes = {
+					D94FC2ECB030397C638D34A1 = {
+						TestTargetID = 9C5896E6D384269F4CA1789B;
+					};
+					A2C3A9608657AA9D2D13ED3C = {
+						TestTargetID = 341491F640B67A7D9E55B065;
+					};
+				};
 			};
 			buildConfigurationList = DEE7AB99B6FC22B10866908C /* Build configuration list for PBXProject "Yuanque" */;
 			developmentRegion = en;
@@ -394,6 +504,8 @@
 				CAFE0E7AAC05868BFB2B8BFD /* MacWidgets */,
 				341491F640B67A7D9E55B065 /* Phone */,
 				D2F92FEA577EFD804A256BC7 /* PhoneWidgets */,
+				D94FC2ECB030397C638D34A1 /* MacTests */,
+				A2C3A9608657AA9D2D13ED3C /* PhoneTests */,
 			);
 		};
 /* End PBXProject section */
@@ -421,6 +533,20 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		F124311421ED1C64CFF7DF03 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7D580CFF485F55F6E8D7B05D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		3F38BF5FE02D05954D295CF8 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -458,6 +584,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B71570FFE7D96DC67872D231 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		3D3D9857F18297C8987AAF7D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -470,6 +610,16 @@
 			isa = PBXTargetDependency;
 			target = D2F92FEA577EFD804A256BC7 /* PhoneWidgets */;
 			targetProxy = 82ABD6B25587FA3117573A53 /* PBXContainerItemProxy */;
+		};
+		DA8D458BFF0FAADEE9B8A0C3 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 9C5896E6D384269F4CA1789B /* Mac */;
+			targetProxy = 149808812B9CECD09F67DAD8 /* PBXContainerItemProxy */;
+		};
+		7BDE70E9585119FDAC348AAA /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 341491F640B67A7D9E55B065 /* Phone */;
+			targetProxy = 5F22FCFE5012A69556086978 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -689,6 +839,54 @@
 			};
 			name = Release;
 		};
+		5F2C8758711A6BACD4B62653 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.chenfyuan.yuanque.tests;
+				PRODUCT_NAME = MacTests;
+				SDKROOT = macosx;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				TEST_TARGET_NAME = Mac;
+			};
+			name = Debug;
+		};
+		A7413E102F86B4BD5C262EEA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.chenfyuan.yuanque.tests;
+				PRODUCT_NAME = MacTests;
+				SDKROOT = macosx;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				TEST_TARGET_NAME = Mac;
+			};
+			name = Release;
+		};
+		907E9C78C532CCE825D410F0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.chenfyuan.yuanque.tests;
+				PRODUCT_NAME = PhoneTests;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Phone;
+			};
+			name = Debug;
+		};
+		08D3865B6B740674B94E6F3C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.chenfyuan.yuanque.tests;
+				PRODUCT_NAME = PhoneTests;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Phone;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -733,6 +931,24 @@
 			buildConfigurations = (
 				CAEAA61B3F5F5CFF907A58C8 /* Debug */,
 				5B10B591D56396645A1B5380 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		55CD3F0DE1125FC94F97F35F /* Build configuration list for PBXNativeTarget "MacTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5F2C8758711A6BACD4B62653 /* Debug */,
+				A7413E102F86B4BD5C262EEA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C05297E86504BC0E4E1AF69E /* Build configuration list for PBXNativeTarget "PhoneTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				907E9C78C532CCE825D410F0 /* Debug */,
+				08D3865B6B740674B94E6F3C /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

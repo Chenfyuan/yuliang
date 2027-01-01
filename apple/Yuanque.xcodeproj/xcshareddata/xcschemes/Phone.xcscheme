@@ -7,6 +7,13 @@
          </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
+   <TestAction buildConfiguration="Release" selectedDebuggerIdentifier="" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.PosixSpawn" shouldUseLaunchSchemeArgsEnv="YES">
+      <Testables>
+         <TestableReference skipped="NO">
+            <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "A2C3A9608657AA9D2D13ED3C" BuildableName = "PhoneTests.xctest" BlueprintName = "PhoneTests" ReferencedContainer = "container:Yuanque.xcodeproj"></BuildableReference>
+         </TestableReference>
+      </Testables>
+   </TestAction>
    <LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle="0" useCustomWorkingDirectory="NO" ignoresPersistentStateOnLaunch="NO" debugDocumentVersioning="YES" allowLocationSimulation="YES">
       <BuildableProductRunnable runnableDebuggingMode="0">
          <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "341491F640B67A7D9E55B065" BuildableName = "Yuanque.app" BlueprintName = "Phone" ReferencedContainer = "container:Yuanque.xcodeproj"></BuildableReference>

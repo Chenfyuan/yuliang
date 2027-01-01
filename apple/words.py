@@ -76,7 +76,7 @@ def main():
     words, common = json.loads(TABLE.read_text("utf-8")), shared()
     problems, used = [], {}
     for file in sorted(ROOT.rglob("*.swift")):
-        if "Tests" in str(file.relative_to(ROOT)) or ".build" in file.parts:
+        if "Tests" in str(file.relative_to(ROOT)) or {".build", "Tools"} & set(file.parts):
             continue
         source = file.read_text("utf-8")
         exempt = {n for n, line in enumerate(source.split("\n"), 1) if "// 只有中文用" in line or "// 两种语言一样" in line}
