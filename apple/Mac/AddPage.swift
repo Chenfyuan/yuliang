@@ -47,17 +47,6 @@ struct AddPage: View {
     }
 }
 
-extension Provider {
-    /// 能查到什么。
-    var offer: String {
-        switch self {
-        case .miniMax: L("套餐额度，填订阅 Key")
-        case .moonshot: L("开放平台的余额")
-        default: L("余额")
-        }
-    }
-}
-
 /// 一个官方程序：加了没有，读到没有，差哪一步。
 private struct LocalRow: View {
     let provider: Provider

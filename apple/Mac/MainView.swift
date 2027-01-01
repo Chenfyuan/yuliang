@@ -22,7 +22,7 @@ struct MainView: View {
             case let .fix(fix): FixSheet(fix: fix)
             case let .join(provider): NameSheet(provider: provider, account: nil)
             case let .rename(account): NameSheet(provider: account.provider, account: account)
-            case let .key(provider, account): KeySheet(provider: provider, account: account)
+            case let .key(provider, account): KeySheet(provider, account)
             }
         }
         .alert(desk.failure ?? "", isPresented: Binding { desk.failure != nil } set: { if !$0 { desk.failure = nil } }) { Button(L("好")) {} }

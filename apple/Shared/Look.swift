@@ -126,8 +126,3 @@ extension View {
     /// 数字等宽，变的时候不左右晃。
     func figures(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> some View { font(.system(size: size, weight: weight)).monospacedDigit() }
 }
-
-extension Tick {
-    /// 刻度写在真实的位置上，两头不出界。
-    func place(in width: CGFloat, _ own: CGFloat) -> CGFloat { min(max(width * at, own / 2), width - own / 2) }
-}

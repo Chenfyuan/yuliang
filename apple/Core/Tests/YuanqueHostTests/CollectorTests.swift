@@ -101,7 +101,7 @@ import Testing
     }
 
     @Test func commandsForTheTerminal() {
-        let launch = Launch("/Users/me/Library/Application Support/claude", environment: ["CLAUDE_CONFIG_DIR": "/a b/it's", "ANTHROPIC_API_KEY": .some(nil)])
+        let launch = Launch("/Users/me/Library/Application Support/claude", environment: ["CLAUDE_CONFIG_DIR": "/a b/it's", "ANTHROPIC_API_KEY": nil])
         #expect(launch.typed("auth login") == #"env -u ANTHROPIC_API_KEY CLAUDE_CONFIG_DIR='/a b/it'\''s' '/Users/me/Library/Application Support/claude' auth login"#)
         #expect(Launch("/usr/local/bin/claude").typed("update") == "/usr/local/bin/claude update")
     }

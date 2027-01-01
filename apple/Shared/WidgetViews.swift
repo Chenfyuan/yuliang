@@ -1,14 +1,13 @@
 import SwiftUI
-import WidgetKit
 import YuanqueCore
 
 /// 小组件上的主角：还能用多久。撑得住就说撑到什么时候，用完了就说还要等多久。
-public struct WidgetWords: Equatable {
-    public let lead: String
-    public let big: String
-    public let note: String
+struct WidgetWords: Equatable {
+    let lead: String
+    let big: String
+    let note: String
     /// note 要不要上色。
-    public let isUrgent: Bool
+    let isUrgent: Bool
 
     init?(_ card: AccountCard?, _ board: Board) {
         guard let card, let main = card.main else { return nil }
@@ -28,11 +27,16 @@ public struct WidgetWords: Equatable {
     private init(_ lead: String, _ big: String, _ note: String, _ isUrgent: Bool) { (self.lead, self.big, self.note, self.isUrgent) = (lead, big, Format.capital(note), isUrgent) }
 }
 
+enum WidgetSize { case small, medium, large }
+
+/// 小组件哪些时刻要重画。倒计时走到分钟，头一个小时排密一点，往后每一刻钟一次；存下来的读数够用几个钟头。
+enum WidgetTimes { static let steps = (0 ..< 60).map { Double($0) * .minute } + (4 ..< 24).map { Double($0) * 15 * .minute } }
+
 struct QuotaWidgetView: View {
     let board: Board
     /// 小号可以选定看哪个账户。
     var account: AccountKey?
-    @Environment(\.widgetFamily) private var family
+    let size: WidgetSize
 
     var body: some View {
         if board.isEmpty {
@@ -44,10 +48,10 @@ struct QuotaWidgetView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else {
-            switch family {
-            case .systemMedium: MediumWidget(board: board)
-            case .systemLarge: LargeWidget(board: board)
-            default: SmallWidget(board: board, card: account.flatMap { board[$0] } ?? board.focus ?? board.balances.first)
+            switch size {
+            case .medium: MediumWidget(board: board)
+            case .large: LargeWidget(board: board)
+            case .small: SmallWidget(board: board, card: account.flatMap { board[$0] } ?? board.focus ?? board.balances.first)
             }
         }
     }

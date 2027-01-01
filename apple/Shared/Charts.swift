@@ -1,6 +1,34 @@
 import SwiftUI
 import YuanqueCore
 
+/// 横轴上的一排时刻。“现在”一定写，别的量一量宽度，挨得太近的就不写。
+struct TickRow: View {
+    let ticks: [Tick]
+    /// “现在”写在哪头：往后看的在最左，往前看的在最右。
+    let nowFirst: Bool
+    var nowColor: Color = .secondary
+    var color: Color = .secondary
+
+    var body: some View {
+        Canvas { context, size in
+            let y = size.height / 2
+            let now = context.resolve(Text(L("现在")).foregroundStyle(nowColor)), own = now.measure(in: size).width
+            context.draw(now, at: CGPoint(x: nowFirst ? 0 : size.width, y: y), anchor: nowFirst ? .leading : .trailing)
+            var free = nowFirst ? own + 8 : 0
+            let end = nowFirst ? size.width : size.width - own - 8
+            for tick in ticks {
+                let text = context.resolve(Text(tick.text).monospacedDigit().foregroundStyle(color)), half = text.measure(in: size).width / 2
+                // 刻度写在真实的位置上，两头不出界
+                let x = min(max(size.width * tick.at, half), size.width - half)
+                guard x - half >= free, x + half <= end else { continue }
+                context.draw(text, at: CGPoint(x: x, y: y))
+                free = x + half + 8
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 /// 接下来 6 小时：有得用的画实线，用完到重置之间是虚线。
 struct AheadView: View {
     let ahead: Ahead
@@ -22,12 +50,7 @@ struct AheadView: View {
             .frame(width: nameWidth, alignment: .leading)
             VStack(spacing: 0) {
                 if hasHead {
-                    GeometryReader { box in
-                        Text(L("现在")).foregroundStyle(.secondary)
-                        ForEach(ahead.ticks, id: \.self) { tick in
-                            Text(tick.text).foregroundStyle(.tertiary).monospacedDigit().fixedSize().position(x: tick.place(in: box.size.width, 36), y: 8)
-                        }
-                    }
+                    TickRow(ticks: ahead.ticks, nowFirst: true, color: .secondary.opacity(0.7))
                     .frame(height: 22)
                 }
                 Canvas { context, size in draw(lanes, &context, size) }.frame(height: row * CGFloat(lanes.count))
@@ -86,10 +109,7 @@ struct TrendView: View {
             }
             HStack(spacing: 8) {
                 if labelled { Color.clear.frame(width: 38, height: 1) }
-                GeometryReader { box in
-                    ForEach(ticks, id: \.self) { tick in Text(tick.text).fixedSize().position(x: tick.place(in: box.size.width, 36), y: 8) }
-                    Text(L("现在")).fixedSize().frame(maxWidth: .infinity, alignment: .trailing)
-                }
+                TickRow(ticks: ticks, nowFirst: false)
                 .frame(height: 16)
                 if labelled { Color.clear.frame(width: nameWidth, height: 1) }
             }

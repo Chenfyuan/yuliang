@@ -29,9 +29,7 @@ struct QuotaProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<QuotaEntry>) -> Void) {
         let state = state(context)
         let now = Date.now
-        // 倒计时走到分钟，头一个小时排密一点
-        let steps = (0 ..< 60).map { Double($0) * .minute } + (4 ..< 24).map { Double($0) * 15 * .minute }
-        completion(Timeline(entries: steps.map { entry(state, now + $0) }, policy: .atEnd))
+        completion(Timeline(entries: WidgetTimes.steps.map { entry(state, now + $0) }, policy: .atEnd))
     }
 
     private func state(_ context: Context) -> AppState {
@@ -45,10 +43,17 @@ struct QuotaProvider: TimelineProvider {
     }
 }
 
+private struct Face: View {
+    let board: Board
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View { QuotaWidgetView(board: board, size: family == .systemMedium ? .medium : family == .systemLarge ? .large : .small) }
+}
+
 struct QuotaWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "quota", provider: QuotaProvider()) { entry in
-            QuotaWidgetView(board: entry.board).containerBackground(for: .widget) { Color(light: 0xFFFFFF, dark: 0x232428) }.widgetURL(URL(string: "yuanque://overview"))
+            Face(board: entry.board).containerBackground(for: .widget) { Color(light: 0xFFFFFF, dark: 0x232428) }.widgetURL(URL(string: "yuanque://overview"))
         }
         .configurationDisplayName(L("额度还能用多久"))
         .description(L("几点用完，几点重置，该换哪个。"))

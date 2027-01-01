@@ -541,7 +541,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = app.yuanque.mac;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.chenfyuan.yuanque;
 				PRODUCT_NAME = Yuanque;
 				SDKROOT = macosx;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -558,7 +558,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = app.yuanque.mac;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.chenfyuan.yuanque;
 				PRODUCT_NAME = Yuanque;
 				SDKROOT = macosx;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -577,7 +577,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = app.yuanque.mac.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.chenfyuan.yuanque.widget;
 				PRODUCT_NAME = YuanqueWidgets;
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
@@ -596,7 +596,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = app.yuanque.mac.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.chenfyuan.yuanque.widget;
 				PRODUCT_NAME = YuanqueWidgets;
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
@@ -613,7 +613,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = app.yuanque.phone;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.chenfyuan.yuanque;
 				PRODUCT_NAME = Yuanque;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -634,7 +634,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = app.yuanque.phone;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.chenfyuan.yuanque;
 				PRODUCT_NAME = Yuanque;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -656,7 +656,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = app.yuanque.phone.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.chenfyuan.yuanque.widget;
 				PRODUCT_NAME = YuanquePhoneWidgets;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -678,7 +678,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = app.yuanque.phone.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.chenfyuan.yuanque.widget;
 				PRODUCT_NAME = YuanquePhoneWidgets;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;

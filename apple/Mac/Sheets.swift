@@ -128,47 +128,25 @@ struct NameSheet: View {
     }
 }
 
-/// 填 Key。先拿它问一次，问通了才存。
 struct KeySheet: View {
-    let provider: Provider
-    let account: Account?
+    @State private var entry: KeyEntry
     @Environment(Desk.self) private var desk
     @Environment(\.dismiss) private var dismiss
-    @State private var key = ""
-    @State private var name = ""
-    @State private var region = Region.china
-    @State private var problem: String?
-    @State private var busy = false
 
-    /// 已经有一个了，再加的要起名字。
-    private var others: [Account] { desk.store.state.config.accounts.filter { $0.provider == provider && $0.id != account?.id } }
-    private var needsName: Bool { account == nil && !others.isEmpty }
+    init(_ provider: Provider, _ account: Account?) { _entry = State(initialValue: KeyEntry(provider, account, Desk.shared.store.state.config)) }
 
     var body: some View {
-        Dialog(title: provider.name, action: account == nil ? L("添加") : L("保存"), canAct: !key.isEmpty, busy: busy, act: submit) {
-            if needsName { TextField(L("名字"), text: $name, prompt: Text(L("比如“公司”"))) }
-            if provider.hasRegions, account == nil {
-                Picker(L("在哪边注册的"), selection: $region) { ForEach(Region.allCases, id: \.self) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
+        Dialog(title: entry.provider.name, action: entry.account == nil ? L("添加") : L("保存"), canAct: !entry.key.isEmpty, busy: entry.busy, act: submit) {
+            if entry.needsName { TextField(L("名字"), text: $entry.name, prompt: Text(L("比如“公司”"))) }
+            if entry.asksRegion {
+                Picker(L("在哪边注册的"), selection: $entry.region) { ForEach(Region.allCases, id: \.self) { Text($0.label).tag($0) } }.pickerStyle(.segmented)
             }
-            SecureField(provider == .miniMax ? L("订阅 Key") : "API Key", text: $key, prompt: Text(L("粘贴 Key"))).onSubmit(submit)
-            Problem(text: problem)
-            if provider == .miniMax { Note(text: L("要填套餐的订阅 Key，按量付费的普通 Key 查不到套餐额度。")) }
-            if provider == .moonshot { Note(text: L("查的是开放平台的余额，不是 Kimi 会员的额度。")) }
-            Note(text: L("Key 加密后存在这台设备上，只发给它自己的服务商。"))
+            SecureField(entry.label, text: $entry.key, prompt: Text(L("粘贴 Key"))).onSubmit(submit)
+            Problem(text: entry.problem)
+            ForEach(entry.notes, id: \.self) { Note(text: $0) }
         }
         .textFieldStyle(.roundedBorder)
     }
 
-    private func submit() {
-        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if needsName, let wrong = Account.problem(with: clean, for: provider, among: others) { return problem = wrong }
-        busy = true
-        problem = nil
-        Task {
-            let wanted = account ?? Account(provider, name: needsName ? clean : nil, region: provider.hasRegions ? region : nil)
-            problem = await desk.store.tryKey(wanted, key)
-            busy = false
-            if problem == nil { dismiss() }
-        }
-    }
+    private func submit() { Task { if await entry.submit(desk.store) { dismiss() } } }
 }
