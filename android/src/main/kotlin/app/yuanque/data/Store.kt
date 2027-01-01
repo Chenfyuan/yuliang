@@ -1,0 +1,96 @@
+package app.yuanque.data
+
+import app.yuanque.view.Look
+import app.yuanque.view.WidgetFace
+import app.yuliang.forecast.AlertMemory
+import app.yuliang.model.BookData
+import app.yuliang.model.Provider
+import app.yuliang.model.Tracked
+import app.yuliang.model.WindowKind
+import app.yuliang.net.wireJson
+import app.yuliang.parse.Region
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import java.io.File
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+/** 手机自己拿 Key 查的一个账户。Key 在 [Store.key] 里加密存着。 */
+@Serializable
+data class KeyAccount(
+    val tracked: Tracked,
+    val region: Region = Region.CHINA,
+    /** 上次问的时间和连着失败的次数，失败多了就问得慢一点。 */
+    val askedAt: Instant? = null,
+    val failures: Int = 0,
+) {
+    /** 每 5 分钟问一次，连着失败拉长到 30 分钟。 */
+    fun due(now: Instant): Boolean = askedAt == null || now - askedAt >= minOf(5.minutes * (1 shl failures.coerceAtMost(4)), 30.minutes) - 20.seconds
+}
+
+/** 正在盯着的那个额度：从 [since] 盯到 [reset]。[account] 是 [key]。 */
+@Serializable
+data class Watching(val account: String, val window: WindowKind, val since: Instant, val reset: Instant)
+
+@Serializable
+data class Settings(
+    val alerts: Boolean = true,
+    val back: Boolean = true,
+    val look: Look = Look.SYSTEM,
+    val wallpaper: Boolean = true,
+    val face: WidgetFace = WidgetFace.TIME,
+    /** 不提醒的账户、概览里藏起来的账户，写的是 [app.yuanque.view.AccountView.id]。 */
+    val muted: Set<String> = emptySet(),
+    val hidden: Set<String> = emptySet(),
+    val ends: List<End> = emptyList(),
+    val keys: List<KeyAccount> = emptyList(),
+    val watching: Watching? = null,
+    val memory: AlertMemory = AlertMemory(),
+)
+
+/** 全部落盘的东西。设置一个文件，每个来源的读数各一个文件，秘密另外加密。 */
+class Store(private val dir: File, private val vault: Vault) {
+    init { dir.mkdirs() }
+
+
+    fun settings(): Settings = read("settings.json", Settings.serializer()) ?: Settings()
+    fun save(settings: Settings) = write("settings.json", Settings.serializer(), settings)
+
+    fun book(id: String): BookData = read("book-$id.json", BookData.serializer()) ?: BookData()
+    fun save(id: String, book: BookData) = write("book-$id.json", BookData.serializer(), book)
+    fun dropBook(id: String) { File(dir, "book-$id.json").delete() }
+
+    /** 系统密钥库偶尔会坏，先试一下能不能存，免得白用掉配对码。 */
+    fun check() { if (runCatching { vault.open(vault.seal("ok")) }.getOrNull() != "ok") throw FaultException(Fault.VAULT) }
+
+    fun secret(id: String): Secret? = open("end-$id")?.let { runCatching { wireJson.decodeFromString(Secret.serializer(), it) }.getOrNull() }
+    fun saveSecret(id: String, secret: Secret) = seal("end-$id", wireJson.encodeToString(Secret.serializer(), secret))
+    fun dropSecret(id: String) { File(dir, "end-$id").delete() }
+
+    fun key(id: String): String? = open("key-$id")
+    fun saveKey(id: String, key: String) = seal("key-$id", key)
+    fun dropKey(id: String) { File(dir, "key-$id").delete() }
+
+    private fun open(name: String): String? = vault.open(runCatching { File(dir, name).readText() }.getOrNull())
+    private fun seal(name: String, text: String) = put(name, vault.seal(text))
+
+    private fun <T> read(name: String, serializer: KSerializer<T>): T? = runCatching { wireJson.decodeFromString(serializer, File(dir, name).readText()) }.getOrNull()
+
+    /** 先写到旁边再换过去，写到一半断电也不会丢掉旧的。 */
+    private fun put(name: String, text: String) {
+        val temp = File(dir, "$name.tmp")
+        temp.writeText(text)
+        temp.renameTo(File(dir, name))
+    }
+
+    private fun <T> write(name: String, serializer: KSerializer<T>, value: T) = put(name, wireJson.encodeToString(serializer, value))
+
+    companion object {
+        /** 手机上能填 Key 的几家，顺序同功能清单。 */
+        val KEYED = listOf(Provider.MINIMAX, Provider.MOONSHOT, Provider.SILICONFLOW, Provider.OPENROUTER, Provider.DEEPSEEK)
+
+        /** 国内版和国际版账号不通的几家，要让用户自己选。 */
+        val REGIONAL = setOf(Provider.MINIMAX, Provider.MOONSHOT, Provider.SILICONFLOW)
+    }
+}

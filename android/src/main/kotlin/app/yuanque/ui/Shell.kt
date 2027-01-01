@@ -1,0 +1,261 @@
+package app.yuanque.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.ui.NavDisplay
+import app.yuanque.R
+import app.yuanque.data.Snapshot
+import app.yuanque.pair.PairLink
+import app.yuanque.view.AccountDetail
+import app.yuanque.view.Board
+import app.yuanque.view.Look
+import app.yuanque.view.Maker
+import app.yuanque.view.Range
+import app.yuanque.view.Service
+import app.yuanque.view.SettingsView
+import app.yuanque.view.UsageView
+import app.yuanque.view.WidgetFace
+import app.yuanque.words.A
+import app.yuanque.words.Tongue
+import app.yuanque.words.say
+import app.yuliang.words.W
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlin.time.Instant
+
+@Serializable data object Home : NavKey
+@Serializable data class OneAccount(val id: String) : NavKey
+@Serializable data object Add : NavKey
+@Serializable data object Scan : NavKey
+@Serializable data object Manual : NavKey
+@Serializable data class Linking(val code: String, val name: String?, val at: List<String>, val ask: Boolean) : NavKey
+@Serializable data class FillKey(val service: String, val account: String? = null) : NavKey
+@Serializable data class Endpoint(val id: String) : NavKey
+
+/** 界面要看的那一刻的数据。同一份数据不重复算。 */
+@Stable
+class Scene(val shot: Snapshot, private val maker: Maker, private val now: Instant, private val version: String, private val blocked: Boolean, val tongue: Tongue) {
+    val fresh: Boolean get() = shot.fresh
+    val board: Board by lazy { maker.board(shot, now) }
+    val settings: SettingsView by lazy { maker.settings(shot, now, version, blocked).copy(language = tongue) }
+    val services: List<Service> by lazy { maker.services(shot) }
+    /** 同一家已经用掉的名字。 */
+    fun names(service: String): List<String> = shot.settings.keys.filter { it.tracked.provider.name == service }.mapNotNull { it.tracked.name }
+    private val details = HashMap<String, AccountDetail>()
+    fun detail(id: String): AccountDetail = details.getOrPut(id) { maker.detail(shot, id, now) }
+    private val usages = HashMap<Range, UsageView>()
+    fun usage(range: Range): UsageView = usages.getOrPut(range) { maker.usage(shot, range, now) }
+}
+
+/** 界面上能做的事。真的那一份在 [app.yuanque.Model] 里，预览时换成什么都不做的。 */
+interface Deeds {
+    suspend fun refresh() {}
+    fun sample(on: Boolean) {}
+    fun watch(id: String, on: Boolean) {}
+    fun mute(id: String, muted: Boolean) {}
+    fun hide(id: String, hidden: Boolean) {}
+    fun remove(id: String) {}
+    fun alerts(on: Boolean) {}
+    fun back(on: Boolean) {}
+    fun look(look: Look) {}
+    fun wallpaper(on: Boolean) {}
+    fun face(face: WidgetFace) {}
+    fun language(tongue: Tongue) {}
+    fun unblock() {}
+    fun about() {}
+    fun check(address: String): String? = null
+    suspend fun connect(link: PairLink): String? = null
+    suspend fun saveKey(service: String, account: String?, region: Int, name: String, key: String): String? = null
+    fun drop(endpoint: String) {}
+}
+
+private val tabs = listOf(Triple(W.PAGE_OVERVIEW, R.drawable.g_home, 0), Triple(W.PAGE_USAGE, R.drawable.g_chart, 1), Triple(W.PAGE_SETTINGS, R.drawable.g_gear, 2))
+
+@Composable
+fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNavBackStack(Home), start: Int = 0) {
+    val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    fun go(key: NavKey) { if (stack.lastOrNull() != key) stack.add(key) }
+    fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    /** 走到下一步，不留这一步：配对页和扫码页不该按返回又回去。 */
+    fun swap(key: NavKey) { stack[stack.lastIndex] = key }
+
+    Box(Modifier.fillMaxSize().background(tones.page)) {
+        NavDisplay(stack, onBack = back, entryProvider = entryProvider {
+            entry<Home> { Front(source, deeds, start, ::go) }
+            entry<OneAccount> { key ->
+                val account = source.board.account(key.id)
+                var sure by rememberSaveable { mutableStateOf(false) }
+                Sub(account?.title ?: say(W.PAGE_ACCOUNTS), back) { insets ->
+                    if (account != null) AccountPage(
+                        account, source.detail(key.id), insets,
+                        onWatch = { deeds.watch(key.id, it) }, onAlerts = { deeds.mute(key.id, !it) }, onShown = { deeds.hide(key.id, !it) },
+                        onKey = { go(FillKey(key.id.substringBefore('/'), key.id)) }, onRemove = { sure = true },
+                    )
+                }
+                if (sure) Sure(say(W.ACCOUNT_REMOVE_TITLE, "name" to account?.title.orEmpty()), say(W.ACCOUNT_REMOVE_KEY), say(W.BUTTON_REMOVE), { sure = false }) { sure = false; back(); deeds.remove(key.id) }
+            }
+            entry<Add> { Sub(say(W.PAGE_ADD_ACCOUNT), back) { AddPage(source.board, source.services, it, { id -> go(OneAccount(id)) }, { go(Scan) }, { s -> go(FillKey(s)) }) } }
+            entry<Scan> { Sub(say(A.SCAN), back) { ScanPage(it, { link -> swap(Linking(link.code, link.name, link.at, false)) }, { swap(Manual) }) } }
+            entry<Manual> { Sub(say(W.SYNC_TYPE_INSTEAD), back) { ManualPage(it, deeds::check) { link -> go(Linking(link.code, link.name, link.at, false)) } } }
+            entry<Linking> { key -> Sub(say(A.ADD_COMPUTER), back) { LinkPage(PairLink(key.code, key.name, key.at), key.ask, it, deeds::connect, { home() }, { swap(Scan) }) } }
+            entry<FillKey> { key ->
+                val service = source.services.firstOrNull { it.id == key.service }
+                Sub(service?.name ?: say(W.BUTTON_ADD_KEY), back) { insets ->
+                    // 第二个账户才要起名字，好和第一个分开
+                    if (service != null) KeyPage(service, key.account == null && service.added > 0, source.names(key.service), insets, { region, name, text -> deeds.saveKey(key.service, key.account, region, name, text) }, { if (key.account == null) home() else back() })
+                }
+            }
+            entry<Endpoint> { key ->
+                val end = source.settings.endpoints.firstOrNull { it.id == key.id }
+                var sure by rememberSaveable { mutableStateOf(false) }
+                val scope = rememberCoroutineScope()
+                Sub(end?.name ?: say(A.SETTINGS_CONNECTIONS), back) { insets -> if (end != null) EndpointPage(end, insets, { scope.launch { deeds.refresh() } }, { go(Scan) }, { sure = true }) }
+                if (sure) Sure(say(A.END_DROP_TITLE, "computer" to end?.name.orEmpty()), say(A.END_DROP_NOTE), say(W.BUTTON_DISCONNECT), { sure = false }) { sure = false; back(); deeds.drop(key.id) }
+            }
+        })
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Front(source: Scene, deeds: Deeds, start: Int, go: (NavKey) -> Unit) {
+    if (source.fresh) {
+        FirstPage(WindowInsets.safeDrawing.asPaddingValues(), { go(Scan) }, { go(Add) }, { deeds.sample(true) })
+        return
+    }
+    var tab by rememberSaveable { mutableStateOf(start) }
+    var range by rememberSaveable { mutableStateOf(Range.WEEK) }
+    var choosing by rememberSaveable { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val body: @Composable (PaddingValues) -> Unit = { insets ->
+        AnimatedContent(tab, transitionSpec = { fadeIn(tween(180, 60)) togetherWith fadeOut(tween(60)) }, label = "tab") { at ->
+            when (at) {
+                0 -> PullToRefreshBox(busy, { scope.launch { busy = true; deeds.refresh(); busy = false } }) { OverviewPage(source.board, insets, { go(OneAccount(it)) }, { go(Add) }, { deeds.sample(false) }) }
+                1 -> UsagePage(source.usage(range), insets) { range = it }
+                else -> SettingsPage(
+                    source.settings, insets, deeds::alerts, deeds::back, deeds::unblock, { choosing = "look" }, deeds::wallpaper, { choosing = "face" }, { choosing = "language" },
+                    { go(Endpoint(it)) }, { go(Scan) }, deeds::about,
+                )
+            }
+        }
+    }
+    val safe = WindowInsets.safeDrawing.asPaddingValues()
+    val way = LocalLayoutDirection.current
+    BoxWithConstraints {
+        if (maxWidth < 600.dp) Column {
+            Box(Modifier.weight(1f)) { body(PaddingValues(safe.calculateStartPadding(way), safe.calculateTopPadding(), safe.calculateEndPadding(way), 0.dp)) }
+            Row(Modifier.fillMaxWidth().background(tones.nav).padding(bottom = safe.calculateBottomPadding()).heightIn(min = 72.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+                tabs.forEach { (name, glyph, i) -> Tab(say(name), glyph, i == tab, Modifier.weight(1f)) { tab = i } }
+            }
+        } else Row {
+            Column(Modifier.fillMaxHeight().background(tones.nav).padding(start = safe.calculateStartPadding(way), top = safe.calculateTopPadding(), bottom = safe.calculateBottomPadding()).width(88.dp).selectableGroup(), Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
+                tabs.forEach { (name, glyph, i) -> Tab(say(name), glyph, i == tab, Modifier.fillMaxWidth()) { tab = i } }
+            }
+            Box(Modifier.weight(1f)) { body(PaddingValues(0.dp, safe.calculateTopPadding(), safe.calculateEndPadding(way), safe.calculateBottomPadding())) }
+        }
+    }
+    when (choosing) {
+        "look" -> Choose(say(W.SETTINGS_THEME), Look.entries.map { say(it.title) }, source.settings.look.ordinal, { choosing = null }) { deeds.look(Look.entries[it]); choosing = null }
+        "face" -> Choose(say(A.SETTINGS_FACE), WidgetFace.entries.map { say(it.title) }, source.settings.face.ordinal, { choosing = null }) { deeds.face(WidgetFace.entries[it]); choosing = null }
+        "language" -> Choose(say(W.SETTINGS_LANGUAGE), Tongue.entries.map { say(it.title) }, source.tongue.ordinal, { choosing = null }) { choosing = null; deeds.language(Tongue.entries[it]) }
+    }
+}
+
+@Composable
+private fun Tab(name: String, glyph: Int, on: Boolean, modifier: Modifier, onClick: () -> Unit) =
+    Column(modifier.selectable(on, role = Role.Tab, onClick = onClick).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(56.dp, 32.dp).clip(CircleShape).background(if (on) tones.tonal else Color.Transparent), Alignment.Center) { Glyph(glyph, if (on) tones.onTonal else tones.text2, 20.dp) }
+        T(name, 12.sp, Modifier.padding(top = 3.dp), if (on) tones.text else tones.text2, if (on) 700 else 500, maxLines = 1)
+    }
+
+/** 二级页面：左上角返回，标题在旁边。 */
+@Composable
+private fun Sub(title: String, onBack: () -> Unit, content: @Composable (PaddingValues) -> Unit) {
+    val safe = WindowInsets.safeDrawing.asPaddingValues()
+    val way = LocalLayoutDirection.current
+    Column(Modifier.fillMaxSize().background(tones.page).padding(top = safe.calculateTopPadding())) {
+        val name = say(A.BACK)
+        Row(Modifier.padding(start = safe.calculateStartPadding(way) + 4.dp, end = 16.dp).heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp).clip(CircleShape).selectable(false, role = Role.Button, onClick = onBack).semantics { contentDescription = name }, Alignment.Center) { Glyph(R.drawable.g_back, size = 20.dp) }
+            T(title, 22.sp, Modifier.padding(start = 6.dp).weight(1f, false), weight = 500, maxLines = 1)
+        }
+        content(PaddingValues(safe.calculateStartPadding(way), 0.dp, safe.calculateEndPadding(way), safe.calculateBottomPadding()))
+    }
+}
+
+@Composable
+fun Sure(title: String, body: String, yes: String, onNo: () -> Unit, onYes: () -> Unit) = AlertDialog(
+    onNo, { TextAct(yes, onYes, size = 15.sp, color = tones.critical) }, dismissButton = { TextAct(say(W.BUTTON_CANCEL), onNo, size = 15.sp) },
+    title = { T(title, 20.sp, weight = 600) }, text = { T(body, 15.sp, color = tones.text2) }, containerColor = tones.card,
+)
+
+@Composable
+fun Choose(title: String, options: List<String>, on: Int, onNo: () -> Unit, onPick: (Int) -> Unit) = AlertDialog(
+    onNo, { TextAct(say(W.BUTTON_CANCEL), onNo, size = 15.sp) }, title = { T(title, 20.sp, weight = 600) }, containerColor = tones.card,
+    text = {
+        Column(Modifier.selectableGroup()) {
+            options.forEachIndexed { i, name ->
+                Row(Modifier.fillMaxWidth().clip(CircleShape).selectable(i == on, role = Role.RadioButton) { onPick(i) }.height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(i == on, null, colors = RadioButtonDefaults.colors(tones.accent, tones.text2))
+                    Spacer(Modifier.width(14.dp))
+                    T(name, 16.sp)
+                }
+            }
+        }
+    },
+)

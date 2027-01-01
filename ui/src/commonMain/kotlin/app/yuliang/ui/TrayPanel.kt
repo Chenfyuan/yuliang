@@ -76,7 +76,7 @@ fun TrayPanel(
         }
         Rule()
         Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            PanelButton("打开余量", onOpen, strong = true)
+            PanelButton("打开圆缺", onOpen, strong = true)
             Spacer(Modifier.weight(1f))
             PanelButton("设置", onSettings)
             PanelButton("退出", onQuit)

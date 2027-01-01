@@ -1,0 +1,119 @@
+package app.yuanque
+
+import app.yuanque.data.Snapshot
+import app.yuanque.view.Maker
+import app.yuanque.view.Mood
+import app.yuanque.view.Range
+import app.yuanque.words.A
+import app.yuliang.words.Wording
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** 同一份数据，中文和英文各说什么。数字和设计图对得上。 */
+class MakerTest {
+    private val zh = Maker(Wording.ZH, Fakes.zone)
+    private val en = Maker(Wording.EN, Fakes.zone)
+    private fun Maker.board(s: Snapshot) = board(s, Fakes.now)
+
+    @Test fun home() {
+        val b = zh.board(Fakes.home)
+        assertEquals(listOf("Claude Code", "还能用 1 小时 3 分", "17:41 用完，18:03 重置。中间先换 Codex。"), b.head.run { listOf(first, second, detail) })
+        assertEquals("Claude Code 还能用约 1 小时", b.head.rough)
+        assertEquals(listOf("Claude Code 22% 17:41 用完 每周剩 61%", "Codex 64% 周一 21:38 重置 5 小时剩 88%", "Kiro 41% 2 月 1 日重置 剩 410，共 1,000"), b.quotas.map { "${it.title} ${it.main!!.percent} ${it.main!!.fate} ${it.note}" })
+        assertEquals(listOf("OpenRouter $12.40", "DeepSeek ¥36.80"), b.money.map { "${it.title} ${it.money}" })
+        assertEquals(listOf("还能用", "约 1 小时", "17:41 用完，换 Codex"), b.quotas[0].main!!.run { listOf(lead, hero, tail) })
+        assertEquals(listOf("撑得到重置", "周一 21:38", "每周额度剩 64%"), b.quotas[1].main!!.run { listOf(lead, hero, tail) })
+        assertEquals("书房电脑，刚刚更新", b.quotas[0].from)
+        assertNull(b.notice)
+
+        val e = en.board(Fakes.home)
+        assertEquals(listOf("Claude Code", "1 h 3 min left", "Runs out at 17:41, resets at 18:03. Use Codex in between."), e.head.run { listOf(first, second, detail) })
+        assertEquals("Claude Code: about 1 h left", e.head.rough)
+        assertEquals(listOf("Time left", "About 1 h", "Runs out at 17:41, then Codex"), e.quotas[0].main!!.run { listOf(lead, hero, tail) })
+        assertEquals(listOf("Lasts until reset", "Mon at 21:38", "Weekly limit: 64% left"), e.quotas[1].main!!.run { listOf(lead, hero, tail) })
+    }
+
+    /** 换了供应商：先说眼下能用哪个，旧数字变淡、写明是什么时候的，不拿来预测。 */
+    @Test fun switched() {
+        val b = zh.board(Fakes.switched)
+        assertEquals("先用 Codex" to "每周额度还剩 64%", b.head.first to b.head.second)
+        assertEquals("“书房电脑”上的 Claude Code 正在用其他供应商", b.notice!!.title)
+        val claude = b.quotas.last()
+        assertTrue(claude.faded && claude.title == "Claude Code")
+        assertEquals("上次读到：今天 16:12", claude.note)
+        assertEquals(Mood.OK, claude.main!!.mood)
+        assertTrue("Claude Code" !in b.lanes.map { it.name })
+    }
+
+    @Test fun offline() {
+        val b = zh.board(Fakes.offline)
+        assertEquals(listOf("书房电脑", "3 小时 3 分没有消息"), b.head.run { listOf(first, second) })
+        assertEquals("电脑可能关机、睡着或断网了", b.notice!!.title)
+        assertTrue(b.quotas.all { it.faded } && b.money.none { it.faded } && b.lanes.isEmpty())
+        // 过了重置时间也不当成满的
+        assertEquals("已经重置", b.quotas.first { it.name == "Codex" }.quotas.first { it.title == "5 小时额度" }.resets)
+    }
+
+    @Test fun out() {
+        val b = zh.board(Fakes.out)
+        assertEquals(listOf("Claude Code 用完了", "还要等 1 小时 25 分"), b.head.run { listOf(first, second) })
+        assertEquals(listOf("还要等", "约 1 小时", "18:03 重置，先用 Codex"), b.quotas.first().main!!.run { listOf(lead, hero, tail) })
+        assertEquals(Mood.OUT, b.quotas.first().main!!.mood)
+    }
+
+    @Test fun manyAccounts() {
+        val b = zh.board(Fakes.many)
+        assertEquals(listOf("Claude Code", "Claude Code · 公司"), b.accounts.take(2).map { it.title })
+        // 时间线放不下的，用一句话补上；会断的那条一定在
+        assertEquals(5, b.lanes.size)
+        assertTrue(b.lanes.first().name == "Claude Code" && b.more != null)
+        assertTrue(b.lanes.any { it.name == "Claude · 公司" })
+        // 两台电脑里只有一台出问题，说的是那一台
+        assertEquals("Codex · 开源项目维护用的 要在“公司笔记本”上重新登录", b.notice!!.title)
+    }
+
+    @Test fun hiddenLeavesTheVerdict() {
+        val s = Snapshot(Fakes.home.settings.copy(hidden = setOf("CLAUDE_CODE/")), Fakes.home.ledger, Fakes.home.feeds)
+        val b = zh.board(s)
+        assertEquals(listOf("CLAUDE_CODE/"), b.hidden.map { it.id })
+        assertEquals("额度够用", b.head.first)
+        assertTrue(b.lanes.none { it.name == "Claude Code" })
+    }
+
+    @Test fun details() {
+        val d = zh.detail(Fakes.home, "CLAUDE_CODE/", Fakes.now)
+        assertEquals("5 小时额度，过去 12 小时", d.trendTitle)
+        assertNotNull(d.trend)
+        assertTrue(d.watch!!.note.contains("18:03 自动结束"))
+        // 撑得到重置的没什么好盯
+        assertNull(zh.detail(Fakes.home, "CODEX/", Fakes.now).watch)
+        assertTrue(zh.detail(Fakes.watching, "CLAUDE_CODE/", Fakes.now).watch!!.on)
+
+        val u = zh.usage(Fakes.home, Range.WEEK, Fakes.now)
+        assertEquals(7, u.bars.size)
+        assertTrue(u.bars.maxOf { it.parts.sum() } <= u.top && u.bars.last().now)
+        assertEquals("1 次" to "都是 Claude Code 的 5 小时额度", u.ranOut to u.ranOutNote)
+        assertEquals("电脑还没有报用量", zh.usage(Fakes.money, Range.WEEK, Fakes.now).totalTitle)
+    }
+
+    /** 英文界面里不能漏出一个汉字。用户自己起的名字除外。 */
+    @Test fun englishIsEnglish() {
+        val own = listOf("书房电脑", "公司笔记本", "公司", "开源项目维护用的")
+        for (s in listOf(Fakes.home, Fakes.switched, Fakes.offline, Fakes.out, Fakes.many, Fakes.money, Fakes.example, Fakes.watching, Fakes.fresh)) {
+            val all = listOf(en.board(s), en.services(s), en.settings(s, Fakes.now, "2.0.0", false).endpoints, Range.entries.map { en.usage(s, it, Fakes.now) }, s.ledger.lines.map { en.detail(s, "${it.account.provider}/${it.account.name.orEmpty()}", Fakes.now) })
+            val text = own.fold(all.toString()) { t, name -> t.replace(name, "") }
+            assertEquals("", Regex("""\p{IsHan}[^,)]*""").findAll(text).joinToString { it.value })
+        }
+    }
+
+    /** 两种语言填的空要一样，英文里不能有中文标点。 */
+    @Test fun words() = A.entries.forEach { w ->
+        fun blanks(t: String) = Regex("""\{\w+\}""").findAll(t).map { it.value }.toSet()
+        assertEquals(w.key, blanks(w.zh), blanks(w.en))
+        w.one?.let { assertEquals(w.key, blanks(w.en), blanks(it)) }
+        assertTrue(w.key, Regex("""[\p{IsHan}，。：；？！]""").containsMatchIn(w.en).not())
+    }
+}

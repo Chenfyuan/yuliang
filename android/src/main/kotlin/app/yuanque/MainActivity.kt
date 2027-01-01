@@ -1,0 +1,135 @@
+package app.yuanque
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.rememberNavBackStack
+import app.yuanque.data.Snapshot
+import app.yuanque.pair.PairLink
+import app.yuanque.ui.Home
+import app.yuanque.ui.Linking
+import app.yuanque.ui.OneAccount
+import app.yuanque.ui.Scene
+import app.yuanque.ui.Shell
+import app.yuanque.ui.YuanqueTheme
+import app.yuanque.view.Look
+import app.yuanque.view.Maker
+import app.yuanque.words.LocalWording
+import app.yuanque.words.Tongue
+import app.yuanque.words.wordingOf
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.Locale
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+class MainActivity : ComponentActivity() {
+    private val asked = mutableStateOf<NavKey?>(null)
+    private val blocked = mutableStateOf(false)
+    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { look() }
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        // 只换语言，别的都跟着系统；字号写 0 是“不改”的意思
+        applyOverrideConfiguration(Configuration().apply { fontScale = 0f; setLocale(Locale.forLanguageTag(Tongue.tag(base))) })
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (savedInstanceState == null) open(intent)
+        val say = wordingOf(this)
+        val maker = Maker(say)
+        val model = Model(this, say)
+        val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+        val tongue = Tongue.chosen(this)
+        val app = App.of(this)
+        lifecycleScope.launch {
+            // 打开着就每分钟拿一次
+            repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { app.hub.sync(); delay(1.minutes) } }
+        }
+        setContent {
+            val shot by app.hub.state.collectAsStateWithLifecycle()
+            val s = shot ?: return@setContent
+            val dark = when (s.settings.look) { Look.SYSTEM -> isSystemInDarkTheme(); Look.LIGHT -> false; Look.DARK -> true }
+            LaunchedEffect(dark) { SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }.let { enableEdgeToEdge(it, it) } }
+            CompositionLocalProvider(LocalWording provides say) {
+                YuanqueTheme(dark, s.settings.wallpaper) {
+                    val now by clock()
+                    val stack = rememberNavBackStack(Home)
+                    Shell(remember(s, now, blocked.value) { Scene(s, maker, now, version, blocked.value, tongue) }, model, stack)
+                    LaunchedEffect(asked.value) {
+                        val key = asked.value ?: return@LaunchedEffect
+                        asked.value = null
+                        while (stack.size > 1) stack.removeAt(stack.lastIndex)
+                        if (key != Home) stack.add(key)
+                    }
+                    // 连上以后才问要不要通知，这时候用户知道通知是干什么的
+                    LaunchedEffect(worth(s)) { if (worth(s)) askNotifications() }
+                }
+            }
+        }
+    }
+
+    private fun worth(s: Snapshot) = s.settings.ends.isNotEmpty() && s.settings.alerts
+
+    /** “还能用多久”是一直在变的，开着时每半分钟重算一遍。 */
+    @Composable
+    private fun clock() = LocalLifecycleOwner.current.lifecycle.let { life ->
+        produceState(Clock.System.now()) { life.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { value = Clock.System.now(); delay(30.seconds) } } }
+    }
+
+    override fun onResume() { super.onResume(); look() }
+
+    private fun look() { blocked.value = !NotificationManagerCompat.from(this).areNotificationsEnabled() }
+
+    /** 只自动问一次，拒绝了就在设置页留一行说明。 */
+    fun askNotifications() {
+        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        val saved = getSharedPreferences("asked", MODE_PRIVATE)
+        if (saved.getBoolean("notifications", false)) return
+        saved.edit().putBoolean("notifications", true).apply()
+        permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); open(intent) }
+
+    private fun open(intent: Intent) {
+        val link = intent.dataString?.let(PairLink::parse)
+        val account = intent.getStringExtra(ACCOUNT)
+        asked.value = if (link != null) Linking(link.code, link.name, link.at, true) else if (account != null) OneAccount(account) else return
+    }
+
+    companion object {
+        const val ACCOUNT = "account"
+
+        fun intent(context: Context, account: String? = null): Intent =
+            Intent(context, MainActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK).also { if (account != null) it.putExtra(ACCOUNT, account) }
+    }
+}

@@ -3,7 +3,13 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization)
 }
+
+// 界面上的话：各平台共用的是 shared 里的 W，安卓自己的在 words.json，编译时变成 A
+extra["words"] = listOf("app.yuanque.words", "A")
+extra["wordFiles"] = files("words.json")
+apply(from = "../gradle/words.gradle.kts")
 
 // 签名信息只从环境变量或本机的 keystore.properties 读，不进仓库
 val signing = Properties().apply {
@@ -12,10 +18,11 @@ val signing = Properties().apply {
 fun secret(name: String): String? = System.getenv("YULIANG_$name") ?: signing.getProperty(name)
 
 android {
-    namespace = "app.yuliang.android"
+    namespace = "app.yuanque"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig {
-        applicationId = "app.yuliang"
+        // 一旦发布就不能再改，各平台都用这一个
+        applicationId = "io.github.chenfyuan.yuanque"
         minSdk = 26
         targetSdk = 37
         versionCode = rootProject.extra["versionCode"] as Int
@@ -48,8 +55,18 @@ android {
     packaging.resources.excludes += setOf("META-INF/*.kotlin_module", "META-INF/INDEX.LIST", "META-INF/versions/**")
 }
 
+android.sourceSets.named("main") { kotlin.directories += layout.buildDirectory.dir("generated/words/kotlin").get().asFile.path }
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach { dependsOn("generateWords") }
+
 dependencies {
-    implementation(project(":ui"))
+    implementation(project(":shared"))
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.navigation3)
+    implementation(libs.androidx.camera)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.compose)
+    implementation(libs.zxing)
     implementation(libs.androidx.activity)
     implementation(libs.androidx.core)
     implementation(libs.androidx.lifecycle)
@@ -60,4 +77,6 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.junit4)
     testImplementation(libs.androidx.work.testing)
+    testImplementation(libs.ktor.server.cio)
+    testImplementation(project(":server"))
 }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 局域网里的电脑没有证书，只能走 http，而局域网地址没法在这里一个个列出来。
+     代码里只放行局域网、.local 和 Tailscale，公网地址必须是 https，见 data/Ends.kt。 -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

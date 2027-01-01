@@ -1,0 +1,84 @@
+package app.yuanque
+
+import app.yuanque.data.End
+import app.yuanque.data.KeyAccount
+import app.yuanque.data.Settings
+import app.yuanque.data.Snapshot
+import app.yuanque.data.Watching
+import app.yuliang.model.Book
+import app.yuliang.model.Provider
+import app.yuliang.model.Reading
+import app.yuliang.model.SampleData
+import app.yuliang.model.Source
+import app.yuliang.model.Spend
+import app.yuliang.model.Tracked
+import app.yuliang.model.Trouble
+import app.yuliang.model.WindowKind
+import app.yuliang.net.DeviceInfo
+import kotlinx.datetime.TimeZone
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+
+/** 编出来的数据，时间和数字照设计图来，用来逐页对照。走的是和真数据一样的计算。 */
+object Fakes {
+    /** 设计图上的 16:38，周五。 */
+    val now = Instant.parse("2027-01-01T08:38:00Z")
+    val zone = TimeZone.of("Asia/Singapore")
+    private const val PC = "书房电脑"
+    private const val OFFICE = "公司笔记本"
+
+    private class Draft(val provider: Provider, val name: String? = null, val plan: String? = null, val trouble: Trouble? = null, val from: String = PC, val readings: List<Reading>) {
+        val id = (provider.name + name.orEmpty()).lowercase()
+    }
+
+    private val sample = SampleData.history(now).map { it.copy(source = Source.OFFICIAL_API) }
+    private fun of(p: Provider) = sample.filter { it.provider == p }
+    private fun one(p: Provider, w: WindowKind, used: Double, reset: Duration, ago: Duration = 1.minutes) = Reading(p, w, now - ago, Source.OFFICIAL_API, usedPercent = used, resetsAt = now + reset)
+
+    private val claude = Draft(Provider.CLAUDE_CODE, plan = "Max", readings = of(Provider.CLAUDE_CODE))
+    private val codex = Draft(Provider.CODEX, plan = "Plus", readings = of(Provider.CODEX))
+    private val kiro = Draft(Provider.KIRO, plan = "Pro", readings = of(Provider.KIRO))
+
+    private fun shot(drafts: List<Draft>, old: Duration = Duration.ZERO, usage: Boolean = true, keys: List<Provider> = listOf(Provider.OPENROUTER, Provider.DEEPSEEK), server: Boolean = true, edit: (Settings) -> Settings = { it }): Snapshot {
+        val seen = now - old - 1.minutes
+        val book = Book()
+        drafts.forEach { d ->
+            book.put(Tracked(d.id, d.provider, d.name, d.plan, d.trouble, d.from))
+            book.record(d.id, d.readings.filter { it.observedAt <= now - old })
+            if (usage) book.spend(d.id, SampleData.usage(now, zone).filter { it.provider == d.provider && d.name == null }.associate { s: Spend -> s.hour to s.tokens })
+        }
+        val phone = Book()
+        val mine = keys.map { p -> Tracked("phone$p", p).also { phone.put(it); phone.record(it.id, of(p)) } }
+        val ends = buildList {
+            if (drafts.isNotEmpty()) add(End("pc", PC, "windows", "1", listOf(DeviceInfo(PC, "windows", seen)), seen, host = "192.168.1.5:8787"))
+            if (drafts.isNotEmpty() && server) add(End("server", "home.example.com", "server", "1", listOf(DeviceInfo(PC, "windows", seen), DeviceInfo(OFFICE, "windows", now - 40.minutes)), now - 1.minutes, host = "home.example.com"))
+        }
+        val settings = edit(Settings(ends = ends, keys = mine.map { KeyAccount(it) }))
+        return Snapshot.of(settings, mapOf("pc" to book, Snapshot.PHONE to phone))
+    }
+
+    val home = shot(listOf(claude, codex, kiro))
+    val fresh = Snapshot()
+    val example = Snapshot.sample(Settings(), now)
+    val watching = shot(listOf(claude, codex, kiro)) { it.copy(watching = Watching("CLAUDE_CODE/", WindowKind.FIVE_HOUR, now - 20.minutes, now + 85.minutes)) }
+
+    /** 换了供应商：Claude Code 停在 16:12 的数字。 */
+    val switched = shot(listOf(Draft(Provider.CLAUDE_CODE, plan = "Max", trouble = Trouble.OTHER_PROVIDER, readings = claude.readings.filter { it.observedAt < now - 26.minutes } + one(Provider.CLAUDE_CODE, WindowKind.FIVE_HOUR, 70.0, 85.minutes, 26.minutes)), codex, kiro))
+    val offline = shot(listOf(claude, codex, kiro), old = 3.hours + 2.minutes, server = false)
+    val out = shot(listOf(Draft(Provider.CLAUDE_CODE, plan = "Max", readings = claude.readings.filter { it.observedAt < now - 12.minutes } + one(Provider.CLAUDE_CODE, WindowKind.FIVE_HOUR, 100.0, 85.minutes, Duration.ZERO)), codex, kiro))
+    val money = shot(emptyList(), keys = listOf(Provider.OPENROUTER, Provider.DEEPSEEK, Provider.MOONSHOT))
+
+    val many = shot(listOf(
+        claude,
+        Draft(Provider.CLAUDE_CODE, "公司", "Team", readings = listOf(one(Provider.CLAUDE_CODE, WindowKind.FIVE_HOUR, 12.5, 202.minutes), one(Provider.CLAUDE_CODE, WindowKind.WEEK, 20.0, 90.hours))),
+        codex,
+        Draft(Provider.CODEX, "开源项目维护用的", "Pro", trouble = Trouble.SIGNED_OUT, from = OFFICE, readings = listOf(one(Provider.CODEX, WindowKind.WEEK, 40.0, 50.hours, 7.hours))),
+        Draft(Provider.GROK, plan = "Pro", readings = listOf(one(Provider.GROK, WindowKind.WEEK, 42.5, 160.hours))),
+        Draft(Provider.COPILOT, readings = listOf(one(Provider.COPILOT, WindowKind.MONTH, 100.0, 740.hours).copy(used = 300.0, limit = 300.0, unit = "requests"))),
+        kiro,
+        Draft(Provider.MINIMAX, readings = listOf(one(Provider.MINIMAX, WindowKind.FIVE_HOUR, 40.0, 130.minutes), one(Provider.MINIMAX, WindowKind.WEEK, 12.0, 120.hours))),
+    ), keys = listOf(Provider.MOONSHOT, Provider.SILICONFLOW, Provider.OPENROUTER, Provider.DEEPSEEK))
+
+}
