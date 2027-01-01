@@ -18,8 +18,8 @@ android {
         applicationId = "app.yuliang"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = rootProject.extra["versionCode"] as Int
+        versionName = project.version.toString()
     }
     signingConfigs {
         if (secret("STORE_FILE") != null) create("release") {
