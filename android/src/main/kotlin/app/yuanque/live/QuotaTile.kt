@@ -17,6 +17,7 @@ import app.yuanque.MainActivity
 import app.yuanque.R
 import app.yuanque.words.A
 import app.yuanque.words.wordingOf
+import app.yuanque.view.Mood
 import app.yuliang.words.W
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +47,8 @@ class QuotaTile : TileService() {
         qsTile?.run {
             label = say[W.APP_NAME]
             state = if (empty) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
-            val line = if (empty) say[A.TILE_NONE] else board.head.brief
+            // 地方只够写几个字：有时间写时间，没有就写剩多少
+            val line = if (empty) say[A.TILE_NONE] else board.head.second ?: about?.left?.takeIf { about.mood != Mood.OUT }?.let(say::left) ?: board.head.brief
             if (Build.VERSION.SDK_INT >= 29) subtitle = line else label = line
             contentDescription = if (empty) "${say[W.APP_NAME]}, $line" else "${say[W.APP_NAME]}, ${board.head.first} ${board.head.second.orEmpty()}"
             icon = about?.left?.takeIf { !empty }?.let { Icon.createWithBitmap(ring(it)) } ?: Icon.createWithResource(this@QuotaTile, R.drawable.notification)
