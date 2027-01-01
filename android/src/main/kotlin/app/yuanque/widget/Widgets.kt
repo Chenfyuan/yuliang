@@ -165,7 +165,10 @@ internal fun One(g: Glimpse, a: AccountView?) {
         Spacer(GlanceModifier.defaultWeight())
         Say(q.lead, 13, p.text2)
         Say(q.hero, fit(q.hero, if (low) 22 else 25, room, 15), p.text, FontWeight.Medium)
-        Say(q.tail, 13, if (q.mood == Mood.OK || a.faded) p.text2 else p.of(q.mood, false), lines = if (size.height > 150.dp) 2 else 1)
+        // 只有一行又写不下，就只写前半句，几点用完比换谁要紧
+        val one = size.height <= 150.dp
+        val tail = if (one && wide(q.tail, 13) > room) q.tail.substringBefore('，').substringBefore(", ") else q.tail
+        Say(tail, 13, if (q.mood == Mood.OK || a.faded) p.text2 else p.of(q.mood, false), lines = if (one) 1 else 2)
     }
 }
 
