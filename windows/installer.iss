@@ -1,5 +1,6 @@
 ; 余量的 Windows 安装包。只装给当前用户，不需要管理员权限。
 ; iscc /DArch=x64 installer.iss
+; 同目录下要有 ChineseSimplified.isl，从 Inno Setup 官方仓库里取，见 .github/workflows/windows.yml
 #ifndef Arch
   #define Arch "x64"
 #endif
@@ -36,7 +37,7 @@ SolidCompression=yes
 CloseApplications=no
 
 [Languages]
-Name: "zh"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "zh"; MessagesFile: "ChineseSimplified.isl"
 
 [Files]
 Source: "dist\{#Arch}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
@@ -48,7 +49,7 @@ Name: "{autoprograms}\余量"; Filename: "{app}\Yuliang.exe"
 Filename: "{app}\Yuliang.exe"; Description: "打开余量"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-; 先退出正在运行的，再把 Claude Code 的状态栏、开机启动和通知登记还原
+; 先退出正在运行的，再把 Claude Code 的状态栏和开机启动还原
 Filename: "{sys}\taskkill.exe"; Parameters: "/f /im Yuliang.exe"; Flags: runhidden; RunOnceId: "Stop"
 Filename: "{app}\Yuliang.exe"; Parameters: "--uninstall"; Flags: runhidden; RunOnceId: "CleanUp"
 

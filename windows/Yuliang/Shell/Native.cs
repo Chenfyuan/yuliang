@@ -77,8 +77,7 @@ internal static class Native
     [DllImport("user32", ExactSpelling = true)] public static extern int GetSystemMetricsForDpi(int index, uint dpi);
     [DllImport("user32", ExactSpelling = true)] public static extern nint CreateIconIndirect(ref IconInfo info);
     [DllImport("user32", ExactSpelling = true)] public static extern bool DestroyIcon(nint icon);
-    [DllImport("user32", ExactSpelling = true)] public static extern nint GetWindowLongPtrW(nint window, int index);
-    [DllImport("user32", ExactSpelling = true)] public static extern nint SetWindowLongPtrW(nint window, int index, nint value);
+    [DllImport("user32", CharSet = CharSet.Unicode, ExactSpelling = true)] public static extern nint LoadImageW(nint instance, string name, uint type, int w, int h, uint flags);
     [DllImport("gdi32", ExactSpelling = true)] public static extern nint CreateDIBSection(nint dc, ref BitmapInfo info, uint usage, out nint bits, nint section, uint offset);
     [DllImport("gdi32", ExactSpelling = true)] public static extern nint CreateBitmap(int w, int h, uint planes, uint bits, byte[]? data);
     [DllImport("gdi32", ExactSpelling = true)] public static extern bool DeleteObject(nint o);

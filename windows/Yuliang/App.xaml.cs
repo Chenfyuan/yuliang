@@ -16,7 +16,6 @@ public sealed partial class App : Application
     private TrayIcon? _tray;
     private TrayPanel? _panel;
     private TrayMenu? _menu;
-    private Notifier? _notifier;
     private bool _refreshing, _quitting;
 
     public App(bool hidden)
@@ -29,7 +28,7 @@ public sealed partial class App : Application
         DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
         InitializeComponent();
         Settings = WindowSettings.Load(_home);
-        Engine = new(_home, Http.Create(), (title, text) => _notifier?.Show(title, text));
+        Engine = new(_home, Http.Create(), (title, text) => _tray?.Notify(title, text));
     }
 
     public static new App Current => (App)Application.Current;
@@ -46,7 +45,6 @@ public sealed partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         _tray = new(OnTrayClick, OnTrayMenu, ShowMain);
-        _notifier = new(_tray, () => _queue.TryEnqueue(ShowMain));
         Engine.Changed += () =>
         {
             // 一次采集会连着变好几下，合在一起刷新
@@ -88,7 +86,7 @@ public sealed partial class App : Application
                 if (_quitting || Settings.ToldAboutTray) return;
                 Settings.ToldAboutTray = true;
                 Settings.Save();
-                _notifier?.Show("余量还在运行", "它在任务栏右侧的托盘里。要退出，右键点托盘图标。");
+                _tray?.Notify("余量还在运行", "它在任务栏右侧的托盘里。要退出，右键点托盘图标。");
             };
         }
         if (page is not null) _main.GoTo(page);
@@ -115,11 +113,10 @@ public sealed partial class App : Application
         _quitting = true;
         _timer?.Stop();
         Engine.Dispose();
-        // 先把窗口都关好、通知登记收回，再结束，不然 WinUI 会在退出时报错
+        // 先把窗口都关好再结束，不然 WinUI 会在退出时报错
         _main?.Close();
         _panel?.Close();
         _menu?.Close();
-        _notifier?.Dispose();
         _tray?.Dispose();
         _tray = null;
         _queue.TryEnqueue(DispatcherQueuePriority.Low, Exit);

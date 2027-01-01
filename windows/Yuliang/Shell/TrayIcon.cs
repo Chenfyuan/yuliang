@@ -16,6 +16,7 @@ public sealed partial class TrayIcon : IDisposable
     private readonly nint _window;
     private (string Tip, double? Left) _shown = ("余量", null);
     private (int Size, int Left, bool Light)? _drawn;
+    private readonly nint _appIcon;
     private nint _icon;
 
     public TrayIcon(Action onClick, Action<int, int> onMenu, Action onNotification)
@@ -27,6 +28,7 @@ public sealed partial class TrayIcon : IDisposable
         Native.RegisterClassExW(ref type);
         // 要收得到“任务栏重启了”的广播，所以是一个不显示的普通窗口，不能是纯消息窗口
         _window = Native.CreateWindowExW(0, type.Name, "", 0, 0, 0, 0, 0, 0, 0, instance, 0);
+        _appIcon = Native.LoadImageW(0, Path.Combine(AppContext.BaseDirectory, "Assets", "yuliang.ico"), 1, 48, 48, 0x10);
         Show();
     }
 
@@ -38,9 +40,16 @@ public sealed partial class TrayIcon : IDisposable
         Native.Shell_NotifyIconW(Modify, ref data);
     }
 
+    /// <summary>
+    /// 系统通知。Windows 10 和 11 会把它显示成普通的通知，也进通知中心。
+    /// Windows App SDK 自己的通知接口要另装一个系统组件，自带运行库的程序用不了。
+    /// </summary>
     public void Notify(string title, string text)
     {
         var data = Data(HasInfo);
+        // 用应用自己的大图标，不用托盘上那个圈
+        data.InfoFlags = 0x4 | 0x20;
+        data.BalloonIcon = _appIcon;
         data.InfoTitle = Cut(title, 63);
         data.Info = Cut(text, 255);
         Native.Shell_NotifyIconW(Modify, ref data);
@@ -62,6 +71,7 @@ public sealed partial class TrayIcon : IDisposable
         Native.Shell_NotifyIconW(Delete, ref data);
         Native.DestroyWindow(_window);
         if (_icon != 0) Native.DestroyIcon(_icon);
+        if (_appIcon != 0) Native.DestroyIcon(_appIcon);
     }
 
     private void Show()

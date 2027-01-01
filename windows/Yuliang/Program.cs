@@ -37,7 +37,7 @@ public static class Program
         return 0;
     }
 
-    /// <summary>卸载时把改过的东西还原：Claude Code 的状态栏、开机启动和通知登记。</summary>
+    /// <summary>卸载时把改过的东西还原：Claude Code 的状态栏和开机启动。</summary>
     private static async Task CleanUp()
     {
         var home = new Home();
@@ -50,6 +50,5 @@ public static class Program
             catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException) { /* 还原不了也不能挡住卸载 */ }
         }
         Autostart.Enabled = false;
-        Notifier.Unregister();
     }
 }
