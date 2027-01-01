@@ -40,7 +40,8 @@ jobs:
 
   core:
     needs: server
-    runs-on: macos-26
+    # 苹果芯片的机器少，常要排队，这一步在 Intel 上跑就行，顺便两种芯片都测到
+    runs-on: macos-26-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
