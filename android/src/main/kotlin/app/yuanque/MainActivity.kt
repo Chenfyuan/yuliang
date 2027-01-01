@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
             val shot by app.hub.state.collectAsStateWithLifecycle()
             val s = shot ?: return@setContent
             val dark = when (s.settings.look) { Look.SYSTEM -> isSystemInDarkTheme(); Look.LIGHT -> false; Look.DARK -> true }
-            LaunchedEffect(dark) { SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }.let { enableEdgeToEdge(it, it) } }
+            LaunchedEffect(dark) { clearBars(dark) }
             CompositionLocalProvider(LocalWording provides say) {
                 YuanqueTheme(dark, s.settings.wallpaper) {
                     val now by clock()
@@ -133,3 +133,6 @@ class MainActivity : ComponentActivity() {
             Intent(context, MainActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK).also { if (account != null) it.putExtra(ACCOUNT, account) }
     }
 }
+
+/** 状态栏和导航栏都透明。不用 auto，它会让系统在三个按钮的导航栏后面垫一块白的。 */
+internal fun ComponentActivity.clearBars(dark: Boolean) = (if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)).let { enableEdgeToEdge(it, it) }

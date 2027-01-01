@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
@@ -29,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.yuanque.App
 import app.yuanque.R
+import app.yuanque.clearBars
 import app.yuanque.ui.Entry
 import app.yuanque.ui.Gauge
 import app.yuanque.ui.Glyph
@@ -38,6 +41,7 @@ import app.yuanque.ui.Page
 import app.yuanque.ui.PageTitle
 import app.yuanque.ui.YuanqueTheme
 import app.yuanque.ui.tones
+import app.yuanque.view.Look
 import app.yuanque.view.Mood
 import app.yuanque.words.A
 import app.yuanque.words.LocalWording
@@ -67,8 +71,10 @@ class PickActivity : ComponentActivity() {
         setContent {
             val shot by produceState(app.hub.state.value) { value = app.hub.ready() }
             val s = shot ?: return@setContent
+            val dark = when (s.settings.look) { Look.SYSTEM -> isSystemInDarkTheme(); Look.LIGHT -> false; Look.DARK -> true }
+            LaunchedEffect(dark) { clearBars(dark) }
             CompositionLocalProvider(LocalWording provides wordingOf(this)) {
-                YuanqueTheme(wallpaper = s.settings.wallpaper) {
+                YuanqueTheme(dark, s.settings.wallpaper) {
                     Box(Modifier.fillMaxSize().background(tones.page)) {
                         Page(WindowInsets.safeDrawing.asPaddingValues()) {
                             PageTitle(say(A.WIDGET_PICK))
