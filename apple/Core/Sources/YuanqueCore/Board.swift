@@ -206,3 +206,18 @@ extension Trend {
         }
     }
 }
+
+extension Board {
+    /// 菜单栏上圆环旁边的字：还能用多久，用完了就写还要等多久，撑得住就写剩多少。
+    public var menuBarText: String? {
+        guard let focus, let main = focus.main, !focus.unreadable else { return nil }
+        if let end = main.runsOutAt, end > now { return Format.short(end.timeIntervalSince(now)) }
+        if main.left <= 0, let back = main.resetsAt, back > now { return L("等 \(Format.short(back.timeIntervalSince(now)))") }
+        return main.leftText
+    }
+}
+
+extension Tracked {
+    /// 为什么读不到，一句话。能读到是空的。
+    public var sentence: String { trouble.map { problem ?? $0.text(key, at: from) } ?? "" }
+}
