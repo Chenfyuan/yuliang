@@ -1,0 +1,327 @@
+using System.Collections.Immutable;
+using System.Text.Json;
+using System.Threading.Channels;
+using Yuliang.Forecasts;
+using Yuliang.Model;
+using Yuliang.Net;
+using Yuliang.Parse;
+
+namespace Yuliang.Host;
+
+/// <summary>一个数据来源的状态。Problem 为空就是正常。</summary>
+public sealed record Link(string? Problem = null, DateTimeOffset? OkAt = null);
+
+public sealed record AppState(Config Config)
+{
+    public IReadOnlyList<Reading> Readings { get; init; } = [];
+    public ClaudeState Claude { get; init; } = ClaudeState.NotFound;
+    /// <summary>WSL 发行版里的 Claude Code，只列找得到的。</summary>
+    public ImmutableSortedDictionary<string, ClaudeState> WslClaude { get; init; } = ImmutableSortedDictionary<string, ClaudeState>.Empty;
+    /// <summary>装了但没在运行的发行版，没法去看里面有什么。</summary>
+    public IReadOnlyList<string> SleepingWsl { get; init; } = [];
+    public ImmutableDictionary<string, Link> Links { get; init; } = ImmutableDictionary<string, Link>.Empty;
+
+    public Overview Overview(DateTimeOffset now) => Forecasts.Overview.From(Readings, now);
+
+    public DateTimeOffset? LastSeen(Provider provider) => Readings.Where(r => r.Provider == provider).Select(r => (DateTimeOffset?)r.ObservedAt).Max();
+}
+
+/// <summary>定时采集、存盘、同步和提醒。界面只看 <see cref="State"/>，变了会发 <see cref="Changed"/>。</summary>
+public sealed class Engine : IDisposable
+{
+    public const string Codex = "codex", Kiro = "kiro", OpenRouter = "openrouter", DeepSeek = "deepseek", Server = "server";
+
+    private readonly Home _home;
+    private readonly HttpClient _http;
+    private readonly Action<string, string> _notify;
+    private readonly Wsl _wsl;
+    private readonly LocalClaudeSetup _claudeSetup;
+    private readonly ClaudeCollector _claude;
+    private readonly CodexCollector _codex;
+    private readonly KiroCollector _kiro;
+    private readonly History _history;
+    private readonly List<Reading> _outbox = [];
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Dictionary<string, Channel<bool>> _wakes = [];
+    private readonly Lock _gate = new();
+    private AlertMemory _alerts;
+    private AppState _state;
+    private DateTimeOffset? _lastPull;
+
+    public Engine(Home home, HttpClient http, Action<string, string> notify, Wsl? wsl = null, LocalClaudeSetup? claudeSetup = null, CodexCollector? codex = null)
+    {
+        (_home, _http, _notify, _wsl) = (home, http, notify, wsl ?? new Wsl());
+        Secrets = new(home);
+        _claudeSetup = claudeSetup ?? new(home);
+        _claude = new(home);
+        _codex = codex ?? new(_wsl);
+        _kiro = new(_wsl);
+        _history = new((home.Read("history.jsonl") ?? "").Split('\n').Where(l => l.Length > 1).Select(Json.ReadingOf).OfType<Reading>());
+        _alerts = LoadAlerts();
+        _state = new(home.LoadConfig()) { Readings = _history.All };
+    }
+
+    public Secrets Secrets { get; }
+
+    public AppState State => Volatile.Read(ref _state);
+
+    /// <summary>在后台线程上触发。</summary>
+    public event Action? Changed;
+
+    public void Start()
+    {
+        Every(TimeSpan.FromSeconds(3), () => Do(() => Accept(_claude.Poll())));
+        Every(TimeSpan.FromSeconds(15), () => Do(() => { if (State.Config.Codex) Accept(_codex.PollLogs()); }));
+        Every(TimeSpan.FromSeconds(30), () => Do(CheckAlerts));
+        Every(TimeSpan.FromMinutes(1), LookForClaude, "claude");
+        Every(TimeSpan.FromMinutes(10), async () => { if (State.Config.Codex) Take(Codex, await _codex.Ask()); }, Codex);
+        // kiro-cli 每问一次会留下一条空会话，所以一小时才问一次
+        Every(TimeSpan.FromHours(1), async () => { if (State.Config.Kiro) Take(Kiro, await _kiro.Ask()); }, Kiro);
+        Every(TimeSpan.FromMinutes(10), FetchBalances, "balance");
+        Every(TimeSpan.FromMinutes(1), async () =>
+        {
+            await Sync();
+            // Claude Code 干活时每几秒就有新读数，攒一攒再推
+            await Task.Delay(TimeSpan.FromSeconds(10), _stop.Token);
+        }, Server);
+        Every(TimeSpan.FromHours(6), () => Do(() =>
+        {
+            lock (_gate)
+            {
+                _history.Prune(DateTimeOffset.UtcNow);
+                _home.Write("history.jsonl", Lines(_history.All));
+            }
+        }));
+    }
+
+    public void Dispose() => _stop.Cancel();
+
+    /// <summary>马上全部再查一次。</summary>
+    public void Refresh()
+    {
+        foreach (var name in _wakes.Keys) Wake(name);
+    }
+
+    public void Configure(Func<Config, Config> change)
+    {
+        var before = State.Config;
+        Update(s => s with { Config = change(s.Config) });
+        var after = State.Config;
+        _home.SaveConfig(after);
+        if (after.Codex && !before.Codex) Wake(Codex);
+        if (after.Kiro && !before.Kiro) Wake(Kiro);
+    }
+
+    /// <summary>distro 为空是 Windows 本机。返回错误说明，null 表示成功。</summary>
+    public async Task<string?> ConnectClaude(bool on, string? distro = null)
+    {
+        ClaudeSetup setup = distro is null ? _claudeSetup : new WslClaudeSetup(_home, _wsl, distro);
+        string? error = null;
+        try { await (on ? setup.Connect() : setup.Disconnect()); }
+        catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException) { error = e.Message; }
+        var state = await setup.State();
+        Update(s => distro is null ? s with { Claude = state } : s with { WslClaude = s.WslClaude.SetItem(distro, state) });
+        return error;
+    }
+
+    /// <summary>存 Key 并立刻查一次。空文字表示删除。</summary>
+    public string? SaveKey(SecretName name, string value)
+    {
+        try { Secrets.Set(name, value); }
+        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException) { return e.Message; }
+        Wake("balance");
+        return null;
+    }
+
+    /// <summary>先试通再保存，返回错误说明，null 表示成功。</summary>
+    public async Task<string?> SaveServer(string address, string token)
+    {
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            Secrets.Set(SecretName.Server, "");
+            Configure(c => c with { Server = "" });
+            Update(s => s with { Links = s.Links.Remove(Server) });
+            return null;
+        }
+        if (YuliangApi.ProblemWith(address) is { } problem) return problem;
+        var secret = token.Trim() is { Length: > 0 } t ? t : Secrets.Get(SecretName.Server);
+        if (secret is null) return "还没填令牌";
+        try
+        {
+            await new YuliangApi(_http, address, secret).Readings(DateTimeOffset.UtcNow);
+            Secrets.Set(SecretName.Server, secret);
+        }
+        catch (ArgumentException e) { return e.Message; }
+        catch (Exception e) when (IsNetwork(e)) { return Http.Explain(e); }
+        Configure(c => c with { Server = address.Trim().TrimEnd('/') });
+        lock (_gate)
+        {
+            _outbox.Clear();
+            _outbox.AddRange(_history.All.OrderBy(r => r.ObservedAt));
+            _lastPull = null;
+        }
+        Wake(Server);
+        return null;
+    }
+
+    private async Task LookForClaude()
+    {
+        var local = await _claudeSetup.State();
+        var installed = _wsl.Installed();
+        var running = await _wsl.Running();
+        var found = State.WslClaude.RemoveRange(State.WslClaude.Keys.Where(k => !installed.Contains(k)));
+        foreach (var distro in running)
+        {
+            var state = await new WslClaudeSetup(_home, _wsl, distro).State();
+            found = state == ClaudeState.NotFound ? found.Remove(distro) : found.SetItem(distro, state);
+        }
+        var sleeping = installed.Where(d => !running.Contains(d) && !found.ContainsKey(d)).ToList();
+        if (State.Claude == local && State.WslClaude.SequenceEqual(found) && State.SleepingWsl.SequenceEqual(sleeping)) return;
+        Update(s => s with { Claude = local, WslClaude = found, SleepingWsl = sleeping });
+    }
+
+    private async Task FetchBalances()
+    {
+        var api = new BalanceApi(_http);
+        foreach (var (secret, name, fetch) in new (SecretName, string, Func<string, Task<List<Reading>>>)[] { (SecretName.OpenRouter, OpenRouter, api.OpenRouter), (SecretName.DeepSeek, DeepSeek, api.DeepSeek) })
+        {
+            if (Secrets.Get(secret) is not { } key)
+            {
+                if (State.Links.ContainsKey(name)) Update(s => s with { Links = s.Links.Remove(name) });
+                continue;
+            }
+            try
+            {
+                var readings = await fetch(key);
+                Take(name, readings.Count > 0 ? new(readings) : Answer.Fail("这个 Key 没设额度上限，查不到余额"));
+            }
+            catch (Exception e) when (IsNetwork(e)) { Mark(name, Http.Explain(e)); }
+        }
+    }
+
+    private async Task Sync()
+    {
+        if (State.Config.Server is not { Length: > 0 } address) return;
+        if (Secrets.Get(SecretName.Server) is not { } token)
+        {
+            Mark(Server, "令牌丢了，重新填一次");
+            return;
+        }
+        var api = new YuliangApi(_http, address, token);
+        try
+        {
+            while (true)
+            {
+                List<Reading> batch;
+                lock (_gate) batch = _outbox.Take(500).ToList();
+                if (batch.Count == 0) break;
+                await api.Push(batch);
+                lock (_gate) _outbox.RemoveRange(0, Math.Min(batch.Count, _outbox.Count));
+            }
+            var started = DateTimeOffset.UtcNow;
+            // 往回多取一点，免得别的电脑晚到的读数漏掉
+            Accept(await api.Readings(_lastPull - TimeSpan.FromMinutes(30)), fromServer: true);
+            _lastPull = started;
+            Mark(Server, null);
+        }
+        catch (Exception e) when (IsNetwork(e)) { Mark(Server, Http.Explain(e)); }
+    }
+
+    private void Take(string name, Answer answer)
+    {
+        Accept(answer.Readings);
+        Mark(name, answer.Problem);
+    }
+
+    private void Mark(string name, string? problem) => Update(s => s with { Links = s.Links.SetItem(name, new(problem, problem is null ? DateTimeOffset.UtcNow : s.Links.GetValueOrDefault(name)?.OkAt)) });
+
+    private void Accept(List<Reading> readings, bool fromServer = false)
+    {
+        if (readings.Count == 0) return;
+        lock (_gate)
+        {
+            var fresh = readings.Where(_history.Add).ToList();
+            if (fresh.Count == 0) return;
+            _home.Append("history.jsonl", Lines(fresh));
+            if (!fromServer && State.Config.Server != "")
+            {
+                _outbox.AddRange(fresh);
+                if (_outbox.Count > 5000) _outbox.RemoveRange(0, _outbox.Count - 5000);
+                Wake(Server);
+            }
+            var all = _history.All;
+            Update(s => s with { Readings = all });
+        }
+        CheckAlerts();
+    }
+
+    private void CheckAlerts()
+    {
+        var now = DateTimeOffset.UtcNow;
+        List<Alert> fired;
+        lock (_gate)
+        {
+            (var next, fired) = AlertEngine.Evaluate(_alerts, _history.Latest, now);
+            if (!next.Entries.SequenceEqual(_alerts.Entries)) _home.Write("alerts.json", JsonSerializer.Serialize(next, Json.Wire));
+            _alerts = next;
+        }
+        if (!State.Config.Alerts) return;
+        foreach (var alert in fired)
+        {
+            var (title, text) = AlertEngine.Describe(alert, State.Overview(now), now);
+            _notify(title, text);
+        }
+    }
+
+    private AlertMemory LoadAlerts()
+    {
+        try { return _home.Read("alerts.json") is { } text && JsonSerializer.Deserialize<AlertMemory>(text, Json.Wire) is { Entries: not null } memory ? memory : AlertMemory.None; }
+        catch (JsonException) { return AlertMemory.None; }
+    }
+
+    private void Update(Func<AppState, AppState> change)
+    {
+        AppState before, after;
+        do
+        {
+            before = State;
+            after = change(before);
+        }
+        while (Interlocked.CompareExchange(ref _state, after, before) != before);
+        Changed?.Invoke();
+    }
+
+    private void Wake(string name)
+    {
+        if (_wakes.TryGetValue(name, out var wake)) wake.Writer.TryWrite(true);
+    }
+
+    private void Every(TimeSpan gap, Func<Task> work, string? wake = null)
+    {
+        var signal = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
+        if (wake is not null) _wakes[wake] = signal;
+        _ = Task.Run(async () =>
+        {
+            while (!_stop.IsCancellationRequested)
+            {
+                // 一个来源出意外不能拖垮其他的，下一轮再试
+                try { await work(); }
+                catch (Exception e) when (e is not OperationCanceledException) { _home.Write("last-error.txt", e.ToString()); }
+                using var pause = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+                pause.CancelAfter(gap);
+                try { await signal.Reader.ReadAsync(pause.Token); }
+                catch (OperationCanceledException) { /* 到点了 */ }
+            }
+        });
+    }
+
+    private static Task Do(Action work)
+    {
+        work();
+        return Task.CompletedTask;
+    }
+
+    private static bool IsNetwork(Exception e) => e is ApiException or HttpRequestException or TaskCanceledException or TimeoutException or JsonException or IOException;
+
+    private static string Lines(IEnumerable<Reading> readings) => string.Concat(readings.Select(r => JsonSerializer.Serialize(r, Json.Wire) + "\n"));
+}

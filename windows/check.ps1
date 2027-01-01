@@ -1,0 +1,183 @@
+# 在真的 Windows 上把余量跑一遍：界面、托盘、通知、单实例、退出，每一步截图。
+# 数据来自临时目录和两个假命令，不碰这台电脑上真的 Claude Code、Codex 和 Kiro。
+param([Parameter(Mandatory)][string]$Exe, [string]$Shots = 'shots')
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
+Add-Type @'
+using System; using System.Runtime.InteropServices; using System.Text;
+public static class W {
+  [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Rt, B; }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct DM { [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string n; public short v, dv, size, extra; public int fields, x, y, o, fo; public short c, d, yr, tt, co; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string f; public short lp; public int bpp, w, h, fl, fr, a, b2, c2, d2, e2, f2, g2, h2; }
+  [DllImport("user32", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, string t);
+  [DllImport("user32")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int ht, uint f);
+  [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("dwmapi")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out R r, int s);
+  [DllImport("user32", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettingsW(string d, int m, ref DM dm);
+  [DllImport("user32", CharSet = CharSet.Unicode)] public static extern int ChangeDisplaySettingsW(ref DM dm, int f);
+  [DllImport("user32")] public static extern bool SetProcessDPIAware();
+  public static int Resize(int w, int h) { var m = new DM(); m.size = (short)Marshal.SizeOf(typeof(DM)); EnumDisplaySettingsW(null, -1, ref m); m.w = w; m.h = h; m.fields = 0x180000; return ChangeDisplaySettingsW(ref m, 0); }
+}
+'@
+[void][W]::SetProcessDPIAware()
+"分辨率调整：$([W]::Resize(1920, 1080))，现在 $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
+$Shots = (New-Item -ItemType Directory -Force $Shots).FullName
+$Exe = (Resolve-Path $Exe).Path
+
+function Wait-For([scriptblock]$Test, [string]$What, [int]$Seconds = 40) {
+  $end = (Get-Date).AddSeconds($Seconds)
+  while ((Get-Date) -lt $end) { $r = & $Test; if ($r) { return $r }; Start-Sleep -Milliseconds 200 }
+  Save-Screen 'failed'
+  throw "等不到：$What"
+}
+function Save-Area([int]$x, [int]$y, [int]$w, [int]$h, [string]$Name) {
+  $bmp = [System.Drawing.Bitmap]::new($w, $h)
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.CopyFromScreen($x, $y, 0, 0, $bmp.Size)
+  $bmp.Save("$Shots\$Name.png"); $g.Dispose(); $bmp.Dispose()
+}
+function Save-Screen([string]$Name) { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; Save-Area 0 0 $b.Width $b.Height $Name }
+function Save-Window([IntPtr]$h, [string]$Name, [int]$Around = 0) {
+  Start-Sleep -Milliseconds 900
+  $r = [W+R]::new(); [void][W]::DwmGetWindowAttribute($h, 9, [ref]$r, 16)
+  Save-Area ($r.L - $Around) ($r.T - $Around) ($r.Rt - $r.L + 2 * $Around) ($r.B - $r.T + 2 * $Around) $Name
+  "$Name：$($r.Rt - $r.L) x $($r.B - $r.T)"
+}
+function Main-Window { $h = [W]::FindWindowW('WinUIDesktopWin32WindowClass', '余量'); if ($h -ne 0 -and [W]::IsWindowVisible($h)) { $h } }
+function Find-Element([IntPtr]$h, [string]$Name, $Type) {
+  $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
+  $c = [System.Windows.Automation.AndCondition]::new(
+    [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $Name),
+    [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $Type))
+  $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
+}
+$Types = [System.Windows.Automation.ControlType]
+function Select-Page([IntPtr]$h, [string]$Name) {
+  $item = Wait-For { Find-Element $h $Name $Types::ListItem } "导航里的 $Name"
+  $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+}
+function Press([IntPtr]$h, [string]$Name) {
+  $b = Wait-For { Find-Element $h $Name $Types::Button } "按钮 $Name"
+  $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+function Show-Texts([IntPtr]$h) {
+  $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
+  $c = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $Types::Text)
+  ($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $c) | ForEach-Object { $_.Current.Name } | Where-Object { $_.Trim() }) -join ' | '
+}
+
+# ---- 准备数据 ----
+$root = Join-Path ([IO.Path]::GetTempPath()) "yuliang-check-$PID"
+$data, $claude, $bin = "$root\.yuliang", "$root\.claude", "$root\bin"
+New-Item -ItemType Directory -Force $data, $claude, $bin, "$root\.codex" | Out-Null
+'{"model":"opus"}' | Set-Content "$claude\settings.json"
+$now = [DateTimeOffset]::UtcNow
+function At($minutes) { $now.AddMinutes($minutes).ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'") }
+$lines = @()
+foreach ($i in 12..0) { $lines += @{ provider = 'CLAUDE_CODE'; window = 'FIVE_HOUR'; observedAt = (At (-1 - $i * 5)); source = 'CLAUDE_STATUS_LINE'; usedPercent = 78 - 22 * $i * 5 / 60; resetsAt = (At 86) } }
+$lines += @{ provider = 'CLAUDE_CODE'; window = 'WEEK'; observedAt = (At -2400); source = 'CLAUDE_STATUS_LINE'; usedPercent = 20; resetsAt = (At 5900) }
+$lines += @{ provider = 'CLAUDE_CODE'; window = 'WEEK'; observedAt = (At -1); source = 'CLAUDE_STATUS_LINE'; usedPercent = 39; resetsAt = (At 5900) }
+$lines += @{ provider = 'OPENROUTER'; window = 'BALANCE'; observedAt = (At -6); source = 'OFFICIAL_API'; balance = 12.4; unit = 'USD' }
+$lines += @{ provider = 'DEEPSEEK'; window = 'BALANCE'; observedAt = (At -6); source = 'OFFICIAL_API'; balance = 36.8; unit = 'CNY' }
+[IO.File]::WriteAllLines("$data\history.jsonl", [string[]]($lines | ForEach-Object { $_ | ConvertTo-Json -Compress }))
+$reset = $now.AddMinutes(210).ToUnixTimeSeconds(); $weekly = $now.AddMinutes(4600).ToUnixTimeSeconds()
+@"
+require('readline').createInterface({input: process.stdin}).on('line', l => {
+  const m = JSON.parse(l);
+  if (m.id === 1) console.log(JSON.stringify({id: 1, result: {}}));
+  if (m.id === 2) console.log(JSON.stringify({id: 2, result: {rateLimits: {primary: {usedPercent: 12, windowDurationMins: 300, resetsAt: $reset}, secondary: {usedPercent: 36, windowDurationMins: 10080, resetsAt: $weekly}}}}));
+});
+"@ | Set-Content "$bin\codex.js"
+"console.log('(590.00 of 1,000 covered in plan)')" | Set-Content "$bin\kiro-cli.js"
+foreach ($n in 'codex', 'kiro-cli') { "@node `"%~dp0$n.js`" %*" | Set-Content -Encoding ascii "$bin\$n.cmd" }
+$env:YULIANG_HOME = $data; $env:CLAUDE_CONFIG_DIR = $claude; $env:CODEX_HOME = "$root\.codex"; $env:PATH = "$bin;$env:PATH"
+
+# ---- 启动 ----
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$app = Start-Process $Exe -PassThru
+$h = Wait-For { if ($app.HasExited) { throw "一启动就退出了：$($app.ExitCode) $(Get-Content "$data\last-error.txt" -ErrorAction Ignore)" }; Main-Window } '主窗口'
+"主窗口出现用了 $($clock.ElapsedMilliseconds) 毫秒"
+[void](Wait-For { Find-Element $h '概览' $Types::ListItem } '导航')
+[void](Wait-For { (Show-Texts $h) -match 'Kiro' } 'Codex 和 Kiro 的读数')
+Save-Window $h '1-概览-浅色'
+Show-Texts $h
+Select-Page $h '数据来源'
+[void](Wait-For { Find-Element $h '接入 Claude Code' $Types::Button } '接入按钮')
+Save-Window $h '2-数据来源-浅色'
+Press $h '接入 Claude Code'
+[void](Wait-For { Find-Element $h '断开 Claude Code' $Types::Button } '接入成功')
+Get-Content "$claude\settings.json"
+Select-Page $h '设置'
+Save-Window $h '3-设置-浅色'
+Show-Texts $h
+
+# ---- 深色、宽窗口、窄窗口 ----
+$box = Wait-For { Find-Element $h '应用主题' $Types::ComboBox } '主题下拉框'
+$box.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+Start-Sleep -Milliseconds 600
+Save-Window $h '4-主题下拉框'
+$dark = Wait-For { Find-Element $h '深色' $Types::ListItem } '深色选项'
+$dark.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+$box.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
+Save-Window $h '5-设置-深色'
+Select-Page $h '数据来源'
+Save-Window $h '6-数据来源-深色'
+Select-Page $h '概览'
+[void][W]::SetWindowPos($h, 0, 200, 80, 1240, 820, 4)
+Save-Window $h '7-概览-深色-宽'
+[void][W]::SetWindowPos($h, 0, 200, 80, 440, 860, 4)
+Save-Window $h '8-概览-深色-窄'
+
+# ---- 托盘 ----
+$tray = [W]::FindWindowW('YuliangTray', $null)
+if ($tray -eq 0) { throw '没有托盘窗口' }
+[void][W]::PostMessageW($tray, 0x8001, 0, 0x0400)
+$panel = Wait-For { $p = [W]::FindWindowW('WinUIDesktopWin32WindowClass', '余量面板'); if ($p -ne 0 -and [W]::IsWindowVisible($p)) { $p } } '托盘面板'
+Save-Window $panel '9-托盘面板-深色' 24
+Show-Texts $panel
+[void][W]::PostMessageW($tray, 0x8001, 0, 0x0400)
+[void](Wait-For { -not [W]::IsWindowVisible($panel) } '再点一次面板收起')
+Start-Sleep -Milliseconds 500
+[void][W]::PostMessageW($tray, 0x8001, (700 -shl 16) -bor 1500, 0x007B)
+Start-Sleep -Milliseconds 1200
+Save-Area 1180 440 420 320 '10-托盘菜单'
+[System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+
+# ---- 关掉窗口后还在托盘里，再次启动会回到同一个 ----
+[void][W]::PostMessageW($h, 0x0010, 0, 0)
+[void](Wait-For { -not (Main-Window) } '窗口关闭')
+Start-Sleep 2
+Save-Screen '11-关闭后的通知'
+if ($app.HasExited) { throw '关掉窗口后程序退出了' }
+$second = Start-Process $Exe -PassThru
+$h = Wait-For { Main-Window } '第二次启动把窗口叫回来'
+if (-not $second.WaitForExit(15000)) { throw '第二个实例没有退出' }
+Save-Window $h '12-重新打开'
+
+# ---- 用量涨到 96%，应该提醒 ----
+$status = '{"rate_limits":{"five_hour":{"used_percentage":96,"resets_at":' + $now.AddMinutes(86).ToUnixTimeSeconds() + '}}}'
+$command = (Get-Content "$claude\settings.json" -Raw | ConvertFrom-Json).statusLine.command
+"状态栏命令：$command"
+"状态栏显示：" + ($status | & 'C:\Program Files\Git\bin\bash.exe' -c $command)
+[void](Wait-For { (Show-Texts $h) -match '\b4%' } '界面跟着变成 4%')
+Start-Sleep 2
+Save-Screen '13-用量提醒'
+Save-Window $h '14-快用完'
+Get-Content "$data\alerts.json"
+
+# ---- 退出 ----
+"内存：{0:N0} MB" -f ((Get-Process -Id $app.Id).WorkingSet64 / 1MB)
+[void][W]::PostMessageW($tray, 0x8001, (700 -shl 16) -bor 1500, 0x007B)
+Start-Sleep -Milliseconds 800
+$quit = Wait-For { Find-Element ([System.Windows.Automation.AutomationElement]::RootElement.Current.NativeWindowHandle) '退出' $Types::MenuItem } '菜单里的退出'
+$quit.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+if (-not $app.WaitForExit(15000)) { throw '点了退出没有退出' }
+"退出码 $($app.ExitCode)"
+
+# ---- 卸载时还原 ----
+Start-Process $Exe '--uninstall' -Wait
+$after = Get-Content "$claude\settings.json" -Raw
+"还原后的 settings.json：$after"
+if ($after -match 'statusLine') { throw '状态栏没有还原' }
+if (Test-Path "$data\last-error.txt") { Get-Content "$data\last-error.txt"; throw '运行中出过错' }
+'全部通过'

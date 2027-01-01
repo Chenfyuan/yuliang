@@ -1,0 +1,4 @@
+# 把域名换成你自己的，Caddy 会自动申请证书
+quota.example.com {
+    reverse_proxy 127.0.0.1:8787
+}

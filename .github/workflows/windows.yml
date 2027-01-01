@@ -1,0 +1,60 @@
+name: windows
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ["windows/**", ".github/workflows/windows.yml"]
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: windows-latest }
+          # 这台是真的 Windows 11，不是服务器版
+          - { arch: arm64, os: windows-11-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: 发布
+        run: dotnet publish windows/Yuliang -c Release -r win-${{ matrix.arch }} -p:Platform=${{ matrix.arch }} -o windows/dist/${{ matrix.arch }}
+      - name: 测试
+        run: dotnet test windows/Yuliang.Core.Tests
+      - name: 实际运行并截图
+        timeout-minutes: 8
+        run: windows/check.ps1 -Exe windows/dist/${{ matrix.arch }}/Yuliang.exe -Shots shots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots-${{ matrix.arch }}
+          path: shots
+          if-no-files-found: ignore
+      - name: 做安装包
+        run: |
+          $iscc = (Get-Command iscc -ErrorAction Ignore).Source ?? 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          & $iscc /Qp /DArch=${{ matrix.arch }} windows/installer.iss
+          if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem windows/dist/*.exe | Format-Table Name, Length
+      - uses: actions/upload-artifact@v7
+        with:
+          name: setup-${{ matrix.arch }}
+          path: windows/dist/*.exe

@@ -1,0 +1,25 @@
+# /etc/systemd/system/yuliang-server.service
+[Unit]
+Description=Yuliang quota server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=yuliang
+Group=yuliang
+StateDirectory=yuliang
+Environment=YULIANG_DATA=/var/lib/yuliang
+# 只在本机监听，外面由 Caddy 或 Tailscale 转发。改成 Tailscale 地址也可以。
+Environment=YULIANG_HOST=127.0.0.1
+Environment=YULIANG_PORT=8787
+# 可选：OPENROUTER_API_KEY、DEEPSEEK_API_KEY 写在这个文件里，权限设成 600
+EnvironmentFile=-/etc/yuliang-server.env
+Environment=JAVA_OPTS=-Xmx128m
+ExecStart=/opt/yuliang-server/bin/yuliang-server serve
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">余量</string>
+    <string name="widget_tightest">最紧张的工具</string>
+    <string name="widget_tightest_note">显示最先用完的那个工具，几点用完、还剩多少</string>
+    <string name="widget_all">全部工具</string>
+    <string name="widget_all_note">每个工具一行，剩余百分比和重置时间</string>
+</resources>
