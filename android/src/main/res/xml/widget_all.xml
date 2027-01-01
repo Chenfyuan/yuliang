@@ -6,6 +6,7 @@
     android:minHeight="250dp"
     android:minResizeWidth="250dp"
     android:minResizeHeight="180dp"
+    android:previewImage="@drawable/preview_all"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="4"
     android:targetCellHeight="4"

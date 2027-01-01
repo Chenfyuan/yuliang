@@ -196,14 +196,24 @@ internal fun Ahead(g: Glimpse) {
         Say(q.hero, fit(q.hero, 26, size.width.value - 36, 18), p.text, FontWeight.Medium)
         Spacer(GlanceModifier.defaultWeight())
         // 一行 21，标题占去 52；放不下的不画半截
-        val rows = ((size.height.value - 30 - 54) / 21).toInt().coerceIn(1, g.board.lanes.size)
-        val label = if (size.width < 260.dp) 76 else 92
-        val busy = g.board.lanes.filter { it.stretches.size > 1 }
-        val lanes = g.board.lanes.filter { it in busy.take(rows) || it in (g.board.lanes - busy.toSet()).take((rows - busy.size).coerceAtLeast(0)) }
-        Row(GlanceModifier.fillMaxWidth().semantics { contentDescription = g.board.lanes.joinToString { it.spoken } }, verticalAlignment = Alignment.CenterVertically) {
-            Column(GlanceModifier.width(label.dp)) { lanes.forEach { Box(GlanceModifier.height(21.dp), Alignment.CenterStart) { Say(it.name, 12, p.text) } } }
-            Lanes(lanes, g.board.ticks, size.width.value.toInt() - 36 - label, 21, p)
-        }
+        val spare = size.height.value - 30 - 54
+        val rows = (spare / 21).toInt().coerceIn(1, g.board.lanes.size)
+        Axis(g, rows, hours = spare - rows * 21 > 30)
+    }
+}
+
+/** 接下来 6 小时，一个账户一条线。放不下时先写中间会断的。 */
+@Composable
+private fun Axis(g: Glimpse, rows: Int, hours: Boolean) {
+    val p = paint(g.wall)
+    val across = LocalSize.current.width.value.toInt() - 36
+    val label = if (across < 224) 76 else 92
+    val busy = g.board.lanes.filter { it.stretches.size > 1 }
+    val lanes = g.board.lanes.filter { it in busy.take(rows) || it in (g.board.lanes - busy.toSet()).take((rows - busy.size).coerceAtLeast(0)) }
+    if (hours) Row(GlanceModifier.height(18.dp)) { Spacer(GlanceModifier.width(label.dp)); Hours(g.say[A.NOW], g.board.ticks, across - label, p) }
+    Row(GlanceModifier.fillMaxWidth().semantics { contentDescription = g.board.lanes.joinToString { it.spoken } }, verticalAlignment = Alignment.CenterVertically) {
+        Column(GlanceModifier.width(label.dp)) { lanes.forEach { Box(GlanceModifier.height(21.dp), Alignment.CenterStart) { Say(it.name, 12, p.text) } } }
+        Lanes(lanes, g.board.ticks, across - label, 21, p)
     }
 }
 
@@ -259,14 +269,18 @@ internal fun All(g: Glimpse) {
     Column(GlanceModifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)) {
         Say(g.board.head.rough, fit(g.board.head.rough, 17, across, 13), p.text, FontWeight.Medium)
         Say(g.board.head.detail, 13, p.text2, lines = if (two) 2 else 1)
+        // 拉得够高就把时间线也画上，不留一大块空白
+        val lanes = g.board.lanes.size
+        if (lanes > 0 && room - minOf(rows, g.board.quotas.size) * 50 > lanes * 21 + 18 + 24) { Spacer(GlanceModifier.height(14.dp)); Axis(g, lanes, hours = true) }
         Spacer(GlanceModifier.defaultWeight())
         g.board.quotas.take(rows).forEach { a ->
             val q = a.main!!
+            val right = maxOf(wide(q.percent, 19), if (narrow) 0f else wide(if (a.faded) q.resets else q.fate, 13))
             Row(GlanceModifier.fillMaxWidth().height(50.dp).opens(a.id), verticalAlignment = Alignment.CenterVertically) {
                 Ring(q.left, 32, 2.6f, p, p.of(q.mood, a.faded)) { Glyph(a.glyph, 14, if (a.faded) p.text3 else p.text) }
                 Spacer(GlanceModifier.width(13.dp))
                 Column(GlanceModifier.defaultWeight()) {
-                    Say(a.title, 15, if (a.faded) p.text2 else p.text, FontWeight.Medium)
+                    Say(if (wide(a.title, 15) > across - 32 - 13 - 8 - right) a.short ?: a.title else a.title, 15, if (a.faded) p.text2 else p.text, FontWeight.Medium)
                     if (narrow) Fate(a, q, p) else Say(a.note, 13, p.text2)
                 }
                 Spacer(GlanceModifier.width(8.dp))

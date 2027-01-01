@@ -82,7 +82,9 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalWording provides say) {
                 YuanqueTheme(dark, s.settings.wallpaper) {
                     val now by clock()
-                    val stack = rememberNavBackStack(Home)
+                    // 从二维码、通知或小组件点进来的，一打开就在那一页，不先闪一下首页
+                    val first = remember { asked.value.also { asked.value = null } }
+                    val stack = rememberNavBackStack(*listOfNotNull(Home, first.takeIf { it != Home }).toTypedArray())
                     Shell(remember(s, now, blocked.value) { Scene(s, maker, now, version, blocked.value, tongue) }, model, stack)
                     LaunchedEffect(asked.value) {
                         val key = asked.value ?: return@LaunchedEffect

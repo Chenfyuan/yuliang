@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 添加小组件时看到的样子。安卓 15 起用真的排版代替，见 Widgets.kt 的 providePreview；这里只画形状，不写数字 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="160dp" android:height="160dp" android:viewportWidth="160" android:viewportHeight="160">
+    <path android:fillColor="@color/wall_card" android:pathData="M26,0h108a26,26 0 0 1 26,26v108a26,26 0 0 1 -26,26h-108a26,26 0 0 1 -26,-26v-108a26,26 0 0 1 26,-26z" />
+    <path android:strokeColor="@color/wall_track" android:strokeWidth="7" android:pathData="M80,30a32,32 0 1 1 -0.01,0z" />
+    <path android:strokeColor="@color/wall_accent" android:strokeWidth="7" android:strokeLineCap="round" android:pathData="M80,30A32,32 0 1 1 48.57,68.0" />
+    <path android:fillColor="@color/wall_text" android:pathData="M51,108h58a5,5 0 0 1 5,5v0a5,5 0 0 1 -5,5h-58a5,5 0 0 1 -5,-5v-0a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/wall_track" android:pathData="M59.5,126h41.0a3.5,3.5 0 0 1 3.5,3.5v0.0a3.5,3.5 0 0 1 -3.5,3.5h-41.0a3.5,3.5 0 0 1 -3.5,-3.5v-0.0a3.5,3.5 0 0 1 3.5,-3.5z" />
+</vector>
