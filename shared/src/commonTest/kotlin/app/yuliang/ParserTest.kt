@@ -9,6 +9,8 @@ import app.yuliang.parse.Balances
 import app.yuliang.parse.ClaudeStatusLine
 import app.yuliang.parse.ClaudeUsage
 import app.yuliang.parse.Codex
+import app.yuliang.parse.Copilot
+import app.yuliang.parse.Grok
 import app.yuliang.parse.KiroUsage
 import app.yuliang.parse.Plans
 import app.yuliang.parse.Region
@@ -138,5 +140,29 @@ class ParserTest {
         assertNull(Plans.ofClaude("broken"))
         assertEquals("Plus", Plans.ofCodex("""{"id":2,"result":{"rateLimits":{"planType":"plus","primary":{"usedPercent":1}}}}"""))
         assertNull(Plans.ofCodex("""{"id":2,"result":{}}"""))
+    }
+
+    /** 样例抄自 docs/功能清单.md，登录后的数字没用真账号试过。 */
+    @Test fun grok() {
+        val line = """{"status":"ok","plan":"Pro","period":"weekly","usedPercent":42.5,"resetsAt":"2026-06-08T00:00:00Z","payAsYouGo":{"mode":"disabled"},"partialFailure":null}"""
+        val (readings, plan) = Grok.parse(line, NOW)!!
+        assertEquals(Triple(WEEK, 42.5, Instant.parse("2026-06-08T00:00:00Z")), readings.single().let { Triple(it.window, it.usedPercent, it.resetsAt) })
+        assertEquals("Pro", plan)
+        assertEquals(WindowKind.MONTH, Grok.parse(line.replace("weekly", "monthly"), NOW)!!.first.single().window)
+        for (bad in listOf(line.replace("\"ok\"", "\"error\""), line.replace("weekly", "daily"), line.replace("\"partialFailure\":null", "\"partialFailure\":{\"x\":1}"))) assertTrue(Grok.parse(bad, NOW)!!.first.isEmpty(), bad)
+        assertNull(Grok.parse("error: unrecognized subcommand 'usage'", NOW))
+        assertEquals(listOf(true, true, false, false), listOf("grok 2.0.1", "grok version 2.13.0 (abc)", "1.9.3", "hello").map(Grok::canTellUsage))
+        assertTrue(Grok.isUnknownCommand("error: unrecognized subcommand 'usage'") && Grok.isSignedOut("You are not logged in. Run `grok login`."))
+    }
+
+    @Test fun copilot() {
+        val reply = """{"jsonrpc":"2.0","id":1,"result":{"quotaSnapshots":{"chat":{"isUnlimitedEntitlement":true},"premium_interactions":{"isUnlimitedEntitlement":false,"entitlementRequests":300,"usedRequests":75,"remainingPercentage":75,"overage":0,"resetDate":"2027-02-01T00:00:00Z"}}}}"""
+        val r = Copilot.parse(reply, NOW).single()
+        assertEquals(listOf(25.0, 75.0, 300.0), listOf(r.usedPercent, r.used, r.limit))
+        assertEquals(WindowKind.MONTH to "requests", r.window to r.unit)
+        assertTrue(Copilot.parse(reply.replace("\"isUnlimitedEntitlement\":false", "\"isUnlimitedEntitlement\":true"), NOW).isEmpty())
+        assertTrue(Copilot.parse(reply.replace(":300", ":-1"), NOW).isEmpty())
+        val signedOut = """{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Request account.getQuota failed with message: Not authenticated"}}"""
+        assertTrue(Copilot.isReply(signedOut) && Copilot.isSignedOut(signedOut) && !Copilot.isSignedOut(reply))
     }
 }

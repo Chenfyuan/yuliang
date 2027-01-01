@@ -89,6 +89,10 @@ class Book(data: BookData = BookData()) {
         if (items.isNotEmpty()) gone[id] = RanOut.join(gone[id].orEmpty() + items)
     }
 
+    /** 最近一次读到的时间。 */
+    fun lastSeen(id: String): Instant? = histories[id]?.latest?.maxOfOrNull { it.observedAt }
+    fun ranOutCount(id: String): Int = gone[id]?.size ?: 0
+
     internal fun readings(id: String): List<Reading> = histories[id]?.all.orEmpty()
     internal fun spends(id: String): Map<Instant, Long> = spends[id].orEmpty()
     internal fun ranOut(id: String): List<RanOut> = gone[id].orEmpty()
