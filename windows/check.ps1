@@ -59,7 +59,7 @@ function Select-Page([IntPtr]$h, [string]$Name) {
 }
 # 窄窗口里导航收起来了，先点菜单按钮
 function Select-Page-Narrow([IntPtr]$h, [string]$Name) {
-  Press $h '打开导航'
+  Press $h '切换导航'
   Select-Page $h $Name
   Start-Sleep -Milliseconds 500
 }

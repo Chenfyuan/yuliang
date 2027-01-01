@@ -157,6 +157,48 @@ public sealed class HostTests : IDisposable
         Assert.False(File.Exists(_home.File("claude-status.Ubuntu.json")));
     }
 
+    /// <summary>在真的 WSL 里走一遍。要先装好一个发行版，把名字放进 YULIANG_TEST_WSL。</summary>
+    [Fact]
+    public async Task WorksWithRealWsl()
+    {
+        if (Environment.GetEnvironmentVariable("YULIANG_TEST_WSL") is not { Length: > 0 } distro) return;
+        var wsl = new Wsl();
+        Assert.Contains(distro, wsl.Installed());
+        // 有进程在跑，才算正在运行
+        using var awake = Commands.Start(new Launch(Path.Combine(Environment.SystemDirectory, "wsl.exe"), "-d", distro, "-e", "sleep", "120").With())!;
+        try
+        {
+            await Until(() => wsl.Running().Result.Contains(distro), "发行版运行起来");
+            const string codex = """
+                #!/bin/sh
+                while read -r line; do case "$line" in
+                  *'"id":1'*) echo '{"id":1,"result":{}}';;
+                  *'"id":2'*) echo '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":12,"windowDurationMins":300,"resetsAt":1799999999}}}}';;
+                esac; done
+                """;
+            var ready = await wsl.Sh(distro, "mkdir -p \"$HOME/.claude\" /usr/local/bin && cat > /usr/local/bin/codex && chmod 755 /usr/local/bin/codex", codex.Replace("\r\n", "\n"));
+            Assert.Equal((0, ""), (ready!.Code, ready.Err));
+
+            var setup = new WslClaudeSetup(_home, wsl, distro);
+            Assert.Equal(ClaudeState.Ready, await setup.State());
+            await setup.Connect();
+            Assert.Equal(ClaudeState.Connected, await setup.State());
+            var settings = (await wsl.Sh(distro, "cat \"$HOME/.claude/settings.json\""))!.Out;
+            var shown = await wsl.Sh(distro, (string)JsonNode.Parse(settings)!["statusLine"]!["command"]!, Input);
+            Assert.Equal(("5 小时剩 22%  每周剩 61%", ""), (shown!.Out.Trim(), shown.Err));
+            Assert.Equal([78.4, 39.0], new ClaudeCollector(_home).Poll().Select(r => r.UsedPercent!.Value));
+            await setup.Disconnect();
+            Assert.DoesNotContain("statusLine", (await wsl.Sh(distro, "cat \"$HOME/.claude/settings.json\""))!.Out);
+
+            Assert.Equal(distro, (await wsl.Find("codex"))?.Distro);
+            Assert.Null(await wsl.Find("no-such-command"));
+            var answer = await new CodexCollector(wsl, Path.Combine(_root, ".codex")).Ask();
+            Assert.Null(answer.Problem);
+            Assert.Equal(12, answer.Readings.Single().UsedPercent);
+        }
+        finally { Commands.Kill(awake); }
+    }
+
     [Fact]
     public void CodexTakesNewestRecordAcrossSessions()
     {

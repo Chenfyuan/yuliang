@@ -25,6 +25,14 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
+      - name: 装一个很小的 Linux，用来测 WSL 里的工具
+        run: |
+          $base = 'https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/x86_64'
+          $file = ((Invoke-WebRequest "$base/latest-releases.yaml").Content | ForEach-Object { if ($_ -is [byte[]]) { [Text.Encoding]::UTF8.GetString($_) } else { $_ } }) -split "`n" | Select-String 'file: (alpine-minirootfs-[\d.]+-x86_64\.tar\.gz)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Select-Object -First 1
+          Invoke-WebRequest "$base/$file" -OutFile "$env:RUNNER_TEMP\alpine.tar.gz"
+          wsl.exe --import YuliangTest "$env:RUNNER_TEMP\alpine" "$env:RUNNER_TEMP\alpine.tar.gz" --version 1
+          if ($LASTEXITCODE) { exit 1 }
+          "YULIANG_TEST_WSL=YuliangTest" >> $env:GITHUB_ENV
       - run: dotnet test windows/Yuliang.Core.Tests
 
   build:
