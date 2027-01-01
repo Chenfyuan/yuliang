@@ -10,7 +10,7 @@ public sealed partial class OverviewPage : Page
 
     public Dashboard Board { get; } = App.Current.Dashboard;
 
-    private static Visibility Not(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
+    private Visibility Not(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
 
     private void OnRefresh(object sender, RoutedEventArgs e) => App.Current.Engine.Refresh();
 
