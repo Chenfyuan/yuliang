@@ -21,7 +21,7 @@ struct Request: Equatable {
         guard first.count == 3, first[2].hasPrefix("HTTP/1."), let url = URLComponents(string: String(first[1])) else { return .bad }
         var request = Request(method: String(first[0]), path: url.path)
         for item in url.queryItems ?? [] { request.query[item.name] = item.value }
-        var length = 0
+        var length = 0, isChunked = false
         for line in lines.dropFirst() {
             guard let colon = line.firstIndex(of: ":") else { return .bad }
             let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
@@ -29,15 +29,42 @@ struct Request: Equatable {
             case "content-length":
                 guard let n = Int(value), n >= 0, n <= limit else { return .bad }
                 length = n
-            case "transfer-encoding": return .bad
+            case "transfer-encoding":
+                guard value.lowercased() == "chunked" else { return .bad }
+                isChunked = true
             case "authorization": if value.lowercased().hasPrefix("bearer ") { request.token = value.dropFirst(7).trimmingCharacters(in: .whitespaces) }
             default: break
             }
         }
         let body = data[end.upperBound...]
+        if isChunked {
+            switch chunks(body) {
+            case .bad: return .bad
+            case .more: return .more
+            case let .done(whole): request.body = whole
+            }
+            return .done(request)
+        }
         guard body.count >= length else { return .more }
         request.body = Data(body.prefix(length))
         return .done(request)
+    }
+
+    private enum Chunks { case more, bad, done(Data) }
+
+    /// 分段发来的内容拼起来。
+    private static func chunks(_ sent: Data) -> Chunks {
+        var rest = sent, whole = Data()
+        while let line = rest.range(of: Data("\r\n".utf8)) {
+            let size = String(decoding: rest[..<line.lowerBound], as: UTF8.self).prefix { $0 != ";" }.trimmingCharacters(in: .whitespaces)
+            guard let length = Int(size, radix: 16), (0 ... limit).contains(length), whole.count + length <= limit else { return .bad }
+            if length == 0 { return .done(whole) }
+            guard rest.distance(from: line.upperBound, to: rest.endIndex) >= length + 2 else { return .more }
+            let end = line.upperBound + length
+            whole += rest[line.upperBound ..< end]
+            rest = rest[(end + 2)...]
+        }
+        return rest.count > 1024 ? .bad : .more
     }
 }
 

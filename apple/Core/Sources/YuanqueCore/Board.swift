@@ -198,11 +198,11 @@ extension Trend {
             let from = now - (kind == .fiveHour ? 12 * .hour : 7 * .day)
             let points = Trend.points(state.readings.filter { card.group.ids.contains($0.account) && $0.window == kind }, from: from, now: now)
             guard points.count > 2, let first = points.first, let last = points.last else { return nil }
-            let span = kind == .fiveHour ? L("过去 12 小时") : L("过去 7 天")
+            let quota = Format.capital(kind.quota)
             self.points = points
-            title = Format.join(kind.quota, span)
+            title = kind == .fiveHour ? L("\(quota)，过去 12 小时") : L("\(quota)，过去 7 天")
             ticks = Trend.ticks(from: from, now: now, zone: zone)
-            spoken = L("\(title)，从 \(Format.percent(first.left))% 到现在的 \(Format.percent(last.left))%")
+            spoken = L("\(title)的走势，从 \(Format.percent(first.left))% 到现在的 \(Format.percent(last.left))%")
         }
     }
 }

@@ -67,7 +67,7 @@ public struct UsageReport: Equatable, Sendable {
                 let date = day.add(d, to: first)
                 let isToday = d == range.days - 1
                 let label = isToday ? L("今天") : range == .week ? day.weekday(date) : (range.days - 1 - d) % 5 == 0 ? day.slash(date) : ""
-                return Bar(id: d, label: label, title: isToday ? L("今天") : Language.isChinese ? "\(day.date(date))，\(day.weekday(date))" : "\(day.weekday(date)), \(day.date(date))", parts: parts { of, _ in of == d })
+                return Bar(id: d, label: label, title: isToday ? L("今天") : Format.join(day.date(date), day.weekday(date)), parts: parts { of, _ in of == d })
             }
         total = items.reduce(0) { $0 + $1.tokens }
         dailyAverage = total / range.days
@@ -125,7 +125,7 @@ public struct RanOutSummary: Equatable, Sendable {
         } else if accounts.count == 1, Set(times.map(\.window)).count == 1 {
             note = L("都是 \(times[0].key.title) 的\(times[0].window.inlineQuota)")
         } else {
-            note = accounts.sorted { ($0.value.count, $1.key.title) > ($1.value.count, $0.key.title) }.map { L("\($0.key.title) \($0.value.count) 次") }.joined(separator: Language.isChinese ? "，" : ", ")
+            note = Format.join(accounts.sorted { ($0.value.count, $1.key.title) > ($1.value.count, $0.key.title) }.map { L("\($0.key.title) \(L("\($0.value.count) 次"))", "usage.each") })
         }
     }
 }

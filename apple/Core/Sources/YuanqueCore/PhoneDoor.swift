@@ -56,10 +56,11 @@ public struct PairedPhone: Codable, Equatable, Sendable, Identifiable {
         default: break
         }
         guard let token = request.token, let place = phones.firstIndex(where: { $0.hash == Self.hash(token) }) else { return Reply(status: 401) }
-        // 每分钟来一次，不用每次都写盘
-        let isLong = phones[place].seenAt.map { now.timeIntervalSince($0) > 10 * .minute } ?? true
-        phones[place].seenAt = now
-        if isLong { save() }
+        // 手机开着时每分钟来一次，不用每次都写盘
+        if phones[place].seenAt.map({ now.timeIntervalSince($0) >= 5 * .minute }) ?? true {
+            phones[place].seenAt = now
+            save()
+        }
         switch (request.method, request.path) {
         case ("GET", "/v2/state"): return Reply(status: 200, body: state(after: request.query["after"], now))
         // 手机只能看
@@ -69,9 +70,12 @@ public struct PairedPhone: Codable, Equatable, Sendable, Identifiable {
     }
 
     private func claim(_ body: Data, _ now: Date) -> Reply {
-        struct Claim: Decodable { let code: String, name: String, os: String }
+        struct Claim: Decodable { let code: String, name: String, os: String? }
         guard let claim = Wire.decode(Claim.self, from: body) else { return Reply(status: 400) }
-        guard let code, code.until > now, misses < 5, claim.code.uppercased() == code.text else {
+        let name = String(String(claim.name.filter { !$0.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) } }).trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+        guard !name.isEmpty else { return Reply(status: 400) }
+        // 码里的空格和短横不算，大小写都行
+        guard let code, code.until > now, claim.code.uppercased().filter({ $0.isASCII && ($0.isLetter || $0.isNumber) }) == code.text else {
             misses += 1
             if misses >= 5 { self.code = nil }
             return Reply(status: 410)
@@ -79,8 +83,7 @@ public struct PairedPhone: Codable, Equatable, Sendable, Identifiable {
         struct Token: Encodable { let token: String, `for` = "phone" }
         let token = "yq_" + SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }.base64EncodedString().replacing("+", with: "-").replacing("/", with: "_").replacing("=", with: "")
         self.code = nil
-        let name = String(claim.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
-        phones.append(PairedPhone(id: Account.newID(), name: name.isEmpty ? claim.os : name, os: claim.os, hash: Self.hash(token), seenAt: now))
+        phones.append(PairedPhone(id: Account.newID(), name: name, os: String((claim.os ?? "").prefix(60)), hash: Self.hash(token), seenAt: now))
         save()
         return Reply(status: 200, body: Wire.encode(Token(token: token)))
     }
@@ -104,7 +107,8 @@ public struct PairedPhone: Codable, Equatable, Sendable, Identifiable {
                                  readings: state.readings.filter { own.contains($0.account) && $0.source != .sample && $0.observedAt > from },
                                  // 日志隔一会儿才数一次，往前两天的都可能变
                                  usage: store.spends.filter { own.contains($0.account) && $0.hour > (from == .distantPast ? from : from - 2 * .day) },
-                                 ranOut: state.ranOut.filter { own.contains($0.account) && $0.at > from }))
+                                 // 一个月也没几条，每次都给全
+                                 ranOut: state.ranOut.filter { own.contains($0.account) }))
     }
 
     private func save() { try? store.folder.write("phones.json", Wire.encode(phones)) }

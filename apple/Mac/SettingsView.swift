@@ -59,15 +59,25 @@ private struct SyncTab: View {
     @State private var busy = false
     @State private var link: PairLink?
     @State private var shows = false
+    /// 刚打开开关，等开好了就把码拿出来。
+    @State private var opening = false
     @State private var removing: PairedPhone?
 
     var body: some View {
         Form {
-            phones
-            if let end = desk.store.state.config.ends.first { connected(end) } else { connect }
+            if let end = desk.store.state.config.ends.first {
+                remote(end)
+                connected(end)
+            } else {
+                phones
+                connect
+            }
         }
         .formStyle(.grouped).fixedSize(horizontal: false, vertical: true)
         .sheet(item: Binding { link.map(Code.init) } set: { link = $0?.link }) { PairSheet(link: $0.link) }
+        .onChange(of: desk.porter.port) { _, port in
+            if opening, port != nil { (opening, shows) = (false, true) }
+        }
         .sheet(isPresented: $shows) { LocalPairSheet().environment(desk) }
         .confirmationDialog(removing.map { L("断开“\($0.name)”？") } ?? "", isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } }, presenting: removing) { phone in
             Button(L("断开"), role: .destructive) { desk.porter.door.remove(phone.id) }
@@ -77,13 +87,16 @@ private struct SyncTab: View {
     private var phones: some View {
         let porter = desk.porter, door = porter.door, isOn = desk.store.state.config.sharing
         return Section {
-            Toggle(isOn: Binding { isOn } set: { on in desk.configure { $0.sharing = on } }) {
+            Toggle(isOn: Binding { isOn } set: { on in
+                opening = on && door.phones.isEmpty
+                desk.configure { $0.sharing = on }
+            }) {
                 Text(L("同步到手机"))
                 Text(isOn ? L("这台电脑正在让局域网里配对过的手机读额度。") : L("打开后，连着同一个 Wi-Fi 的手机扫码就能看到这台电脑的额度"))
             }
             if let problem = porter.problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Color.caution) }
             if porter.port != nil {
-                LabeledContent(L("再连一部手机")) { Button(L("显示二维码")) { shows = true } }
+                LabeledContent(door.phones.isEmpty ? L("还没有手机连上") : L("再连一部手机")) { Button(L("显示二维码")) { shows = true } }
                 ForEach(door.phones) { phone in
                     LabeledContent {
                         Button(L("断开")) { removing = phone }
@@ -103,6 +116,20 @@ private struct SyncTab: View {
         var id: String { link.code }
     }
 
+    /// 有自己的后端时手机直接连后端，这台 Mac 不用听，也就没有开关。
+    private func remote(_ end: End) -> some View {
+        Section {
+            LabeledContent {
+                Button(L("显示二维码")) {
+                    Task { do { link = try await desk.store.invite(end.id) } catch { desk.failure = Http.explain(error) } }
+                }
+            } label: {
+                Text(L("同步到手机"))
+                Text(L("手机会连你自己的后端，不在家也能看。"))
+            }
+        }
+    }
+
     private func connected(_ end: End) -> some View {
         let status = desk.store.ends[end.id]
         return Section(L("自己的后端")) {
@@ -110,11 +137,6 @@ private struct SyncTab: View {
                 Text(status?.problem ?? status?.okAt.map { L("已同步，\(Format.ago($0, now: desk.board.now))") } ?? L("正在同步")).foregroundStyle(status?.problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.caution))
             }
             LabeledContent(L("地址")) { Text(end.addresses.first?.absoluteString ?? "").textSelection(.enabled) }
-            LabeledContent(L("同步到手机")) {
-                Button(L("显示二维码")) {
-                    Task { do { link = try await desk.store.invite(end.id) } catch { desk.failure = Http.explain(error) } }
-                }
-            }
             Button(L("断开"), role: .destructive) { desk.store.disconnect(end.id) }
         }
     }

@@ -19,9 +19,9 @@ import YuanqueCore
 
     public init(_ store: Store) { (self.store, door) = (store, PhoneDoor(store)) }
 
-    /// 照设置里的开关来。
+    /// 照设置里的开关来。有自己的后端时手机直接连后端，这台电脑不用听。
     public func follow() {
-        if store.state.config.sharing { if listener == nil { start(store.state.config.port ?? Self.usual) } } else { stop() }
+        if store.state.config.sharing, store.state.config.ends.isEmpty { if listener == nil { start(store.state.config.port ?? Self.usual) } } else { stop() }
     }
 
     /// 端口被占了就让系统挑一个空着的，记下来以后一直用，免得手机找不到。
@@ -89,7 +89,7 @@ import YuanqueCore
         }
     }
 
-    /// 手机可以从哪些地址找到这台电脑：局域网和 Tailscale 的 IP，再加上换了 IP 也不变的 .local 名字。
+    /// 手机可以试的地址，最可能通的在前：局域网的 IP、Tailscale 的 IP，最后是换了 IP 也不变的 .local 名字。
     public var addresses: [URL] {
         guard let port else { return [] }
         let local = (SCDynamicStoreCopyLocalHostName(nil) as String?).map { "\($0).local" }
@@ -103,16 +103,24 @@ import YuanqueCore
         var first: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&first) == 0 else { return [] }
         defer { freeifaddrs(first) }
-        var found: [(name: String, ip: String)] = []
+        let reachable = routed()
+        var found: [(rank: Int, name: String, ip: String)] = []
         for entry in sequence(first: first, next: { $0?.pointee.ifa_next }) {
             guard let entry = entry?.pointee, let address = entry.ifa_addr, address.pointee.sa_family == UInt8(AF_INET), entry.ifa_flags & UInt32(IFF_UP) != 0, entry.ifa_flags & UInt32(IFF_LOOPBACK) == 0 else { continue }
             var text = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             guard getnameinfo(address, socklen_t(address.pointee.sa_len), &text, socklen_t(text.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
             let ip = String(decoding: text.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self), name = String(cString: entry.ifa_name)
-            // 虚拟机和容器的网段手机到不了
-            if Address.check("http://\(ip)").url != nil, !ip.hasPrefix("169.254."), name.hasPrefix("en") || name.hasPrefix("utun") { found.append((name, ip)) }
+            // 没有网关的多半是虚拟机和容器自己的网，手机到不了
+            let parts = ip.split(separator: ".").compactMap { Int($0) }, isTail = parts.count == 4 && parts[0] == 100 && (64 ... 127).contains(parts[1])
+            if isTail || (Address.check("http://\(ip)").url != nil && reachable.contains(name)) { found.append((isTail ? 1 : 0, name, ip)) }
         }
-        return found.sorted { $0.name < $1.name }.map(\.ip)
+        return found.sorted { ($0.rank, $0.name) < ($1.rank, $1.name) }.map(\.ip)
+    }
+
+    /// 有网关的网卡。
+    private static func routed() -> Set<String> {
+        let services = SCDynamicStoreCopyMultiple(nil, nil, ["State:/Network/Service/[^/]+/IPv4"] as CFArray) as? [String: [String: Any]] ?? [:]
+        return Set(services.values.filter { $0["Router"] != nil }.compactMap { $0["InterfaceName"] as? String })
     }
 }
 #endif

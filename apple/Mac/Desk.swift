@@ -85,6 +85,8 @@ import YuanqueHost
             pending = false
             compute()
             engine.arrange()
+            // 连上或断开自己的后端，也会改要不要听
+            if !options.bool(forKey: "offline") { porter.follow() }
         }
     }
 

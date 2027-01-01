@@ -198,14 +198,17 @@ public enum KiroUsage {
 public enum GrokUsage {
     /// 报告不完整或者状态不对时返回 nil。
     public static func parse(_ output: String, _ account: String, at: Date) -> [Reading]? {
-        let line = Loose(output)
+        let line = report(output)
         guard line["status"].text == "ok", !line["partialFailure"].exists else { return nil }
         let kind: WindowKind? = ["weekly": .week, "monthly": .month][line["period"].text ?? ""]
         guard let kind, let used = line["usedPercent"].number else { return [] }
         return [Reading(account, kind, at: at, from: .officialApi, usedPercent: percent(used), resetsAt: line["resetsAt"].instant)]
     }
 
-    public static func plan(_ output: String) -> String? { Plans.name(Loose(output)["plan"].text) }
+    public static func plan(_ output: String) -> String? { Plans.name(report(output)["plan"].text) }
+
+    /// 前面可能多几行说明。
+    private static func report(_ output: String) -> Loose { Loose(output.split(whereSeparator: \.isNewline).drop { !$0.hasPrefix("{") }.joined(separator: "\n")) }
 }
 
 /// GitHub Copilot 官方程序回的 account.getQuota，只看 premium_interactions。
@@ -233,7 +236,7 @@ public enum KeyReplies {
         switch provider {
         case .miniMax:
             let code = root["base_resp"]["status_code"].number
-            if code == 1003 || code == 1016 { throw ApiError(401, L("Key 不对")) }
+            if [1003, 1004, 1016].contains(code) { throw ApiError(401, L("Key 不对")) }
             guard code == 0 else { throw ApiError(0, L("返回的内容认不出来")) }
             let plan = root["model_remains"].items?.first { $0["model_name"].text == "general" } ?? root["model_remains"].items?.first
             return [("current_interval", "end_time", WindowKind.fiveHour), ("current_weekly", "weekly_end_time", .week)].compactMap { name, end, kind in
@@ -241,7 +244,9 @@ public enum KeyReplies {
                 let share: Double? = if status == 2 { 100 } else if let used = row["\(name)_used_percent"].number, let total = row["\(name)_total_percent"].number, total > 0 { used / total * 100 } else { nil }
                 return share.map { Reading(account, kind, at: at, from: .officialApi, usedPercent: percent($0), resetsAt: row[end].number.flatMap { $0 > 0 ? Date(timeIntervalSince1970: $0 / 1000) : nil }) }
             }
-        case .moonshot: return money(root["data"]["available_balance"].number, region == .global ? "USD" : "CNY")
+        case .moonshot:
+            guard root["code"].number == 0 else { throw ApiError(0, L("返回的内容认不出来")) }
+            return money(root["data"]["available_balance"].number, region == .global ? "USD" : "CNY")
         case .siliconFlow: return money(root["data"]["totalBalance"].number, region == .global ? "USD" : "CNY")
         // Key 没设上限时 limit_remaining 是 null，这时没有余额可显示
         case .openRouter: return money(root["data"]["limit_remaining"].number, "USD")

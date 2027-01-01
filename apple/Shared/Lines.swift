@@ -10,7 +10,7 @@ extension TrendView {
             return points.count > 2 ? Line(id: place, name: card.account.shortTitle, points: points, color: .series(place)) : nil
         }
         guard !lines.isEmpty else { return nil }
-        return (Format.join(WindowKind.fiveHour.quota, L("过去 12 小时")), lines, Trend.ticks(from: from, now: board.now))
+        return (L("\(Format.capital(WindowKind.fiveHour.quota))，过去 12 小时"), lines, Trend.ticks(from: from, now: board.now))
     }
 }
 
