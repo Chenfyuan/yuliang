@@ -1,0 +1,60 @@
+{
+ "about": "用完过几次：同一个窗口里的合成一次，留最早的那条。",
+ "cases": [
+  {
+   "name": "同一个窗口里报了几次，算一次",
+   "items": [
+    {"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T05:00:00Z", "resetsAt": "2027-01-15T07:00:00Z"},
+    {"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T05:10:00Z", "resetsAt": "2027-01-15T07:00:00Z"},
+    {"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T06:59:00Z", "resetsAt": "2027-01-15T07:00:00Z"}
+   ],
+   "expect": [{"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T05:00:00Z"}]
+  },
+  {
+   "name": "下一个窗口又用完，算两次",
+   "items": [
+    {"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T05:00:00Z", "resetsAt": "2027-01-15T07:00:00Z"},
+    {"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T11:30:00Z", "resetsAt": "2027-01-15T12:00:00Z"}
+   ],
+   "expect": [{"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T05:00:00Z"}, {"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T11:30:00Z"}]
+  },
+  {
+   "name": "重置时间前后差几分钟，还是同一次",
+   "items": [
+    {"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T05:00:00Z", "resetsAt": "2027-01-15T07:00:00Z"},
+    {"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T07:03:00Z", "resetsAt": "2027-01-15T07:08:00Z"}
+   ],
+   "expect": [{"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T05:00:00Z"}]
+  },
+  {
+   "name": "不同的窗口、不同的账户各算各的",
+   "items": [
+    {"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T05:00:00Z", "resetsAt": "2027-01-15T07:00:00Z"},
+    {"account": "CLAUDE_CODE", "window": "WEEK", "at": "2027-01-15T05:00:00Z", "resetsAt": "2027-01-19T07:00:00Z"},
+    {"account": "CODEX", "window": "FIVE_HOUR", "at": "2027-01-15T05:00:00Z", "resetsAt": "2027-01-15T07:00:00Z"}
+   ],
+   "expect": [
+    {"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T05:00:00Z"},
+    {"account": "CLAUDE_CODE", "window": "WEEK", "at": "2027-01-15T05:00:00Z"},
+    {"account": "CODEX", "window": "FIVE_HOUR", "at": "2027-01-15T05:00:00Z"}
+   ]
+  },
+  {
+   "name": "收到的先后不一定按时间，先排好",
+   "items": [
+    {"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T05:10:00Z", "resetsAt": "2027-01-15T07:00:00Z"},
+    {"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T05:00:00Z", "resetsAt": "2027-01-15T07:00:00Z"}
+   ],
+   "expect": [{"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T05:00:00Z"}]
+  },
+  {
+   "name": "不知道什么时候重置的，一小时内算同一次",
+   "items": [
+    {"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T05:00:00Z"},
+    {"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T05:59:00Z"},
+    {"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T06:00:00Z"}
+   ],
+   "expect": [{"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T05:00:00Z"}, {"account": "CLAUDE_CODE", "window": "FIVE_HOUR", "at": "2027-01-15T06:00:00Z"}]
+  }
+ ]
+}

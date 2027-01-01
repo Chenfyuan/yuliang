@@ -48,7 +48,11 @@ public sealed partial class App : Application
     public bool IsSample { get; private set; }
 
     /// <summary>界面上显示的那份状态：真的，或者示例。</summary>
-    public AppState Shown => IsSample ? Sample.State(DateTimeOffset.UtcNow, Engine.State.Config) : Engine.State;
+    public AppState Shown => IsSample ? Sample.State(Now, Engine.State.Config) : Engine.State;
+
+    /// <summary>界面上的现在。检查界面时可以把示例固定在一天里的某个时刻，刻度挤不挤跟钟点有关。</summary>
+    public DateTimeOffset Now => IsSample && TimeOnly.TryParse(Environment.GetEnvironmentVariable("YUANQUE_CLOCK"), System.Globalization.CultureInfo.InvariantCulture, out var clock)
+        ? new DateTimeOffset(DateTime.Today.Add(clock.ToTimeSpan())).ToUniversalTime() : DateTimeOffset.UtcNow;
 
     /// <summary>数据或设置变了，在界面线程上触发。</summary>
     public event Action? Refreshed;
@@ -75,7 +79,7 @@ public sealed partial class App : Application
     {
         Volatile.Write(ref _refreshing, false);
         if (_quitting) return;
-        Dashboard.Update(Shown, IsSample, DateTimeOffset.UtcNow);
+        Dashboard.Update(Shown, IsSample, Now);
         _tray?.Update(Dashboard.Tooltip, Dashboard.TightestLeft);
         Refreshed?.Invoke();
     }

@@ -72,16 +72,15 @@ public sealed partial class AccountPage : Page
 
     private void ShowTrend(AppState state)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = App.Current.Now;
         // 5 小时的额度看半天，更长的看一周
         var kind = Account.Quotas.Any(q => q.Kind == WindowKind.FiveHour) ? WindowKind.FiveHour : Account.Main?.Kind;
         var from = now - (kind == WindowKind.FiveHour ? TimeSpan.FromHours(12) : TimeSpan.FromDays(7));
         var points = kind is null ? [] : Trend.Of(state.Of(_who).Where(r => r.Window == kind), from, now);
         TrendCard.Visibility = Shown(points.Count > 2);
         if (points.Count <= 2) return;
-        var (name, span) = (Words.Cap(kind!.Value.Quota()), Words.Say(kind == WindowKind.FiveHour ? "trend.hours" : "trend.days"));
-        TrendTitle.Text = Words.Say("trend.title", ("quota", name), ("span", span));
-        Chart.Show(new TrendLine[] { new(points, "Trend") }, Trend.Ticks(from, now), Words.Say("trend.spoken", ("quota", name), ("span", span), ("from", Format.Percent(points[0].Left)), ("to", Format.Percent(points[^1].Left))));
+        TrendTitle.Text = Words.Say(kind == WindowKind.FiveHour ? "trend.last12" : "trend.last7", ("quota", Words.Cap(kind!.Value.Quota())));
+        Chart.Show(new TrendLine[] { new(points, "Trend") }, Trend.Ticks(from, now), Words.Say("trend.said", ("title", TrendTitle.Text), ("from", Format.Percent(points[0].Left)), ("to", Format.Percent(points[^1].Left))));
     }
 
     /// <summary>状态栏只有终端版会运行。没装终端版、也没接过的人看不到这几行。</summary>

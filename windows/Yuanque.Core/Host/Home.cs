@@ -48,6 +48,10 @@ public sealed record Config
     [JsonConverter(typeof(TolerantList<Who>))]
     public IReadOnlyList<Who> Muted { get; init => field = value ?? []; } = [];
     public string Server { get; init; } = "";
+    /// <summary>让局域网里配对过的手机来拿数据。配了自己的后端时不用，手机直接连后端。</summary>
+    public bool Phones { get; init; }
+    /// <summary>上次用的端口，手机记着它，能不换就不换。</summary>
+    public int Port { get; init; }
     public bool Alerts { get; init; } = true;
     /// <summary>用完过的额度重置后说一声。</summary>
     public bool Back { get; init; } = true;

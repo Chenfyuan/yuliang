@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Yuanque.Forecasts;
 using Yuanque.Host;
+using Yuanque.Net;
 using Yuanque.Parse;
 
 namespace Yuanque.Tests;
@@ -94,7 +95,92 @@ public class CaseTests
         };
     }));
 
+    [Fact]
+    public void ServiceReplies()
+    {
+        var now = Time(JsonNode.Parse(File.ReadAllText(Path.Combine(Folder, "services.json")))!, "now");
+        Run("services.json", (c, _) =>
+        {
+            var reply = c["reply"] is JsonValue text && text.TryGetValue<string>(out var said) ? said : c["reply"]!.ToJsonString(Plain);
+            string? plan = null;
+            var service = (string)c["from"]!;
+            var readings = service switch
+            {
+                "claude statusline" => ClaudeStatusLine.Parse(reply, now),
+                "claude usage" => ClaudeUsage.Parse(reply, now) ?? [],
+                "codex log" => CodexUsage.ParseLogLine(reply),
+                "codex app-server" => CodexUsage.ParseRateLimits(reply, now),
+                "kiro" => KiroUsage.Parse(reply, now),
+                "copilot" => CopilotUsage.Parse(reply, now),
+                "grok" => GrokUsage.Parse(reply, now).Readings,
+                _ => KeyedServices.Parse(JsonSerializer.Deserialize<Provider>($"\"{service.ToUpperInvariant()}\""), reply, (bool?)c["global"] == true, now),
+            };
+            if (service == "grok") plan = GrokUsage.Parse(reply, now).Plan;
+            if (service == "codex app-server") plan = Plans.OfCodex(reply);
+            bool? Yes(bool yes) => yes ? true : null;
+            return Drop(new JsonObject
+            {
+                ["readings"] = List(readings, r => Drop(new JsonObject
+                {
+                    ["window"] = Code(r.Window), ["observedAt"] = r.ObservedAt == now ? null : At(r.ObservedAt), ["usedPercent"] = r.UsedPercent, ["used"] = r.Used, ["limit"] = r.Limit, ["balance"] = r.Balance, ["unit"] = r.Unit, ["resetsAt"] = At(r.ResetsAt),
+                })),
+                ["plan"] = plan,
+                ["tooOld"] = Yes(service == "claude usage" && ClaudeUsage.IsTooOld(reply)),
+                ["unlimited"] = Yes(service == "copilot" && CopilotUsage.IsUnlimited(reply)),
+                ["badKey"] = Yes(service == "minimax" && KeyedServices.IsBadKey(Provider.MiniMax, reply)),
+            });
+        });
+    }
+
+    [Fact]
+    public void Usages() => Run("usage.json", (c, zone) =>
+    {
+        var spends = c["usage"]!.AsArray().Select(u => new Spend(WhoOf((string)u!["account"]!), Time(u, "hour"), (long)u["tokens"]!)).ToList();
+        var range = JsonSerializer.Deserialize<string>(c["range"]!.ToJsonString()) switch { "TODAY" => UsageRange.Today, "WEEK" => UsageRange.Week, _ => UsageRange.Month };
+        UsageReport Report() => UsageReport.Of(spends, range, Time(c, "now"), zone);
+        var report = Report();
+        return Drop(new JsonObject
+        {
+            ["accounts"] = List(report.Accounts, a => a.ToString()), ["total"] = report.Total, ["dailyAverage"] = report.DailyAverage,
+            ["busiest"] = report.Busiest is { } b ? new JsonObject { ["from"] = b.From, ["share"] = Math.Round(b.Share, 3) } : null,
+            ["bars"] = new JsonArray([.. report.Bars.Select((bar, i) => (bar, i)).Where(x => x.bar.Total > 0).Select(x => new JsonObject { ["at"] = x.i, ["parts"] = List(x.bar.Parts, p => p), ["title"] = Both(() => Report().Bars[x.i].Title) })]),
+            ["labels"] = Both(() => new JsonObject(Report().Bars.Select((bar, i) => (bar, i)).Where(x => x.bar.Label != "").Select(x => KeyValuePair.Create<string, JsonNode?>(x.i.ToString(), x.bar.Label)))),
+        });
+    });
+
+    [Fact]
+    public void RanOuts() => Run("ran-out.json", (c, _) => List(RanOut.Join(c["items"]!.AsArray().Select(i =>
+    {
+        var who = WhoOf((string)i!["account"]!);
+        return new RanOut(who.Provider, JsonSerializer.Deserialize<WindowKind>(i["window"]!.ToJsonString()), Time(i, "at"), i["resetsAt"] is null ? null : Time(i, "resetsAt")) { Account = who.ToString() };
+    })), r => new JsonObject { ["account"] = r.Account, ["window"] = Code(r.Window), ["at"] = At(r.At) }));
+
+    /// <summary>手机拿到的一份怎么合成界面上的账户。</summary>
+    [Fact]
+    public void Merges() => Run("merge.json", (c, _) =>
+    {
+        var now = Time(c, "now");
+        var got = Wire.Read(c["state"] is JsonValue link ? File.ReadAllText(Path.Combine(Folder, (string)link!)) : c["state"]!.ToJsonString())!;
+        var history = new History(null);
+        foreach (var r in got.Readings) history.Add(r);
+        var state = new AppState(new Config()) { Readings = history.All, Distant = got.Accounts, RanOut = got.RanOut };
+        var usage = got.Usage.GroupBy(u => state.WhoIs(u.Account)!.Value).ToDictionary(g => g.Key, g => g.Sum(u => u.Tokens));
+        var accounts = Accounts.Of(state, now);
+        return List(accounts, (a, i) => Drop(new JsonObject
+        {
+            ["account"] = a.Who.ToString(), ["plan"] = a.Link?.Plan, ["trouble"] = a.Link?.Why is { } why ? Code(why) : null, ["unreadable"] = a.Unreadable ? true : null,
+            ["from"] = List(a.Elsewhere, d => d.From),
+            ["left"] = a.Tool is null ? null : new JsonObject(a.Tool.Windows.Select(w => KeyValuePair.Create<string, JsonNode?>(Code(w.Kind), w.LeftPercent is { } l ? Math.Round(l, 2) : null))),
+            ["balance"] = a.Balances.Count == 0 ? null : List(a.Balances, b => new JsonArray(b.Amount, b.Unit)),
+            ["tokens"] = usage.TryGetValue(a.Who, out var tokens) ? tokens : null,
+            ["note"] = a.Link?.Problem is null ? null : Both(() => Words.Clauses(Accounts.Of(state, now)[i].Link!.Problem!)),
+        }));
+    });
+
     // ---- 读写用例 ----
+
+    /// <summary>CLAUDE_CODE，起了名字的是 CLAUDE_CODE/公司。</summary>
+    private static Who WhoOf(string text) => text.Split('/', 2) is [var provider, var name] ? new(JsonSerializer.Deserialize<Provider>($"\"{provider}\""), name) : new(JsonSerializer.Deserialize<Provider>($"\"{text}\""), "");
 
     private static void Run(string file, Func<JsonNode, TimeZoneInfo, JsonNode> compute)
     {

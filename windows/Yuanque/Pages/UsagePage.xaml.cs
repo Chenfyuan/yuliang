@@ -19,7 +19,7 @@ public sealed partial class UsagePage : Page
     public UsagePage()
     {
         InitializeComponent();
-        TrendTitle.Text = Words.Say("trend.title", ("quota", Words.Cap(WindowKind.FiveHour.Quota())), ("span", Words.Say("trend.hours")));
+        TrendTitle.Text = Words.Say("trend.last12", ("quota", Words.Cap(WindowKind.FiveHour.Quota())));
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -44,7 +44,7 @@ public sealed partial class UsagePage : Page
 
     private async void Show()
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = App.Current.Now;
         ShowTrend(now);
         ShowGone(now);
         if (App.Current.IsSample) _spends = Sample.Usage(now);
@@ -100,11 +100,11 @@ public sealed partial class UsagePage : Page
             {
                 0 => Words.Say("usage.sinceToday"),
                 1 => Words.Say("usage.sinceYesterday"),
-                _ => Words.Say("usage.since", ("date", Format.Date(DateOnly.FromDateTime(since.ToLocalTime().DateTime)))),
+                _ => Words.Say("usage.sinceDate", ("date", Format.Date(DateOnly.FromDateTime(since.ToLocalTime().DateTime)))),
             },
             0 => Words.Say("usage.neverOut"),
             1 => Words.Say("usage.allOne", ("name", kinds[0].Key.Who.Full), ("quota", kinds[0].Key.Window.Quota())),
-            _ => Words.List(times.GroupBy(t => state.WhoIs(t.Account) ?? t.Provider).Select(g => $"{g.Key.Full} {Words.Count("usage.times", g.Count())}")),
+            _ => Words.List(times.GroupBy(t => state.WhoIs(t.Account) ?? t.Provider).Select(g => Words.Say("usage.each", ("name", g.Key.Full), ("times", Words.Count("usage.times", g.Count()))))),
         };
     }
 

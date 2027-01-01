@@ -1,0 +1,174 @@
+{
+ "about": "用量页的柱子、合计、平均和最忙的时候。TODAY 是 24 根，WEEK 是 7 根，MONTH 是 30 根。bars 只列有数的：第几根（从 0 数）、每个账户多少、碰到时显示的标题。labels 是坐标上写的字，空的不写。busiest 是从几点起的三个钟头，和占总数多少。",
+ "zone": "Asia/Singapore",
+ "cases": [
+  {
+   "name": "今天，每个钟头一根",
+   "now": "2027-01-15T06:20:00Z",
+   "range": "TODAY",
+   "usage": [
+    {"account": "CLAUDE_CODE", "hour": "2027-01-15T01:00:00Z", "tokens": 1200000},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-15T02:00:00Z", "tokens": 3400000},
+    {"account": "CODEX", "hour": "2027-01-15T02:00:00Z", "tokens": 800000},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-15T03:00:00Z", "tokens": 2100000},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-14T16:00:00Z", "tokens": 50000},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-14T15:00:00Z", "tokens": 999},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-13T06:00:00Z", "tokens": 5600000},
+    {"account": "CODEX", "hour": "2027-01-12T09:00:00Z", "tokens": 700000},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-08T16:00:00Z", "tokens": 420000},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-08T15:00:00Z", "tokens": 77777},
+    {"account": "CLAUDE_CODE", "hour": "2026-12-17T03:00:00Z", "tokens": 8800000},
+    {"account": "CLAUDE_CODE", "hour": "2026-12-16T15:00:00Z", "tokens": 1}
+   ],
+   "expect": {
+    "accounts": ["CLAUDE_CODE", "CODEX"],
+    "total": 7550000,
+    "dailyAverage": 7550000,
+    "busiest": {"from": 9, "share": 0.993},
+    "bars": [
+     {"at": 0, "parts": [50000,0], "title": {"zh": "00:00 到 01:00", "en": "00:00 to 01:00"}},
+     {"at": 9, "parts": [1200000,0], "title": {"zh": "09:00 到 10:00", "en": "09:00 to 10:00"}},
+     {"at": 10, "parts": [3400000,800000], "title": {"zh": "10:00 到 11:00", "en": "10:00 to 11:00"}},
+     {"at": 11, "parts": [2100000,0], "title": {"zh": "11:00 到 12:00", "en": "11:00 to 12:00"}}
+    ],
+    "labels": {
+     "zh": {"0": "00:00", "3": "03:00", "6": "06:00", "9": "09:00", "12": "12:00", "15": "15:00", "18": "18:00", "21": "21:00"},
+     "en": {"0": "00:00", "3": "03:00", "6": "06:00", "9": "09:00", "12": "12:00", "15": "15:00", "18": "18:00", "21": "21:00"}
+    }
+   }
+  },
+  {
+   "name": "7 天，按这里的时区分天",
+   "now": "2027-01-15T06:20:00Z",
+   "range": "WEEK",
+   "usage": [
+    {"account": "CLAUDE_CODE", "hour": "2027-01-15T01:00:00Z", "tokens": 1200000},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-15T02:00:00Z", "tokens": 3400000},
+    {"account": "CODEX", "hour": "2027-01-15T02:00:00Z", "tokens": 800000},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-15T03:00:00Z", "tokens": 2100000},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-14T16:00:00Z", "tokens": 50000},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-14T15:00:00Z", "tokens": 999},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-13T06:00:00Z", "tokens": 5600000},
+    {"account": "CODEX", "hour": "2027-01-12T09:00:00Z", "tokens": 700000},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-08T16:00:00Z", "tokens": 420000},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-08T15:00:00Z", "tokens": 77777},
+    {"account": "CLAUDE_CODE", "hour": "2026-12-17T03:00:00Z", "tokens": 8800000},
+    {"account": "CLAUDE_CODE", "hour": "2026-12-16T15:00:00Z", "tokens": 1}
+   ],
+   "expect": {
+    "accounts": ["CLAUDE_CODE", "CODEX"],
+    "total": 14270999,
+    "dailyAverage": 2038714,
+    "busiest": {"from": 9, "share": 0.526},
+    "bars": [
+     {"at": 0, "parts": [420000,0], "title": {"zh": "1 月 9 日，周六", "en": "Jan 9, Sat"}},
+     {"at": 3, "parts": [0,700000], "title": {"zh": "1 月 12 日，周二", "en": "Jan 12, Tue"}},
+     {"at": 4, "parts": [5600000,0], "title": {"zh": "1 月 13 日，周三", "en": "Jan 13, Wed"}},
+     {"at": 5, "parts": [999,0], "title": {"zh": "1 月 14 日，周四", "en": "Jan 14, Thu"}},
+     {"at": 6, "parts": [6750000,800000], "title": {"zh": "今天", "en": "Today"}}
+    ],
+    "labels": {
+     "zh": {"0": "周六", "1": "周日", "2": "周一", "3": "周二", "4": "周三", "5": "周四", "6": "今天"},
+     "en": {"0": "Sat", "1": "Sun", "2": "Mon", "3": "Tue", "4": "Wed", "5": "Thu", "6": "Today"}
+    }
+   }
+  },
+  {
+   "name": "30 天，正好 30 天前那天的头一个钟头算在内",
+   "now": "2027-01-15T06:20:00Z",
+   "range": "MONTH",
+   "usage": [
+    {"account": "CLAUDE_CODE", "hour": "2027-01-15T01:00:00Z", "tokens": 1200000},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-15T02:00:00Z", "tokens": 3400000},
+    {"account": "CODEX", "hour": "2027-01-15T02:00:00Z", "tokens": 800000},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-15T03:00:00Z", "tokens": 2100000},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-14T16:00:00Z", "tokens": 50000},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-14T15:00:00Z", "tokens": 999},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-13T06:00:00Z", "tokens": 5600000},
+    {"account": "CODEX", "hour": "2027-01-12T09:00:00Z", "tokens": 700000},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-08T16:00:00Z", "tokens": 420000},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-08T15:00:00Z", "tokens": 77777},
+    {"account": "CLAUDE_CODE", "hour": "2026-12-17T03:00:00Z", "tokens": 8800000},
+    {"account": "CLAUDE_CODE", "hour": "2026-12-16T15:00:00Z", "tokens": 1}
+   ],
+   "expect": {
+    "accounts": ["CLAUDE_CODE", "CODEX"],
+    "total": 23148776,
+    "dailyAverage": 771625,
+    "busiest": {"from": 9, "share": 0.704},
+    "bars": [
+     {"at": 0, "parts": [8800000,0], "title": {"zh": "12 月 17 日，周四", "en": "Dec 17, Thu"}},
+     {"at": 22, "parts": [77777,0], "title": {"zh": "1 月 8 日，周五", "en": "Jan 8, Fri"}},
+     {"at": 23, "parts": [420000,0], "title": {"zh": "1 月 9 日，周六", "en": "Jan 9, Sat"}},
+     {"at": 26, "parts": [0,700000], "title": {"zh": "1 月 12 日，周二", "en": "Jan 12, Tue"}},
+     {"at": 27, "parts": [5600000,0], "title": {"zh": "1 月 13 日，周三", "en": "Jan 13, Wed"}},
+     {"at": 28, "parts": [999,0], "title": {"zh": "1 月 14 日，周四", "en": "Jan 14, Thu"}},
+     {"at": 29, "parts": [6750000,800000], "title": {"zh": "今天", "en": "Today"}}
+    ],
+    "labels": {
+     "zh": {"4": "12/21", "9": "12/26", "14": "12/31", "19": "1/5", "24": "1/10", "29": "今天"},
+     "en": {"4": "12/21", "9": "12/26", "14": "12/31", "19": "1/5", "24": "1/10", "29": "Today"}
+    }
+   }
+  },
+  {
+   "name": "还没用过",
+   "now": "2027-01-15T06:20:00Z",
+   "range": "WEEK",
+   "usage": [],
+   "expect": {
+    "accounts": [],
+    "total": 0,
+    "dailyAverage": 0,
+    "bars": [],
+    "labels": {
+     "zh": {"0": "周六", "1": "周日", "2": "周一", "3": "周二", "4": "周三", "5": "周四", "6": "今天"},
+     "en": {"0": "Sat", "1": "Sun", "2": "Mon", "3": "Tue", "4": "Wed", "5": "Thu", "6": "Today"}
+    }
+   }
+  },
+  {
+   "name": "最忙的三个钟头可以跨过半夜",
+   "now": "2027-01-15T06:20:00Z",
+   "range": "WEEK",
+   "usage": [
+    {"account": "CLAUDE_CODE", "hour": "2027-01-14T15:00:00Z", "tokens": 500},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-14T16:00:00Z", "tokens": 600},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-14T17:00:00Z", "tokens": 700},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-14T04:00:00Z", "tokens": 300}
+   ],
+   "expect": {
+    "accounts": ["CLAUDE_CODE"],
+    "total": 2100,
+    "dailyAverage": 300,
+    "busiest": {"from": 23, "share": 0.857},
+    "bars": [{"at": 5, "parts": [800], "title": {"zh": "1 月 14 日，周四", "en": "Jan 14, Thu"}}, {"at": 6, "parts": [1300], "title": {"zh": "今天", "en": "Today"}}],
+    "labels": {
+     "zh": {"0": "周六", "1": "周日", "2": "周一", "3": "周二", "4": "周三", "5": "周四", "6": "今天"},
+     "en": {"0": "Sat", "1": "Sun", "2": "Mon", "3": "Tue", "4": "Wed", "5": "Thu", "6": "Today"}
+    }
+   }
+  },
+  {
+   "name": "几台电脑上的同一个账户加起来，起了名字的另算",
+   "now": "2027-01-15T06:20:00Z",
+   "range": "WEEK",
+   "usage": [
+    {"account": "CLAUDE_CODE", "hour": "2027-01-15T02:00:00Z", "tokens": 100},
+    {"account": "CLAUDE_CODE", "hour": "2027-01-15T02:00:00Z", "tokens": 250},
+    {"account": "CLAUDE_CODE/公司", "hour": "2027-01-15T02:00:00Z", "tokens": 40}
+   ],
+   "expect": {
+    "accounts": ["CLAUDE_CODE", "CLAUDE_CODE/公司"],
+    "total": 390,
+    "dailyAverage": 55,
+    "busiest": {"from": 8, "share": 1},
+    "bars": [{"at": 6, "parts": [350,40], "title": {"zh": "今天", "en": "Today"}}],
+    "labels": {
+     "zh": {"0": "周六", "1": "周日", "2": "周一", "3": "周二", "4": "周三", "5": "周四", "6": "今天"},
+     "en": {"0": "Sat", "1": "Sun", "2": "Mon", "3": "Tue", "4": "Wed", "5": "Thu", "6": "Today"}
+    }
+   }
+  }
+ ]
+}

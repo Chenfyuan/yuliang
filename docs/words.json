@@ -143,6 +143,10 @@
   "sample.title": {"zh": "这是示例数据", "en": "This is sample data"},
   "sample.detail": {"zh": "数字都是编的，只用来看看圆缺的样子。", "en": "The numbers are made up, just to show what Yuanque looks like."},
 
+  "trend.last12": {"zh": "{quota}，过去 12 小时", "en": "{quota}, last 12 hours"},
+  "trend.last7": {"zh": "{quota}，过去 7 天", "en": "{quota}, last 7 days"},
+  "trend.said": {"zh": "{title}的走势，从 {from}% 到现在的 {to}%", "en": "{title}: from {from}% to {to}% now"},
+
   "usage.today": {"zh": "今天", "en": "Today"},
   "usage.week": {"zh": "7 天", "en": "7 days"},
   "usage.month": {"zh": "30 天", "en": "30 days"},
@@ -153,6 +157,11 @@
   "usage.ranOut": {"zh": "用完过", "en": "Ran out"},
   "usage.times": {"zh": "{n} 次", "en": {"one": "{n} time", "other": "{n} times"}},
   "usage.neverOut": {"zh": "一直够用", "en": "You always had enough"},
+  "usage.allOne": {"zh": "都是 {name} 的{quota}", "en": "All on the {name} {quota}"},
+  "usage.each": {"zh": "{name} {times}", "en": "{name}: {times}"},
+  "usage.sinceToday": {"zh": "从今天数起", "en": "Counting since today"},
+  "usage.sinceYesterday": {"zh": "从昨天数起", "en": "Counting since yesterday"},
+  "usage.sinceDate": {"zh": "从 {date}数起", "en": "Counting since {date}"},
   "usage.busiest": {"zh": "最忙的时候", "en": "Busiest hours"},
   "usage.hours": {"zh": "{from} 到 {to}", "en": "{from} to {to}"},
   "usage.busiestToday": {"zh": "今天{share}的用量", "en": "{share} of today's tokens"},

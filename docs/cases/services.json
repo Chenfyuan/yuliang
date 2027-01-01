@@ -1,0 +1,348 @@
+{
+ "about": "官方程序和官方接口的回复，该认出哪些额度。reply 是文字的照原样给，是对象的先写成一行 JSON。observedAt 只有和 now 不同时才写。tooOld、unlimited、badKey 是要认出来的原因。",
+ "now": "2027-01-15T06:20:00Z",
+ "cases": [
+  {
+   "name": "状态栏，两个窗口",
+   "from": "claude statusline",
+   "reply": {
+    "session_id": "abc",
+    "cwd": "/secret/path",
+    "model": {"id": "x"},
+    "rate_limits": {"five_hour": {"used_percentage": 23.5, "resets_at": 1800000000}, "seven_day": {"used_percentage": 41.2, "resets_at": 1800432000}}
+   },
+   "expect": {
+    "readings": [{"window": "FIVE_HOUR", "usedPercent": 23.5, "resetsAt": "2027-01-15T08:00:00Z"}, {"window": "WEEK", "usedPercent": 41.2, "resetsAt": "2027-01-20T08:00:00Z"}]
+   }
+  },
+  {
+   "name": "状态栏，只有每周的，没说什么时候重置",
+   "from": "claude statusline",
+   "reply": {"session_id": "abc", "cwd": "/secret/path", "model": {"id": "x"}, "rate_limits": {"seven_day": {"used_percentage": 8}}},
+   "expect": {"readings": [{"window": "WEEK", "usedPercent": 8}]}
+  },
+  {
+   "name": "状态栏，还没有数字",
+   "from": "claude statusline",
+   "reply": {"session_id": "abc", "cwd": "/secret/path", "model": {"id": "x"}, "rate_limits": {"five_hour": {"used_percentage": null}}},
+   "expect": {"readings": []}
+  },
+  {"name": "状态栏，不是 JSON", "from": "claude statusline", "reply": "not json", "expect": {"readings": []}},
+  {
+   "name": "/usage，单个模型的每周额度不算",
+   "from": "claude usage",
+   "reply": "{\"type\":  \"system\", \"subtype\":  \"init\", \"claude_code_version\":  \"2.1.358\"}\n{\"type\":  \"result\", \"usage_report\":  {\"rate_limits\":  {\"limits\":  [{\"kind\":  \"session\", \"percent\":  12, \"resets_at\":  \"2027-01-15T10:00:00Z\"}, {\"kind\":  \"weekly_all\", \"percent\":  39.5, \"resets_at\":  \"2027-01-19T10:00:00+00:00\"}, {\"kind\":  \"weekly_scoped\", \"percent\":  80, \"resets_at\":  \"2027-01-19T10:00:00Z\"}]}}}",
+   "expect": {
+    "readings": [{"window": "FIVE_HOUR", "usedPercent": 12, "resetsAt": "2027-01-15T10:00:00Z"}, {"window": "WEEK", "usedPercent": 39.5, "resetsAt": "2027-01-19T10:00:00Z"}]
+   }
+  },
+  {
+   "name": "/usage，有报告但暂时没有数字",
+   "from": "claude usage",
+   "reply": "{\"type\":  \"system\", \"subtype\":  \"init\", \"claude_code_version\":  \"2.1.358\"}\n{\"type\":  \"result\", \"usage_report\":  {\"rate_limits\":  null}}",
+   "expect": {"readings": []}
+  },
+  {
+   "name": "/usage，版本太旧",
+   "from": "claude usage",
+   "reply": "{\"type\":  \"system\", \"subtype\":  \"init\", \"claude_code_version\":  \"2.1.100\"}",
+   "expect": {"readings": [], "tooOld": true}
+  },
+  {
+   "name": "会话日志，时间用日志里写的",
+   "from": "codex log",
+   "reply": {
+    "timestamp": "2027-01-15T05:01:00Z",
+    "type": "event_msg",
+    "payload": {
+     "type": "token_count",
+     "info": {},
+     "rate_limits": {
+      "limit_id": "codex",
+      "primary": {"used_percent": 9.0, "window_minutes": 300, "resets_at": 1800000000},
+      "secondary": {"used_percent": 14.0, "window_minutes": 10080, "resets_at": 1800432000},
+      "plan_type": "plus"
+     }
+    }
+   },
+   "expect": {
+    "readings": [
+     {"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:01:00Z", "usedPercent": 9, "resetsAt": "2027-01-15T08:00:00Z"},
+     {"window": "WEEK", "observedAt": "2027-01-15T05:01:00Z", "usedPercent": 14, "resetsAt": "2027-01-20T08:00:00Z"}
+    ]
+   }
+  },
+  {
+   "name": "会话日志，单个模型自己的额度不算",
+   "from": "codex log",
+   "reply": {
+    "timestamp": "2027-01-15T05:01:00Z",
+    "type": "event_msg",
+    "payload": {"type": "token_count", "info": {}, "rate_limits": {"limit_id": "codex_bengalfox", "primary": {"used_percent": 0.0, "window_minutes": 300}}}
+   },
+   "expect": {"readings": []}
+  },
+  {
+   "name": "会话日志，只有每周的，放在 primary 里",
+   "from": "codex log",
+   "reply": {
+    "timestamp": "2027-01-15T05:01:00Z",
+    "type": "event_msg",
+    "payload": {"type": "token_count", "info": {}, "rate_limits": {"primary": {"used_percent": 36.0, "window_minutes": 10080, "resets_at": 1800432000}, "secondary": null}}
+   },
+   "expect": {"readings": [{"window": "WEEK", "observedAt": "2027-01-15T05:01:00Z", "usedPercent": 36, "resetsAt": "2027-01-20T08:00:00Z"}]}
+  },
+  {
+   "name": "会话日志，旧格式写的是几秒后重置",
+   "from": "codex log",
+   "reply": {
+    "timestamp": "2027-01-15T05:01:00Z",
+    "type": "event_msg",
+    "payload": {"type": "token_count", "info": {}, "rate_limits": {"primary": {"used_percent": 5.0, "window_minutes": 299, "resets_in_seconds": 600}}}
+   },
+   "expect": {"readings": [{"window": "FIVE_HOUR", "observedAt": "2027-01-15T05:01:00Z", "usedPercent": 5, "resetsAt": "2027-01-15T05:11:00Z"}]}
+  },
+  {
+   "name": "app-server，两个窗口和套餐名",
+   "from": "codex app-server",
+   "reply": {
+    "id": 2,
+    "result": {
+     "ordinaryUsageAllowed": null,
+     "rateLimits": {
+      "limitId": "codex",
+      "planType": "plus",
+      "primary": {"usedPercent": 12, "windowDurationMins": 300, "resetsAt": 1800000000},
+      "secondary": {"usedPercent": 36, "windowDurationMins": 10080, "resetsAt": 1800432000}
+     }
+    }
+   },
+   "expect": {
+    "readings": [{"window": "FIVE_HOUR", "usedPercent": 12, "resetsAt": "2027-01-15T08:00:00Z"}, {"window": "WEEK", "usedPercent": 36, "resetsAt": "2027-01-20T08:00:00Z"}],
+    "plan": "Plus"
+   }
+  },
+  {
+   "name": "app-server，没说用了多少，不能当成没用过",
+   "from": "codex app-server",
+   "reply": {
+    "id": 2,
+    "result": {"ordinaryUsageAllowed": null, "rateLimits": {"primary": {"windowDurationMins": 300}, "secondary": {"usedPercent": null, "windowDurationMins": 10080}}}
+   },
+   "expect": {"readings": []}
+  },
+  {
+   "name": "app-server，真的一点没用",
+   "from": "codex app-server",
+   "reply": {"id": 2, "result": {"ordinaryUsageAllowed": null, "rateLimits": {"primary": {"usedPercent": 0, "windowDurationMins": 300}, "secondary": null}}},
+   "expect": {"readings": [{"window": "FIVE_HOUR", "usedPercent": 0}]}
+  },
+  {"name": "app-server，报错", "from": "codex app-server", "reply": {"id": 2, "error": {"code": -32600, "message": "no"}}, "expect": {"readings": []}},
+  {
+   "name": "方框里的用量，带颜色控制符",
+   "from": "kiro",
+   "reply": "\u001B[38;5;141m┃ Monthly credits:\u001B[0m ┃\n┃ ████ 58% (resets on 02/01) ┃\n┃   (588.00 of 1,000 covered in plan)  ┃\n┃ Bonus credits: ┃\n┃ 3.00/100 credits used, expires in 88 days ┃",
+   "expect": {"readings": [{"window": "MONTH", "used": 588, "limit": 1000, "unit": "credits", "resetsAt": "2027-02-01T00:00:00Z"}]}
+  },
+  {
+   "name": "没写哪天重置，按下个月 1 日",
+   "from": "kiro",
+   "reply": "(1.00 of 50 covered in plan)",
+   "expect": {"readings": [{"window": "MONTH", "used": 1, "limit": 50, "unit": "credits", "resetsAt": "2027-02-01T00:00:00Z"}]}
+  },
+  {"name": "没有总量，不猜", "from": "kiro", "reply": "Plan: Kiro Credit Pooling\nCredits used: 0.59 · Resets tomorrow, 5:30 AM", "expect": {"readings": []}},
+  {
+   "name": "前面多一行说明也认得",
+   "from": "grok",
+   "reply": "note\n{\"status\":  \"ok\", \"plan\":  \"Pro\", \"period\":  \"weekly\", \"usedPercent\":  42.5, \"resetsAt\":  \"2027-01-19T00:00:00Z\", \"payAsYouGo\":  {\"mode\":  \"disabled\"}, \"partialFailure\":  null}",
+   "expect": {"readings": [{"window": "WEEK", "usedPercent": 42.5, "resetsAt": "2027-01-19T00:00:00Z"}], "plan": "Pro"}
+  },
+  {
+   "name": "按月的",
+   "from": "grok",
+   "reply": {
+    "status": "ok",
+    "plan": "Pro",
+    "period": "monthly",
+    "usedPercent": 42.5,
+    "resetsAt": "2027-01-19T00:00:00Z",
+    "payAsYouGo": {"mode": "disabled"},
+    "partialFailure": null
+   },
+   "expect": {"readings": [{"window": "MONTH", "usedPercent": 42.5, "resetsAt": "2027-01-19T00:00:00Z"}], "plan": "Pro"}
+  },
+  {
+   "name": "用的是别家的模型",
+   "from": "grok",
+   "reply": {
+    "status": "modelEndpoint",
+    "plan": "Pro",
+    "period": "weekly",
+    "usedPercent": 42.5,
+    "resetsAt": "2027-01-19T00:00:00Z",
+    "payAsYouGo": {"mode": "disabled"},
+    "partialFailure": null
+   },
+   "expect": {"readings": []}
+  },
+  {
+   "name": "只拿到一部分，不用",
+   "from": "grok",
+   "reply": {
+    "status": "ok",
+    "plan": "Pro",
+    "period": "weekly",
+    "usedPercent": 42.5,
+    "resetsAt": "2027-01-19T00:00:00Z",
+    "payAsYouGo": {"mode": "disabled"},
+    "partialFailure": {"reason": "x"}
+   },
+   "expect": {"readings": []}
+  },
+  {
+   "name": "付费的那份额度",
+   "from": "copilot",
+   "reply": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+     "quotaSnapshots": {
+      "chat": {"isUnlimitedEntitlement": true, "entitlementRequests": -1, "remainingPercentage": 100},
+      "premium_interactions": {"isUnlimitedEntitlement": false, "entitlementRequests": 300, "usedRequests": 75, "remainingPercentage": 75, "overage": 0, "resetDate": "2027-02-01T00:00:00Z"}
+     }
+    }
+   },
+   "expect": {"readings": [{"window": "MONTH", "usedPercent": 25, "used": 75, "limit": 300, "unit": "requests", "resetsAt": "2027-02-01T00:00:00Z"}]}
+  },
+  {
+   "name": "不限量，没有额度可看",
+   "from": "copilot",
+   "reply": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+     "quotaSnapshots": {
+      "chat": {"isUnlimitedEntitlement": true, "entitlementRequests": -1, "remainingPercentage": 100},
+      "premium_interactions": {"isUnlimitedEntitlement": true, "entitlementRequests": -1, "usedRequests": 75, "remainingPercentage": 75, "overage": 0, "resetDate": "2027-02-01T00:00:00Z"}
+     }
+    }
+   },
+   "expect": {"readings": [], "unlimited": true}
+  },
+  {"name": "没登录", "from": "copilot", "reply": {"jsonrpc": "2.0", "id": 1, "error": {"code": -32603, "message": "Not authenticated"}}, "expect": {"readings": []}},
+  {
+   "name": "总量可能不是 100，要相除",
+   "from": "minimax",
+   "reply": {
+    "model_remains": [
+     {
+      "model_name": "general",
+      "current_interval_used_percent": "40",
+      "current_interval_total_percent": "200",
+      "current_interval_status": 1,
+      "end_time": 1800000000000,
+      "current_weekly_used_percent": "12",
+      "current_weekly_total_percent": "100",
+      "current_weekly_status": 1,
+      "weekly_end_time": 1800432000000
+     }
+    ],
+    "base_resp": {"status_code": 0, "status_msg": "success"}
+   },
+   "expect": {
+    "readings": [{"window": "FIVE_HOUR", "usedPercent": 20, "resetsAt": "2027-01-15T08:00:00Z"}, {"window": "WEEK", "usedPercent": 12, "resetsAt": "2027-01-20T08:00:00Z"}]
+   }
+  },
+  {
+   "name": "这个窗口用完了",
+   "from": "minimax",
+   "reply": {
+    "model_remains": [
+     {
+      "model_name": "general",
+      "current_interval_used_percent": "40",
+      "current_interval_total_percent": "200",
+      "current_interval_status": 2,
+      "end_time": 1800000000000,
+      "current_weekly_used_percent": "12",
+      "current_weekly_total_percent": "100",
+      "current_weekly_status": 1,
+      "weekly_end_time": 1800432000000
+     }
+    ],
+    "base_resp": {"status_code": 0, "status_msg": "success"}
+   },
+   "expect": {
+    "readings": [{"window": "FIVE_HOUR", "usedPercent": 100, "resetsAt": "2027-01-15T08:00:00Z"}, {"window": "WEEK", "usedPercent": 12, "resetsAt": "2027-01-20T08:00:00Z"}]
+   }
+  },
+  {
+   "name": "这个窗口不限，不显示",
+   "from": "minimax",
+   "reply": {
+    "model_remains": [
+     {
+      "model_name": "general",
+      "current_interval_used_percent": "40",
+      "current_interval_total_percent": "200",
+      "current_interval_status": 3,
+      "end_time": 1800000000000,
+      "current_weekly_used_percent": "12",
+      "current_weekly_total_percent": "100",
+      "current_weekly_status": 1,
+      "weekly_end_time": 1800432000000
+     }
+    ],
+    "base_resp": {"status_code": 0, "status_msg": "success"}
+   },
+   "expect": {"readings": [{"window": "WEEK", "usedPercent": 12, "resetsAt": "2027-01-20T08:00:00Z"}]}
+  },
+  {
+   "name": "回了 200，但 Key 不对",
+   "from": "minimax",
+   "reply": {"base_resp": {"status_code": 1016, "status_msg": "invalid api key"}},
+   "expect": {"readings": [], "badKey": true}
+  },
+  {
+   "name": "国内版是人民币",
+   "from": "moonshot",
+   "reply": {"code": 0, "data": {"available_balance": 49.58894, "voucher_balance": 46.58893, "cash_balance": 3.00001}, "scode": "0x0", "status": true},
+   "expect": {"readings": [{"window": "BALANCE", "balance": 49.58894, "unit": "CNY"}]}
+  },
+  {
+   "name": "国际版是美元",
+   "from": "moonshot",
+   "global": true,
+   "reply": {"code": 0, "data": {"available_balance": 49.58894, "voucher_balance": 46.58893, "cash_balance": 3.00001}, "scode": "0x0", "status": true},
+   "expect": {"readings": [{"window": "BALANCE", "balance": 49.58894, "unit": "USD"}]}
+  },
+  {
+   "name": "报错",
+   "from": "moonshot",
+   "reply": {"code": 5, "data": {"available_balance": 49.58894, "voucher_balance": 46.58893, "cash_balance": 3.00001}, "scode": "0x0", "status": true},
+   "expect": {"readings": []}
+  },
+  {
+   "name": "国内版",
+   "from": "siliconflow",
+   "reply": {"code": 20000, "status": true, "data": {"balance": "0.88", "chargeBalance": "88.00", "totalBalance": "88.88"}},
+   "expect": {"readings": [{"window": "BALANCE", "balance": 88.88, "unit": "CNY"}]}
+  },
+  {
+   "name": "有上限的 Key",
+   "from": "openrouter",
+   "reply": {"data": {"label": "k", "limit": 100, "limit_remaining": 74.5, "usage": 25.5}},
+   "expect": {"readings": [{"window": "BALANCE", "balance": 74.5, "unit": "USD"}]}
+  },
+  {"name": "没设上限，没有余额可看", "from": "openrouter", "reply": {"data": {"limit": null, "limit_remaining": null}}, "expect": {"readings": []}},
+  {
+   "name": "两种货币，只显示有钱的",
+   "from": "deepseek",
+   "reply": {
+    "is_available": true,
+    "balance_infos": [{"currency": "CNY", "total_balance": "110.00", "granted_balance": "10.00", "topped_up_balance": "100.00"}, {"currency": "USD", "total_balance": "0.00"}]
+   },
+   "expect": {"readings": [{"window": "BALANCE", "balance": 110, "unit": "CNY"}]}
+  }
+ ]
+}
