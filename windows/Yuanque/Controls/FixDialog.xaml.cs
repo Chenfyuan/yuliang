@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.ApplicationModel.DataTransfer;
 using Yuanque.Host;
+using Yuanque.Model;
 
 namespace Yuanque.Controls;
 
@@ -45,7 +46,7 @@ public sealed partial class FixDialog : ContentDialog
             var data = new DataPackage();
             data.SetText(_fix.Command);
             Clipboard.SetContent(data);
-            SecondaryButtonText = "已复制";
+            SecondaryButtonText = Words.Say("button.copied");
             _copied = true;
         }
         // 别的程序正占着剪贴板。命令可以选中，用户还能自己复制

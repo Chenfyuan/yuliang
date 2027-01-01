@@ -24,12 +24,12 @@ public static class Http
     public static string Explain(Exception e) => e switch
     {
         ApiException => e.Message,
-        HttpRequestException { HttpRequestError: HttpRequestError.NameResolutionError } => "找不到这个地址",
-        HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError } => "连不上",
-        HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } => "证书有问题，没有连接",
-        TaskCanceledException or TimeoutException => "连接超时",
-        JsonException => "返回的内容认不出来",
-        _ => "连接失败",
+        HttpRequestException { HttpRequestError: HttpRequestError.NameResolutionError } => Words.Say("net.noHost"),
+        HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError } => Words.Say("net.noConnection"),
+        HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError } => Words.Say("net.badCertificate"),
+        TaskCanceledException or TimeoutException => Words.Say("net.timeout"),
+        JsonException => Words.Say("net.unreadable"),
+        _ => Words.Say("net.failed"),
     };
 }
 
@@ -52,7 +52,18 @@ public sealed class YuanqueApi(HttpClient http, string address, string token)
         using var request = Http.Request(HttpMethod.Get, $"{_base}/v2/state{(after is null ? "" : "?after=" + Uri.EscapeDataString(after))}", token);
         using var response = await http.SendAsync(request);
         Check(response);
-        return Wire.Read(await response.Content.ReadAsStringAsync()) ?? throw new JsonException("返回的内容认不出来");
+        return Wire.Read(await response.Content.ReadAsStringAsync()) ?? throw new JsonException(Words.Say("net.unreadable"));
+    }
+
+    /// <summary>用配对码换这台电脑自己的令牌。</summary>
+    public static async Task<string> Claim(HttpClient http, string address, string code, Device device)
+    {
+        var body = JsonSerializer.Serialize(new { code = string.Concat(code.Where(char.IsAsciiLetterOrDigit)).ToUpperInvariant(), name = device.Name, os = device.Os }, Json.Wire);
+        using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+        using var response = await http.PostAsync($"{address.Trim().TrimEnd('/')}/v2/pair/claim", content);
+        if (response.StatusCode is HttpStatusCode.Gone or HttpStatusCode.BadRequest) throw new ApiException((int)response.StatusCode, Words.Say("server.code.wrong"));
+        Check(response);
+        return Json.Object(await response.Content.ReadAsStringAsync()).Str("token") ?? throw new JsonException(Words.Say("net.unreadable"));
     }
 
     /// <summary>给手机连后端用的配对码。</summary>
@@ -61,7 +72,7 @@ public sealed class YuanqueApi(HttpClient http, string address, string token)
         using var request = Http.Request(HttpMethod.Post, $"{_base}/v2/pair", token);
         using var response = await http.SendAsync(request);
         Check(response);
-        return Json.Object(await response.Content.ReadAsStringAsync()).Str("code") ?? throw new JsonException("返回的内容认不出来");
+        return Json.Object(await response.Content.ReadAsStringAsync()).Str("code") ?? throw new JsonException(Words.Say("net.unreadable"));
     }
 
     private static void Check(HttpResponseMessage response)
@@ -69,17 +80,17 @@ public sealed class YuanqueApi(HttpClient http, string address, string token)
         if (response.IsSuccessStatusCode) return;
         throw new ApiException((int)response.StatusCode, response.StatusCode switch
         {
-            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "令牌不对，或者已经被吊销",
-            HttpStatusCode.NotFound => "这个地址上没有圆缺后端，或者后端太旧，要更新",
-            _ => $"后端返回 {(int)response.StatusCode}",
+            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => Words.Say("server.error.disconnected"),
+            HttpStatusCode.NotFound => Words.Say("server.error.notFound"),
+            _ => Words.Say("server.error.status", ("status", (int)response.StatusCode)),
         });
     }
 
     /// <summary>令牌不能明文走公网：公网地址必须是 https，局域网和 Tailscale 可以用 http。返回 null 表示可用。</summary>
     public static string? ProblemWith(string address)
     {
-        if (!Uri.TryCreate(address.Trim(), UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https") || url.Host == "") return "地址要以 https:// 开头";
-        return url.Scheme == "https" || IsPrivate(url.Host) ? null : "公网地址要用 https，不然令牌会明文传输";
+        if (!Uri.TryCreate(address.Trim(), UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https") || url.Host == "") return Words.Say("server.address.invalid");
+        return url.Scheme == "https" || IsPrivate(url.Host) ? null : Words.Say("server.address.public");
     }
 
     private static bool IsPrivate(string host)
@@ -100,13 +111,13 @@ public sealed class KeyedApi(HttpClient http)
         {
             using var request = Http.Request(HttpMethod.Get, KeyedServices.Address(account.Provider, account.Global), key);
             using var response = await http.SendAsync(request);
-            if (response.StatusCode == HttpStatusCode.Unauthorized) return Answer.Fail("Key 不对", Trouble.BadKey);
-            if (!response.IsSuccessStatusCode) return Answer.Fail($"返回 {(int)response.StatusCode}");
+            if (response.StatusCode == HttpStatusCode.Unauthorized) return Answer.Fail(Words.Say("key.bad"), Trouble.BadKey);
+            if (!response.IsSuccessStatusCode) return Answer.Fail(Words.Say("net.status", ("status", (int)response.StatusCode)));
             var reply = await response.Content.ReadAsStringAsync();
             var readings = KeyedServices.Parse(account.Provider, reply, account.Global, DateTimeOffset.UtcNow);
             if (readings.Count > 0) return new(readings);
-            if (KeyedServices.IsBadKey(account.Provider, reply)) return Answer.Fail(account.Provider == Provider.MiniMax ? "Key 不对，要填套餐的订阅 Key" : "Key 不对", Trouble.BadKey);
-            return account.Provider == Provider.OpenRouter ? Answer.Fail("这个 Key 没设额度上限，查不到余额", Trouble.NoPlan) : Answer.Fail("返回的内容里没有额度");
+            if (KeyedServices.IsBadKey(account.Provider, reply)) return Answer.Fail(account.Provider == Provider.MiniMax ? Words.Say("key.badMiniMax") : Words.Say("key.bad"), Trouble.BadKey);
+            return account.Provider == Provider.OpenRouter ? Answer.Fail(Words.Say("key.noLimit"), Trouble.NoPlan) : Answer.Fail(Words.Say("net.noQuota"));
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or TimeoutException or IOException) { return Answer.Fail(Http.Explain(e)); }
     }

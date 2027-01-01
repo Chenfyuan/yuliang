@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using WinRT.Interop;
 using Yuanque.Host;
+using Yuanque.Model;
 using Yuanque.Pages;
 
 namespace Yuanque.Shell;
@@ -12,8 +13,8 @@ namespace Yuanque.Shell;
 /// <summary>托盘图标的右键菜单。菜单本身是 WinUI 的 MenuFlyout，需要一个看不见的小窗口托着它。</summary>
 public sealed partial class TrayMenu
 {
-    private readonly Window _window = new() { Title = "圆缺菜单" };
-    private readonly Grid _anchor = new() { Language = "zh-Hans" };
+    private readonly Window _window = new() { Title = Words.Say("tray.menu") };
+    private readonly Grid _anchor = new() { Language = Words.Tag };
     private readonly MenuFlyout _menu = new();
     private readonly nint _handle;
 
@@ -26,11 +27,11 @@ public sealed partial class TrayMenu
         presenter.IsAlwaysOnTop = true;
         _window.AppWindow.SetPresenter(presenter);
         _window.AppWindow.IsShownInSwitchers = false;
-        Add("打开圆缺", "\uE8A7", () => App.Current.ShowMain());
-        Add("刷新", "\uE72C", App.Current.Engine.Refresh);
-        Add("设置", "\uE713", () => App.Current.ShowMain(typeof(SettingsPage)));
+        Add(Words.Say("tray.open"), "\uE8A7", () => App.Current.ShowMain());
+        Add(Words.Say("button.refresh"), "\uE72C", App.Current.Engine.Refresh);
+        Add(Words.Say("page.settings"), "\uE713", () => App.Current.ShowMain(typeof(SettingsPage)));
         _menu.Items.Add(new MenuFlyoutSeparator());
-        Add("退出", "\uE7E8", App.Current.Quit);
+        Add(Words.Say("button.quit"), "\uE7E8", App.Current.Quit);
         // 点“退出”时窗口可能先没了，这个事件才到
         _menu.Closed += (_, _) => _window.AppWindow?.Hide();
     }

@@ -9,35 +9,35 @@ public sealed record Headline(string Title, string Detail, Who? Tool)
     {
         var a = overview.Advice;
         var name = a.Tool?.Full ?? "";
-        var lost = overview.Unreadable.Count > 0 ? $"{string.Join("、", overview.Unreadable.Select(w => w.Full))} 的额度暂时问不到。" : "";
-        if (a.Kind == AdviceKind.Empty) return lost != "" ? new(lost.TrimEnd('。'), "下面是上次读到的数字。", null) : new("还没有额度数据", "接入一个工具后，这里会显示还能用多久。", null);
+        var lost = Words.Names(overview.Unreadable.Select(w => w.Full));
+        if (a.Kind == AdviceKind.Empty)
+            return lost != "" ? new(Words.Say("headline.unreadable.title", ("names", lost)), Words.Say("headline.unreadable.detail"), null)
+                : new(Words.Say("headline.empty.title"), Words.Say("headline.empty.detail"), null);
 
         var tools = overview.Readable.ToList();
-        var back = a.BackAt > now ? a.BackAt : null;
-        var reset = back is { } b ? $"{Format.Clock(b, now, zone, "重置")}。" : "";
         if (a.Kind == AdviceKind.Fine)
         {
             var tight = tools.FirstOrDefault(t => t.Who == a.Tool)?.Tightest;
-            var left = tight?.LeftPercent is { } l ? $"{Of(tight.Kind)}还剩 {Format.Percent(l)}%" : "";
+            var left = tight?.LeftPercent is { } l ? Format.Percent(l) : (int?)null;
+            string Say(string key) => Words.Say(key, ("name", name), ("quota", tight!.Kind.Quota()), ("left", left ?? 0));
             // 平时在用的那个问不到，先说眼下能用哪个
-            if (lost != "") return new($"先用 {name}{(left == "" ? "" : "，" + left)}", lost, a.Tool);
-            if (tools.All(t => t.Windows.All(w => w.Idle))) return new("额度是满的", "还没开始用。用起来以后，这里会告诉你几点用完。", a.Tool);
-            var facts = left == "" ? "" : $"{name} 的{Gap(tight!.Kind)}{left}，";
+            if (lost != "") return new(left is null ? Words.Say("headline.useFirst.titleShort", ("name", name)) : Say("headline.useFirst.title"), Words.Say("headline.useFirst.detail", ("names", lost)), a.Tool);
+            if (tools.All(t => t.Windows.All(w => w.Idle))) return new(Words.Say("headline.full.title"), Words.Say("headline.full.detail"), a.Tool);
+            if (tight?.Idle == true) return new(Words.Say("headline.fine.title"), Words.Say("headline.idle.detail", ("name", name), ("quota", tight.Kind.Quota())), a.Tool);
             if (tight?.Forecast.Outlook == Outlook.Unknown)
-                return new(tight.LeftPercent <= 20 ? $"{name} 还剩 {Format.Percent(tight.LeftPercent.Value)}%" : "额度够用", tight.LeftPercent <= 20 ? "再用一会儿，就能估出几点用完。" : facts + "再用一会儿就能估出几点用完。", a.Tool);
+                return left <= 20 ? new(Say("headline.low.title"), Words.Say("headline.low.detail"), a.Tool) : new(Words.Say("headline.fine.title"), left is null ? Words.Say("headline.low.detail") : Say("headline.unknown.detail"), a.Tool);
             var trouble = tools.Any(t => t.Tightest?.Forecast.Outlook is Outlook.Exhausted or Outlook.RunsOut);
-            return new(trouble ? $"{name} 够用" : "额度够用", facts + (facts == "" ? "按现在的速度，撑得到重置。" : "按现在的速度撑得到重置。"), a.Tool);
+            return new(trouble ? Words.Say("headline.fine.titleOne", ("name", name)) : Words.Say("headline.fine.title"), left is null ? Words.Say("headline.fine.detailShort") : Say("headline.fine.detail"), a.Tool);
         }
-        var exhausted = a.RunsOutAt is null || a.RunsOutAt <= now;
-        var next = a.SwitchTo is { } to ? (exhausted ? $"现在先用 {to.Full}。" : $"中间先换 {to.Full}。") : tools.Count < 2 ? "" : "其他工具也不够用。";
-        if (exhausted) return new(back is null ? $"{name} 用完了" : $"{name} 用完了，还要等 {Format.Duration(back.Value - now)}", reset + next, a.Tool);
-        var gone = Format.Clock(a.RunsOutAt!.Value, now, zone, "用完");
-        return new($"{name} 还能用 {Format.Duration(a.RunsOutAt.Value - now)}", (reset == "" ? $"{gone}。" : $"{gone}，{reset}") + next, a.Tool);
+
+        var back = a.BackAt > now ? a.BackAt : null;
+        var resets = back is { } b ? Format.Resets(b, now, zone) : "";
+        string Next(string key) => a.SwitchTo is { } to ? Words.Say(key, ("name", to.Full)) : tools.Count < 2 ? "" : Words.Say("headline.noneLeft");
+        if (a.RunsOutAt is not { } at || at <= now)
+            return new(back is null ? Words.Say("headline.out.titleNoReset", ("name", name)) : Words.Say("headline.out.title", ("name", name), ("duration", Format.Duration(back.Value - now))),
+                Words.Sentences(back is null ? "" : Words.Say("headline.out.detail", ("resets", Words.Cap(resets))), Next("headline.switchNow")), a.Tool);
+        var gone = Words.Cap(Format.RunsOut(at, now, zone));
+        return new(Words.Say("headline.runsOut.title", ("name", name), ("duration", Format.Duration(at - now))),
+            Words.Sentences(back is null ? Words.Say("headline.runsOut.detailNoReset", ("runsOut", gone)) : Words.Say("headline.runsOut.detail", ("runsOut", gone), ("resets", resets)), Next("headline.switchBetween")), a.Tool);
     }
-
-    /// <summary>“5 小时额度”“每周额度”“本月额度”。</summary>
-    public static string Of(WindowKind kind) => kind.Label() + "额度";
-
-    /// <summary>后面跟着数字时，汉字和数字之间空一格。</summary>
-    internal static string Gap(WindowKind kind) => kind == WindowKind.FiveHour ? " " : "";
 }

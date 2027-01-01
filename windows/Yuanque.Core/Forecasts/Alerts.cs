@@ -56,20 +56,20 @@ public static class AlertEngine
     /// <summary>通知的标题和正文。</summary>
     public static (string Title, string Text) Describe(Alert alert, Overview overview, DateTimeOffset now, TimeZoneInfo? zone = null)
     {
-        var name = alert.Who.Full;
-        var quota = Headline.Of(alert.Window);
+        var name = ("name", alert.Who.Full);
+        var quota = alert.Window.Quota();
         var window = overview.Tools.FirstOrDefault(t => t.Who == alert.Who)?.Windows.FirstOrDefault(w => w.Kind == alert.Window);
-        var back = alert.ResetsAt > now ? Format.Clock(alert.ResetsAt.Value, now, zone, "重置") : "";
-        var other = overview.Advice.SwitchTo is { } to && to != alert.Who ? to.Full : null;
+        var back = alert.ResetsAt > now ? Format.Resets(alert.ResetsAt.Value, now, zone) : "";
+        string Switch(string key) => overview.Advice.SwitchTo is { } to && to != alert.Who ? Words.Say(key, ("name", to.Full)) : "";
         switch (alert.Level)
         {
-            case Back: return ($"{name} 额度回来了", $"{quota}已重置，可以接着用。");
-            case Gone: return ($"{name} 用完了", $"{quota}用完了{(back == "" ? "" : "，" + back)}。{(other is null ? "" : $"可以先换 {other}。")}");
+            case Back: return (Words.Say("alert.back.title", name), Words.Say("alert.back.text", ("quota", quota)));
+            case Gone: return (Words.Say("alert.out.title", name), Words.Sentences(Words.Clauses(Words.Say("alert.usedUp", ("quota", quota)), back), Switch("alert.switchNow")));
         }
         // 两次读数之间可能一下跳过好几个点，通知里写真实的剩余，不写档位
         var left = Format.Percent(window?.LeftPercent ?? 100 - alert.Level);
-        var fate = window?.Forecast is { Outlook: Outlook.RunsOut, RunsOutAt: { } at } ? $"照现在的速度 {Format.Clock(at, now, zone, "用完")}" : "";
-        var facts = string.Join("，", new[] { $"{quota}剩 {left}%", fate, back }.Where(t => t != ""));
-        return (alert.Level == Low ? $"{name} 只剩 {left}% 了" : $"{name} 快用完了", $"{facts}。{(other is null ? "" : $"中间可以先换 {other}。")}");
+        var fate = window?.Forecast is { Outlook: Outlook.RunsOut, RunsOutAt: { } at } ? Words.Say("alert.pace", ("runsOut", Format.RunsOut(at, now, zone))) : "";
+        return (alert.Level == Low ? Words.Say("alert.low.title", name, ("left", left)) : Words.Say("alert.soon.title", name),
+            Words.Sentences(Words.Clauses(Words.Say("alert.left", ("quota", quota), ("left", left)), fate, back), Switch("alert.switchBetween")));
     }
 }

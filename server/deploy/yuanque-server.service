@@ -1,0 +1,27 @@
+# /etc/systemd/system/yuanque-server.service
+[Unit]
+Description=Yuanque sync server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=yuanque
+Group=yuanque
+StateDirectory=yuanque
+Environment=YUANQUE_DATA=/var/lib/yuanque
+# 只在本机监听，外面由 Caddy 或 Tailscale 转发。改成 Tailscale 地址也可以。
+Environment=YUANQUE_HOST=127.0.0.1
+Environment=YUANQUE_PORT=8787
+# 手机和电脑上看到的名字，不写就用这台机器的主机名
+# Environment=YUANQUE_NAME=家里的服务器
+# 可选：OPENROUTER_API_KEY、DEEPSEEK_API_KEY 写在这个文件里，权限设成 600
+EnvironmentFile=-/etc/yuanque-server.env
+Environment=JAVA_OPTS=-Xmx128m
+ExecStart=/opt/yuanque-server/bin/yuanque-server serve
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

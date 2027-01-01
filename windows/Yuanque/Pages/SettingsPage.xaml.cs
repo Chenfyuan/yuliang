@@ -11,11 +11,14 @@ namespace Yuanque.Pages;
 public sealed partial class SettingsPage : Page
 {
     private readonly Engine _engine = App.Current.Engine;
+    private static readonly string[] Languages = ["", "zh", "en"];
+    // 打开时用的那个，换过又换回来就不用重新打开
+    private static readonly string Running = App.Current.Settings.Language ?? "";
     private string? _syncError;
 
     public SettingsPage() => InitializeComponent();
 
-    private string Version { get; } = $"圆缺 {typeof(SettingsPage).Assembly.GetName().Version!.ToString(3)}";
+    private string Version { get; } = Words.Say("settings.version", ("version", typeof(SettingsPage).Assembly.GetName().Version!.ToString(3)));
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -31,15 +34,15 @@ public sealed partial class SettingsPage : Page
     {
         var state = _engine.State;
         LookBox.SelectedIndex = (int)state.Config.Look;
+        LanguageBox.SelectedIndex = Math.Max(0, Array.IndexOf(Languages, App.Current.Settings.Language));
         AlertSwitch.IsOn = state.Config.Alerts;
         BackSwitch.IsOn = state.Config.Back;
 
         var on = state.Config.Server != "";
         var link = state.Links.GetValueOrDefault(Engine.Server);
-        SyncCard.Description = !on ? "填上你自己的后端，手机和其他电脑就能看到同一份额度" : link?.Problem ?? (link?.OkAt is { } at ? $"已同步，{Format.Ago(at, DateTimeOffset.UtcNow)}" : "正在同步");
-        TokenBox.PlaceholderText = on ? "已保存" : "";
+        SyncCard.Description = !on ? Words.Say("settings.server.off") : link?.Problem ?? (link?.OkAt is { } at ? Words.Say("settings.server.synced", ("updated", Format.Ago(at, DateTimeOffset.UtcNow))) : Words.Say("settings.server.syncing"));
         SyncResult.Description = _syncError ?? "";
-        SyncButton.Content = on && AddressBox.Text.Trim() == "" ? "停用同步" : "连接并保存";
+        SyncButton.Content = Words.Say(on && AddressBox.Text.Trim() == "" ? "settings.server.stop" : "settings.server.connect");
         SyncButton.IsEnabled = !SyncBusy.IsActive && (on || AddressBox.Text.Trim() != "");
     }
 
@@ -50,6 +53,22 @@ public sealed partial class SettingsPage : Page
         _engine.Configure(c => c with { Look = look });
         App.Current.ApplyLook();
     }
+
+    private void OnLanguage(object sender, SelectionChangedEventArgs e)
+    {
+        if (LanguageBox.SelectedIndex < 0) return;
+        var language = Languages[LanguageBox.SelectedIndex];
+        if (language != App.Current.Settings.Language)
+        {
+            App.Current.Settings.Language = language;
+            App.Current.Settings.Save();
+        }
+        var changed = language != Running;
+        LanguageCard.Description = changed ? Words.Say("settings.language.note") : "";
+        ReopenButton.Visibility = changed ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnReopen(object sender, RoutedEventArgs e) => App.Current.Reopen();
 
     private void OnAlerts(object sender, RoutedEventArgs e)
     {
@@ -74,12 +93,12 @@ public sealed partial class SettingsPage : Page
 
     private async void OnSync(object sender, RoutedEventArgs e)
     {
-        var (address, token) = (AddressBox.Text, TokenBox.Password);
+        var (address, code) = (AddressBox.Text, CodeBox.Text);
         SyncBusy.IsActive = true;
         Show();
-        _syncError = await Task.Run(() => _engine.SaveServer(address, token));
+        _syncError = await Task.Run(() => _engine.SaveServer(address, code));
         SyncBusy.IsActive = false;
-        if (_syncError is null) TokenBox.Password = "";
+        if (_syncError is null) CodeBox.Text = "";
         Show();
     }
 

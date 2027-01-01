@@ -3,6 +3,7 @@
     x:Class="Yuanque.Pages.OverviewPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:w="using:Yuanque.Shell"
     xmlns:controls="using:Yuanque.Controls"
     xmlns:shell="using:Yuanque.Shell">
     <Page.Resources>
@@ -90,9 +91,9 @@
                 <Button
                     Grid.Column="1"
                     VerticalAlignment="Top"
-                    AutomationProperties.Name="刷新"
+                    AutomationProperties.Name="{w:Say Key=button.refresh}"
                     Click="OnRefresh"
-                    ToolTipService.ToolTip="刷新 (F5)">
+                    ToolTipService.ToolTip="{w:Say Key=refresh.tip}">
                     <Button.KeyboardAccelerators>
                         <KeyboardAccelerator Key="F5" />
                     </Button.KeyboardAccelerators>
@@ -101,13 +102,13 @@
             </Grid>
 
             <InfoBar
-                Title="这是示例数据"
+                Title="{w:Say Key=sample.title}"
                 Margin="0,0,0,12"
                 IsClosable="False"
                 IsOpen="{x:Bind Board.IsSample, Mode=OneWay}"
-                Message="数字都是编的，只用来看看圆缺的样子。">
+                Message="{w:Say Key=sample.detail}">
                 <InfoBar.ActionButton>
-                    <Button Click="OnLeaveSample" Content="退出示例" />
+                    <Button Click="OnLeaveSample" Content="{w:Say Key=button.leaveSample}" />
                 </InfoBar.ActionButton>
             </InfoBar>
 
@@ -153,7 +154,7 @@
 
             <Button
                 Click="OnAdd"
-                Content="添加账户"
+                Content="{w:Say Key=page.addAccount}"
                 Style="{StaticResource AccentButtonStyle}"
                 Visibility="{x:Bind Board.HasNothing, Mode=OneWay}" />
         </StackPanel>

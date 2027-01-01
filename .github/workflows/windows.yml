@@ -59,7 +59,7 @@ jobs:
           # 这台是真的 Windows 11，不是服务器版
           - { arch: arm64, os: windows-11-arm }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
@@ -84,7 +84,7 @@ jobs:
           $files | Sort-Object Length -Descending | Select-Object -First 15 Name, Length | Format-Table
           $files | Where-Object Extension -in .pri, .xbf, .png, .ico | Select-Object FullName, Length | Format-Table -Wrap
       - name: 实际运行并截图
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: windows/check.ps1 -Exe windows/dist/${{ matrix.arch }}/Yuanque.exe -Shots shots
       - uses: actions/upload-artifact@v7
         if: always()

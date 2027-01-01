@@ -84,7 +84,7 @@ public static class Kinds
         Provider.ClaudeCode => "Claude Code",
         Provider.Copilot => "GitHub Copilot",
         Provider.Moonshot => "Kimi API",
-        Provider.SiliconFlow => "硅基流动",
+        Provider.SiliconFlow => Words.Say("provider.siliconflow"),
         _ => provider.ToString(),
     };
 
@@ -92,10 +92,19 @@ public static class Kinds
 
     public static string Label(this WindowKind kind) => kind switch
     {
-        WindowKind.FiveHour => "5 小时",
-        WindowKind.Week => "每周",
-        WindowKind.Month => "本月",
-        _ => "余额",
+        WindowKind.FiveHour => Words.Say("window.fiveHour"),
+        WindowKind.Week => Words.Say("window.week"),
+        WindowKind.Month => Words.Say("window.month"),
+        _ => Words.Say("quota.balance"),
+    };
+
+    /// <summary>“5 小时额度”“每周额度”“本月额度”。英文是小写的，放在开头时要用 <see cref="Words.Cap"/>。</summary>
+    public static string Quota(this WindowKind kind) => kind switch
+    {
+        WindowKind.FiveHour => Words.Say("window.fiveHour.quota"),
+        WindowKind.Week => Words.Say("window.week.quota"),
+        WindowKind.Month => Words.Say("window.month.quota"),
+        _ => Words.Say("window.balance.quota"),
     };
 
     /// <summary>自然月长度不固定，平均速度按 30 天估。</summary>

@@ -14,8 +14,6 @@ public sealed record UsageBar(string Label, string Title, IReadOnlyList<long> Pa
 /// <param name="Busiest">用得最多的连续三个钟头，和它占总数的几成。用得太少时是 null。</param>
 public sealed record UsageReport(IReadOnlyList<Who> Accounts, IReadOnlyList<UsageBar> Bars, long Total, long DailyAverage, (int From, double Share)? Busiest)
 {
-    private static readonly string[] Days = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-
     public static UsageReport Of(IReadOnlyCollection<Spend> spends, UsageRange range, DateTimeOffset now, TimeZoneInfo? zone = null)
     {
         zone ??= TimeZoneInfo.Local;
@@ -28,10 +26,10 @@ public sealed record UsageReport(IReadOnlyList<Who> Accounts, IReadOnlyList<Usag
         IReadOnlyList<long> Parts(Func<(Who Who, DateOnly Day, int Hour, long Tokens), bool> match) => accounts.Select(w => items.Where(i => i.Who == w && match(i)).Sum(i => i.Tokens)).ToList();
 
         var bars = range == UsageRange.Today
-            ? Enumerable.Range(0, 24).Select(h => new UsageBar(h % 3 == 0 ? $"{h:00}:00" : "", $"{h:00}:00 到 {h + 1:00}:00", Parts(i => i.Hour == h))).ToList()
+            ? Enumerable.Range(0, 24).Select(h => new UsageBar(h % 3 == 0 ? $"{h:00}:00" : "", Hours(h, h + 1), Parts(i => i.Hour == h))).ToList()
             : Enumerable.Range(0, days).Select(d => first.AddDays(d)).Select(day => new UsageBar(
-                day == today ? "今天" : range == UsageRange.Week ? Days[(int)day.DayOfWeek] : (today.DayNumber - day.DayNumber) % 5 == 0 ? $"{day.Month}/{day.Day}" : "",
-                day == today ? "今天" : $"{day.Month} 月 {day.Day} 日，{Days[(int)day.DayOfWeek]}", Parts(i => i.Day == day))).ToList();
+                day == today ? Words.Say("usage.today") : range == UsageRange.Week ? Format.Weekday(day.DayOfWeek) : (today.DayNumber - day.DayNumber) % 5 == 0 ? $"{day.Month}/{day.Day}" : "",
+                day == today ? Words.Say("usage.today") : Words.List(Format.Date(day), Format.Weekday(day.DayOfWeek)), Parts(i => i.Day == day))).ToList();
 
         var total = items.Sum(i => i.Tokens);
         var hours = Enumerable.Range(0, 24).Select(h => items.Where(i => i.Hour == h).Sum(i => i.Tokens)).ToList();
@@ -39,6 +37,9 @@ public sealed record UsageReport(IReadOnlyList<Who> Accounts, IReadOnlyList<Usag
         return new(accounts, bars, total, total / days, total > 0 ? (best.From, (double)best.Tokens / total) : null);
     }
 
-    /// <summary>“四成”“一半”“全部”。</summary>
-    public static string Tenths(double share) => (int)Math.Round(share * 10) switch { >= 10 => "几乎全部", 5 => "一半", <= 1 => "一成", var n => "一二三四五六七八九"[n - 1] + "成" };
+    /// <summary>09:00 到 12:00。</summary>
+    public static string Hours(int from, int to) => Words.Say("usage.hours", ("from", $"{from:00}:00"), ("to", $"{to:00}:00"));
+
+    /// <summary>“四成”“一半”“几乎全部”，英文是 40%、half、almost all。</summary>
+    public static string Tenths(double share) => Words.Say("usage.tenths").Split('|')[Math.Clamp((int)Math.Round(share * 10, MidpointRounding.AwayFromZero), 1, 10) - 1];
 }

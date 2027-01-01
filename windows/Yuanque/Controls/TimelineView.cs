@@ -27,10 +27,10 @@ public sealed partial class TimelineView : UserControl
         root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         root.RowDefinitions.Add(new() { Height = GridLength.Auto });
 
-        root.Children.Add(new TextBlock { Text = "接下来 6 小时", Style = Axis.Style("SecondaryCaptionStyle") });
+        root.Children.Add(new TextBlock { Text = Words.Say("timeline.title"), Style = Axis.Style("SecondaryCaptionStyle") });
         var head = new Grid();
-        head.Children.Add(new TextBlock { Text = "现在", HorizontalAlignment = HorizontalAlignment.Left, Style = Axis.Style("SecondaryCaptionStyle") });
-        foreach (var tick in timeline.Ticks) head.Children.Add(Axis.Label(tick));
+        var fit = Axis.Labels(head, timeline.Ticks, HorizontalAlignment.Left);
+        head.SizeChanged += (_, _) => fit();
         Grid.SetColumn(head, 1);
         root.Children.Add(head);
 

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Yuanque.Model;
 
 namespace Yuanque.Shell;
 
@@ -14,7 +15,7 @@ public sealed partial class TrayIcon : IDisposable
     private readonly Action<int, int> _onMenu;
     private readonly uint _taskbarCreated = Native.RegisterWindowMessageW("TaskbarCreated");
     private readonly nint _window;
-    private (string Tip, double? Left) _shown = ("圆缺", null);
+    private (string Tip, double? Left) _shown = (Words.Say("app.name"), null);
     private (int Size, int Left, bool Light)? _drawn;
     private readonly nint _appIcon;
     private nint _icon;

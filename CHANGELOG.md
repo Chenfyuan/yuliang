@@ -12,6 +12,8 @@ Versions up to 2.0.0 are trial builds from before the first public release, so t
 
 - **Several accounts:** sign in to the same tool more than once, for work and personal say, and see each quota, trend and alert separately. The official programs handle the sign-in for Claude Code and Codex. For services that use a key, just add another one.
 - **More services:** MiniMax, Grok, GitHub Copilot, the Kimi API and SiliconFlow. Each one is read the official way, but none has been tried with a real account yet.
+- **English:** the app follows your system language, and you can change it in Settings. If you upgrade from a version that only had Chinese, it stays in Chinese.
+- **Your own server:** connect with its address and a 10-character pairing code instead of copying a long token. Several accounts, token usage and the reasons a quota can't be read now sync too.
 
 ## [2.0.0] - 2027-01-02
 

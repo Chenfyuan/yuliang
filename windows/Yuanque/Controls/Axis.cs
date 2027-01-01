@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Shapes;
 using Yuanque.Forecasts;
+using Yuanque.Model;
 
 namespace Yuanque.Controls;
 
@@ -31,5 +32,30 @@ internal static class Axis
         if (tick.At < 0.02) return Place(text, tick.At, 1 - tick.At);
         text.HorizontalAlignment = HorizontalAlignment.Center;
         return Place(text, tick.At - half, 2 * half);
+    }
+
+    /// <summary>一排刻度，一头写着“现在”。窗口窄的时候，和“现在”挤在一起的那个刻度先不写。</summary>
+    /// <returns>宽度变了以后要再调一次。</returns>
+    public static Action Labels(Grid row, IReadOnlyList<Tick> ticks, HorizontalAlignment now)
+    {
+        row.Children.Clear();
+        var mark = new TextBlock { Text = Words.Say("timeline.now"), HorizontalAlignment = now, Style = Style("SecondaryCaptionStyle") };
+        var labels = ticks.Select(t => (t.At, Place: Label(t))).ToList();
+        row.Children.Add(mark);
+        foreach (var label in labels) row.Children.Add(label.Place);
+        void Fit()
+        {
+            if (row.ActualWidth <= 0) return;
+            mark.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+            foreach (var (at, place) in labels)
+            {
+                var text = (TextBlock)place.Children[0];
+                text.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+                var gap = (now == HorizontalAlignment.Left ? at : 1 - at) * row.ActualWidth - text.DesiredSize.Width / 2 - mark.DesiredSize.Width;
+                place.Visibility = gap < 8 ? Visibility.Collapsed : Visibility.Visible;
+            }
+        }
+        Fit();
+        return Fit;
     }
 }

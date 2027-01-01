@@ -25,7 +25,7 @@ public sealed partial class AddPage : Page
         InitializeComponent();
         foreach (var provider in Kinds.All)
         {
-            var (done, button) = (new DoneMark { Text = "已添加" }, new Button());
+            var (done, button) = (new DoneMark { Text = Words.Say("state.added") }, new Button());
             var side = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
             side.Children.Add(done);
             side.Children.Add(button);
@@ -40,12 +40,12 @@ public sealed partial class AddPage : Page
 
     private SettingsCard Another(Provider provider)
     {
-        var button = new Button { Content = "登录" };
-        AutomationProperties.SetName(button, $"再登录一个 {provider.Name()} 账号");
+        var button = new Button { Content = Words.Say("button.signIn") };
+        AutomationProperties.SetName(button, Words.Say("account.signInAnother", ("provider", provider.Name())));
         button.Click += async (_, _) => await Join(provider);
         return new()
         {
-            Header = $"再登录一个 {provider.Name()} 账号", Description = "比如公司的和自己的，分开显示。登录由官方程序完成",
+            Header = Words.Say("account.signInAnother", ("provider", provider.Name())), Description = Words.Say("account.signInAnother.note"),
             HeaderIcon = new FontIcon { Glyph = "\uE8FA" }, Content = button,
         };
     }
@@ -75,7 +75,7 @@ public sealed partial class AddPage : Page
             row.More.IsEnabled = state.Joining is null;
         }
         WslNote.Visibility = Shown(state.SleepingWsl.Count > 0);
-        WslNote.Text = $"工具装在 WSL 里的话，先打开 {string.Join("、", state.SleepingWsl)}，几分钟内会自动查到。";
+        WslNote.Text = Words.Say("add.wsl", ("distros", Words.Names(state.SleepingWsl)));
         ShowJoining(state);
     }
 
@@ -87,16 +87,16 @@ public sealed partial class AddPage : Page
         if (state.Joining is { } joining)
         {
             _joined = joining.Account.Id;
-            (Waiting.Severity, Waiting.Title) = (InfoBarSeverity.Informational, $"等你登录“{joining.Account.Name}”");
-            Waiting.Message = "在刚打开的窗口和浏览器里登录完，这里会自动加上。10 分钟内没登录就算了，不会留下什么。";
+            (Waiting.Severity, Waiting.Title) = (InfoBarSeverity.Informational, Words.Say("add.waiting", ("name", joining.Account.Name)));
+            Waiting.Message = Words.Say("add.waiting.text");
             (WaitingButton.Visibility, Waiting.IsClosable, Waiting.IsOpen) = (Visibility.Visible, false, true);
             return;
         }
         if (_joined is not { } id) return;
         _joined = null;
         var account = state.Config.Find(id);
-        (Waiting.Severity, Waiting.Title) = account is null ? (InfoBarSeverity.Informational, "没有添加") : (InfoBarSeverity.Success, $"{account.Who.Full} 已添加");
-        Waiting.Message = account is null ? "没等到登录，随时可以再试。" : "第一次读额度要几秒。";
+        (Waiting.Severity, Waiting.Title) = account is null ? (InfoBarSeverity.Informational, Words.Say("add.notAdded")) : (InfoBarSeverity.Success, Words.Say("add.added", ("name", account.Who.Full)));
+        Waiting.Message = account is null ? Words.Say("add.notAdded.text") : Words.Say("add.added.text");
         (WaitingButton.Visibility, Waiting.IsClosable, Waiting.IsOpen) = (Visibility.Collapsed, true, true);
     }
 
@@ -105,17 +105,17 @@ public sealed partial class AddPage : Page
         var accounts = state.Config.Accounts.Where(a => a.Provider == provider).ToList();
         if (provider.IsKeyed())
         {
-            var what = provider == Provider.MiniMax ? "套餐额度，填订阅 Key" : provider == Provider.Moonshot ? "开放平台的余额" : "余额";
-            if (accounts.Count == 0) return (false, what, "填 Key");
+            var what = Words.Cap(Words.Say(provider == Provider.MiniMax ? "add.minimax" : provider == Provider.Moonshot ? "add.moonshot" : "quota.balance"));
+            if (accounts.Count == 0) return (false, what, Words.Say("button.addKey"));
             var problem = accounts.Select(a => (a.Who, state.Links.GetValueOrDefault(a.Id)?.Problem)).FirstOrDefault(x => x.Problem is not null);
-            return (true, problem.Problem is { } p ? (accounts.Count > 1 ? $"{problem.Who.Name}：{p}" : p) : accounts.Count > 1 ? $"{accounts.Count} 个账户" : what, "再加一个");
+            return (true, problem.Problem is { } p ? (accounts.Count > 1 ? Words.Say("add.problem", ("name", problem.Who.Full), ("problem", p)) : p) : accounts.Count > 1 ? Words.Count("add.accounts", accounts.Count) : what, Words.Say("button.addAnother"));
         }
-        if (state.Config.First(provider) is not { } first) return (false, "在这台电脑上用过就能读", "添加");
+        if (state.Config.First(provider) is not { } first) return (false, Words.Say("add.useHere"), Words.Say("button.add"));
         var link = state.Links.GetValueOrDefault(first.Id);
         var seen = state.Readings.Any(r => r.Account == first.Id);
-        if (link is null) return (seen, "正在查第一次", "");
-        if (link.Problem is null) return (true, link.Plan is { } plan ? $"你的 {plan} 套餐" : "已经读到额度", "");
-        if (link.Missing) return (seen, link.Fix is null ? "这台电脑上没找到。装好并登录后会自动出现" : "还没装官方的终端版，额度要靠它来问", link.Fix?.Button ?? "");
+        if (link is null) return (seen, Words.Say("add.checking"), "");
+        if (link.Problem is null) return (true, link.Plan is { } plan ? Words.Say("add.yourPlan", ("plan", plan)) : Words.Say("add.reading"), "");
+        if (link.Missing) return (seen, Words.Say(link.Fix is null ? "add.notHere" : "add.noTerminal"), link.Fix?.Button ?? "");
         return (seen, link.Problem, link.Fix?.Button ?? "");
     }
 
@@ -129,8 +129,8 @@ public sealed partial class AddPage : Page
 
     private async Task Join(Provider provider)
     {
-        var hint = $"名字只有你自己看得到，用来和平时用的那个分开。接下来会打开官方的 {provider.Name()} 让你登录。";
-        if (!await NameDialog.Ask($"再登录一个 {provider.Name()} 账号", "下一步", "", hint, name => Task.Run(() => _engine.StartJoining(provider, name)), XamlRoot)) return;
+        var hint = Words.Say("account.joinHint", ("provider", provider.Name()));
+        if (!await NameDialog.Ask(Words.Say("account.signInAnother", ("provider", provider.Name())), Words.Say("button.next"), "", hint, name => Task.Run(() => _engine.StartJoining(provider, name)), XamlRoot)) return;
         if (_engine.State.Joining is { } joining && !await FixDialog.Ask(joining.Fix, XamlRoot)) await Task.Run(_engine.StopJoining);
     }
 

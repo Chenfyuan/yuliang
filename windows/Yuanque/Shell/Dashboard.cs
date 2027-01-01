@@ -26,8 +26,8 @@ public enum Level { Normal, Caution, Critical, Old }
 public sealed partial class QuotaView(WindowKind kind) : Observable
 {
     public WindowKind Kind { get; } = kind;
-    public string Label { get; } = kind.Label();
-    public string Name { get; } = Headline.Of(kind);
+    public string Label { get; } = Words.Cap(kind.Label());
+    public string Name { get; } = Words.Cap(kind.Quota());
     public double Left { get; private set => Set(ref field, value); }
     public string LeftText { get; private set => Set(ref field, value); } = "";
     /// <summary>卡片上的一句：快用完时说几点用完，不然说几点重置。</summary>
@@ -35,28 +35,32 @@ public sealed partial class QuotaView(WindowKind kind) : Observable
     /// <summary>详情页上说全：几点用完，几点重置。</summary>
     public string Detail { get; private set => Set(ref field, value); } = "";
     public string Spoken { get; private set => Set(ref field, value); } = "";
+    /// <summary>几个额度挨着写时用的：每周剩 63%。</summary>
+    internal string Brief { get; private set; } = "";
     public Level Level { get; private set => Set(ref field, value); }
 
     internal void Update(WindowState w, bool old, DateTimeOffset now)
     {
         var left = w.LeftPercent ?? 0;
         Left = left;
-        LeftText = w.LeftPercent is null ? "未知" : $"{Format.Percent(left)}%";
+        LeftText = w.LeftPercent is null ? Words.Say("quota.unknown") : $"{Format.Percent(left)}%";
+        Brief = w.LeftPercent is null ? Words.List(Kind.Label(), LeftText) : Words.Say("quota.windowLeft", ("window", Kind.Label()), ("left", Format.Percent(left)));
         Level = old ? Level.Old : w.Forecast.Outlook == Outlook.Exhausted || left <= 5 ? Level.Critical : w.Forecast.Outlook == Outlook.RunsOut || left <= 20 ? Level.Caution : Level.Normal;
-        var reset = w.ResetsAt is { } r ? Format.Clock(r, now, null, "重置") : "";
+        var reset = w.ResetsAt is { } r ? Format.Resets(r, now) : "";
         var fate = old ? "" : w.Forecast.Outlook switch
         {
-            Outlook.Exhausted => "用完了",
-            Outlook.RunsOut => Format.Clock(w.Forecast.RunsOutAt!.Value, now, null, "用完"),
+            Outlook.Exhausted => Words.Say("quota.out"),
+            Outlook.RunsOut => Format.RunsOut(w.Forecast.RunsOutAt!.Value, now),
             _ => "",
         };
-        var amount = w.Used is { } used && w.Limit is { } limit ? $"剩 {limit - used:#,0}，共 {limit:#,0}" : "";
-        Hint = w.Idle ? "用了才计时" : w.Forecast.Outlook == Outlook.RunsOut && !old ? fate : reset != "" ? reset : fate != "" ? fate : amount;
-        Detail = w.Idle ? "还没开始用，用了才计时" : Join(fate != "" ? fate : amount, reset);
-        Spoken = $"{Name}剩 {LeftText}，{Detail}";
+        var amount = AmountOf(w);
+        Hint = Words.Cap(w.Idle ? Words.Say("quota.idle") : w.Forecast.Outlook == Outlook.RunsOut && !old ? fate : reset != "" ? reset : fate != "" ? fate : amount);
+        Detail = w.Idle ? Words.Say("quota.idleLong") : Words.Cap(Words.List(fate != "" ? fate : amount, reset));
+        Spoken = Words.Say("quota.spoken", ("quota", Name), ("left", LeftText), ("detail", Detail));
     }
 
-    internal static string Join(params string[] parts) => string.Join("，", parts.Where(p => p != ""));
+    /// <summary>剩 410，共 1,000。官方没报数量时是空的。</summary>
+    internal static string AmountOf(WindowState? w) => w is { Used: { } used, Limit: { } limit } ? Words.Say("quota.leftOf", ("left", $"{limit - used:#,0}"), ("total", $"{limit:#,0}")) : "";
 }
 
 /// <summary>一个账户：概览上的卡片、托盘面板上的一行、导航里的一项和详情页，看的都是它。</summary>
@@ -114,7 +118,7 @@ public sealed partial class AccountView(Who who) : Observable
         Plan = account.Link?.Plan ?? "";
         Unreadable = account.Unreadable;
         var seen = account.Tool?.ObservedAt ?? account.Balances.Select(b => (DateTimeOffset?)b.ObservedAt).Max();
-        Updated = seen is not { } at ? "" : Unreadable ? $"上次读到：{Format.Past(at, now)}" : Format.Ago(at, now);
+        Updated = seen is not { } at ? "" : Words.Cap(Unreadable ? Words.Say("updated.last", ("past", Format.Past(at, now))) : Format.Ago(at, now));
         Lists.Sync(Quotas, account.Tool?.Windows ?? [], v => v.Kind, w => w.Kind, w => new(w.Kind), (v, w) => v.Update(w, Unreadable, now));
         var main = account.Tool?.Tightest?.Kind;
         Main = Quotas.FirstOrDefault(q => q.Kind == main);
@@ -124,19 +128,21 @@ public sealed partial class AccountView(Who who) : Observable
             Others.Clear();
             foreach (var q in others) Others.Add(q);
         }
-        var tight = account.Tool?.Tightest;
-        Amount = others.Count == 0 && tight is { Used: { } used, Limit: { } limit } ? $"剩 {limit - used:#,0}，共 {limit:#,0}" : "";
+        Amount = others.Count == 0 ? QuotaView.AmountOf(account.Tool?.Tightest) : "";
         Money = string.Join("  ", account.Balances.Select(b => Format.Money(b.Amount, b.Unit)));
-        SmallPrint = Money != "" ? "余额，" + Updated : Updated;
+        SmallPrint = Money != "" ? Words.Cap(Words.List(Words.Say("quota.balance"), Lower(Updated))) : Updated;
         HasQuota = Main is not null;
-        About = Plan == "" ? Updated : QuotaView.Join($"{Plan} 套餐", Updated);
+        About = Plan == "" ? Updated : Words.List(Words.Say("quota.plan", ("plan", Plan)), Lower(Updated));
         Note = account.Note;
         Fix = account.Fix;
         FixText = Fix?.Button ?? "";
         Level = Main?.Level ?? (Unreadable ? Level.Old : Level.Normal);
         Short = Main?.LeftText ?? Money;
-        Line = Main is null ? SmallPrint : Others.Count > 0 ? string.Join("，", Others.Select(o => $"{o.Label}剩 {o.LeftText}")) : Amount != "" ? Amount : Main.Name;
+        Line = Main is null ? SmallPrint : Others.Count > 0 ? Words.Cap(Words.List(Others.Select(o => o.Brief))) : Amount != "" ? Amount : Main.Name;
     }
+
+    /// <summary>接在别的话后面时，英文开头不大写。</summary>
+    private static string Lower(string text) => Words.English && text != "" ? char.ToLowerInvariant(text[0]) + text[1..] : text;
 
     /// <summary>详情页标题下面的那行。</summary>
     public string About { get; private set => Set(ref field, value); } = "";
@@ -158,10 +164,10 @@ public sealed partial class TroubleView(Who who) : Observable
     internal void Update(Account account, DateTimeOffset now)
     {
         var switched = account.Link?.Switched == true;
-        Title = switched && account.Here is not null ? $"{Who.Full} 正在用其他供应商" : account.Link?.Problem ?? "";
-        Text = switched ? "你的订阅额度没丢，只是暂时问不到。用 CC Switch 之类的工具切回官方登录，几分钟内就会恢复。" : $"数字是{Format.Past(account.Tool?.ObservedAt ?? account.Balances[0].ObservedAt, now)} 读到的，{(account.Here is null ? "那边好了会自动恢复。" : "过几分钟会再问一次。")}";
+        Title = switched && account.Here is not null ? Words.Say("trouble.here.OTHER_PROVIDER", ("provider", Who.Full)) : account.Link?.Problem ?? "";
+        Text = switched ? Words.Say("trouble.switched.detail") : Words.Say(account.Here is null ? "trouble.stale.there" : "trouble.stale.here", ("past", Format.Past(account.Tool?.ObservedAt ?? account.Balances[0].ObservedAt, now)));
         Fix = switched ? null : account.Fix;
-        Button = Fix?.Button ?? "再问一次";
+        Button = Fix?.Button ?? Words.Say("trouble.askAgain");
     }
 }
 
@@ -170,7 +176,7 @@ public sealed partial class Dashboard : Observable
 {
     public string Title { get; private set => Set(ref field, value); } = "";
     public string Detail { get; private set => Set(ref field, value); } = "";
-    public string Tooltip { get; private set => Set(ref field, value); } = "圆缺";
+    public string Tooltip { get; private set => Set(ref field, value); } = Words.Say("app.name");
     public Timeline Timeline { get; private set => Set(ref field, value); } = new([], []);
     public bool HasTimeline { get; private set => Set(ref field, value); }
     /// <summary>所有账户，导航里列的。</summary>
@@ -195,7 +201,7 @@ public sealed partial class Dashboard : Observable
         var overview = state.Overview(now);
         var headline = Headline.Of(overview, now);
         (Title, Detail) = (headline.Title, headline.Detail);
-        Tooltip = overview.Tools.Count > 0 ? $"{headline.Title}\n{headline.Detail}" : "圆缺：还没有额度数据";
+        Tooltip = overview.Tools.Count > 0 ? $"{headline.Title}\n{headline.Detail}" : Words.Say("tray.empty");
         TightestLeft = (overview.Tools.FirstOrDefault(t => t.Who == headline.Tool) ?? overview.Tools.FirstOrDefault())?.Tightest?.LeftPercent;
         Timeline = Timeline.Of(overview, now);
         HasTimeline = Timeline.Lanes.Count > 0;

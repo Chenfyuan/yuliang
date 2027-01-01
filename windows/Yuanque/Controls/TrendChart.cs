@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Shapes;
 using Yuanque.Forecasts;
+using Yuanque.Model;
 
 namespace Yuanque.Controls;
 
@@ -21,6 +22,7 @@ public sealed partial class TrendChart : UserControl
     private readonly Canvas _ends = new() { Height = PlotHeight };
     private readonly Grid _root = new() { ColumnSpacing = 12, RowSpacing = 6 };
     private IReadOnlyList<TrendLine> _lines = [];
+    private Action _fit = () => { };
 
     public TrendChart()
     {
@@ -35,6 +37,7 @@ public sealed partial class TrendChart : UserControl
         }
         _plot.Children.Add(_canvas);
         _plot.SizeChanged += (_, _) => Draw();
+        _labels.SizeChanged += (_, _) => _fit();
         Grid.SetColumn(_plot, 1);
         Grid.SetColumn(_labels, 1);
         Grid.SetRow(_labels, 1);
@@ -46,9 +49,7 @@ public sealed partial class TrendChart : UserControl
     public void Show(IReadOnlyList<TrendLine> lines, IReadOnlyList<Tick> ticks, string spoken)
     {
         _lines = lines;
-        _labels.Children.Clear();
-        foreach (var tick in ticks) _labels.Children.Add(Axis.Label(tick));
-        _labels.Children.Add(new TextBlock { Text = "现在", HorizontalAlignment = HorizontalAlignment.Right, Style = Axis.Style("SecondaryCaptionStyle") });
+        _fit = Axis.Labels(_labels, ticks, HorizontalAlignment.Right);
         _ends.Children.Clear();
         var named = lines.Where(l => l.Label != "" && l.Points.Count > 0).OrderByDescending(l => l.Points[^1].Left).ToList();
         // 两条线尾巴挨着时，字往下错开，不压在一起

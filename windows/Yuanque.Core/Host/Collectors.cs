@@ -73,7 +73,7 @@ public sealed class ClaudeCli(Wsl wsl, Home home)
 
     public async Task<Answer> Ask(Tracked account)
     {
-        if (await Find() is not { } found) return Answer.Fail("没找到官方的终端版", Trouble.NotInstalled, Fix.InstallClaude);
+        if (await Find() is not { } found) return Answer.Fail(Words.Say("program.noClaude"), Trouble.NotInstalled, Fix.InstallClaude);
         var program = found.For(account);
         // CC Switch 之类把别家的地址写在用户设置里。这里只问订阅额度，所以先不读用户设置，切走了也照样问得到
         var result = await Commands.Run(Alone(Usage(program, "--setting-sources", "local")), TimeSpan.FromSeconds(60));
@@ -86,22 +86,22 @@ public sealed class ClaudeCli(Wsl wsl, Home home)
             said += result?.Out + result?.Err;
             readings = ClaudeUsage.Parse(result?.Out ?? "", DateTimeOffset.UtcNow) ?? readings;
         }
-        if (result is null) return Answer.Fail("Claude Code 没有回应");
-        if (readings is { Count: 0 }) return Answer.Fail("Claude Code 暂时查不到套餐用量，过几分钟会再试");
+        if (result is null) return Answer.Fail(Words.Say("program.noReply", ("program", "Claude Code")));
+        if (readings is { Count: 0 }) return Answer.Fail(Words.Say("program.claudeLater"));
         if (readings is not null)
         {
             if (!_plans.TryGetValue(account.Id, out var plan)) _plans[account.Id] = plan = Plans.OfClaude((await Commands.Run(program.With("auth", "status"), TimeSpan.FromSeconds(30)))?.Out ?? "") ?? "";
             return new(readings, Plan: plan == "" ? null : plan);
         }
-        if (ClaudeUsage.IsTooOld(said)) return Answer.Fail("Claude Code 的版本太旧", Trouble.TooOld, Fix.UpdateClaude(found));
+        if (ClaudeUsage.IsTooOld(said)) return Answer.Fail(Words.Say("trouble.here.TOO_OLD", ("provider", Provider.ClaudeCode.Name())), Trouble.TooOld, Fix.UpdateClaude(found));
         var status = await Commands.Run(program.With("auth", "status"), TimeSpan.FromSeconds(30));
         return ClaudeUsage.LoginOf(status?.Out ?? "") switch
         {
-            null => Answer.Fail($"{account.Who.Full} 还没登录", Trouble.SignedOut, Fix.Login(Provider.ClaudeCode, program, account.Name)),
-            "claude.ai" => Answer.Fail("Claude Code 没给出套餐用量"),
+            null => Answer.Fail(Words.Say("trouble.here.SIGNED_OUT", ("name", account.Who.Full)), Trouble.SignedOut, Fix.Login(Provider.ClaudeCode, program, account.Name)),
+            "claude.ai" => Answer.Fail(Words.Say("program.noQuota", ("program", "Claude Code"))),
             // 圆缺自己建的目录不会被切走，只能是按量付费的账号
-            _ when account.Dir is not null => Answer.Fail("这个账号没有订阅套餐", Trouble.NoPlan),
-            _ => Answer.Fail("Claude Code 正在用其他供应商", Trouble.OtherProvider, Fix.Login(Provider.ClaudeCode, program)),
+            _ when account.Dir is not null => Answer.Fail(Words.Say("trouble.here.NO_PLAN"), Trouble.NoPlan),
+            _ => Answer.Fail(Words.Say("trouble.here.OTHER_PROVIDER", ("provider", Provider.ClaudeCode.Name())), Trouble.OtherProvider, Fix.Login(Provider.ClaudeCode, program)),
         };
     }
 }
@@ -151,26 +151,26 @@ public sealed class CodexCollector(Wsl wsl, string? dir = null)
     /// <summary>问官方 CLI 自带的 app-server 要当前额度，登录由 Codex 自己处理，我们拿不到也不需要令牌。</summary>
     public async Task<Answer> Ask(Tracked account)
     {
-        if (await Find(wsl) is not { } found) return Answer.Fail(Installed ? "没找到 codex 命令，只读会话日志" : "没找到 Codex", Trouble.NotInstalled) with { Partial = Installed };
+        if (await Find(wsl) is not { } found) return Answer.Fail(Installed ? Words.Say("program.noCodexButLogs") : Words.Say("program.notFound", ("program", "codex")), Trouble.NotInstalled) with { Partial = Installed };
         var program = found.For(account);
         using var process = Commands.Start(program.With("app-server"));
-        if (process is null) return Answer.Fail("codex 启动不了");
+        if (process is null) return Answer.Fail(Words.Say("program.noStart", ("program", "codex")));
         process.ErrorDataReceived += static (_, _) => { };
         process.BeginErrorReadLine();
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(25));
         try
         {
             await Send(process, """{"id":1,"method":"initialize","params":{"clientInfo":{"name":"yuanque","title":"Yuanque","version":"VERSION"}}}""".Replace("VERSION", About.Version));
-            if (await WaitFor(process, 1, limit.Token) is null) return Answer.Fail("codex 没有回应");
+            if (await WaitFor(process, 1, limit.Token) is null) return Answer.Fail(Words.Say("program.noReply", ("program", "codex")));
             await Send(process, """{"method":"initialized"}""");
             await Send(process, """{"id":2,"method":"account/rateLimits/read"}""");
-            if (await WaitFor(process, 2, limit.Token) is not { } reply) return Answer.Fail("codex 没有回应");
+            if (await WaitFor(process, 2, limit.Token) is not { } reply) return Answer.Fail(Words.Say("program.noReply", ("program", "codex")));
             var readings = CodexUsage.ParseRateLimits(reply, DateTimeOffset.UtcNow);
             if (readings.Count > 0) return new(readings, Plan: Plans.OfCodex(reply));
-            return reply.Contains("authentication required") ? Answer.Fail($"{account.Who.Full} 还没登录", Trouble.SignedOut, Fix.Login(Provider.Codex, program, account.Name)) : Answer.Fail("codex 没给出额度");
+            return reply.Contains("authentication required") ? Answer.Fail(Words.Say("trouble.here.SIGNED_OUT", ("name", account.Who.Full)), Trouble.SignedOut, Fix.Login(Provider.Codex, program, account.Name)) : Answer.Fail(Words.Say("program.noQuota", ("program", "codex")));
         }
-        catch (OperationCanceledException) { return Answer.Fail("codex 没有回应"); }
-        catch (IOException) { return Answer.Fail("codex 提前退出了"); }
+        catch (OperationCanceledException) { return Answer.Fail(Words.Say("program.noReply", ("program", "codex"))); }
+        catch (IOException) { return Answer.Fail(Words.Say("program.quitEarly", ("program", "codex"))); }
         finally { Commands.Kill(process); }
     }
 
@@ -193,11 +193,11 @@ public sealed class KiroCollector(Wsl wsl)
 {
     public async Task<Answer> Ask()
     {
-        if ((Commands.Find("kiro-cli") ?? await wsl.Find("kiro-cli")) is not { } program) return Answer.Fail("没找到 kiro-cli 命令", Trouble.NotInstalled);
-        if (await Commands.Run(program.With("chat", "--no-interactive", "/usage", "--v2"), TimeSpan.FromSeconds(40)) is not { } result) return Answer.Fail("kiro-cli 没有回应");
+        if ((Commands.Find("kiro-cli") ?? await wsl.Find("kiro-cli")) is not { } program) return Answer.Fail(Words.Say("program.notFound", ("program", "kiro-cli")), Trouble.NotInstalled);
+        if (await Commands.Run(program.With("chat", "--no-interactive", "/usage", "--v2"), TimeSpan.FromSeconds(40)) is not { } result) return Answer.Fail(Words.Say("program.noReply", ("program", "kiro-cli")));
         var readings = KiroUsage.Parse(result.Out + "\n" + result.Err, DateTimeOffset.UtcNow);
         if (readings.Count > 0) return new(readings);
-        return Answer.Fail(result.Code != 0 ? "kiro-cli 报错，可能没登录或版本太旧" : "没认出 kiro-cli 打印的用量");
+        return Answer.Fail(result.Code != 0 ? Words.Say("program.kiroFailed") : Words.Say("program.kiroUnknown"));
     }
 }
 
@@ -206,15 +206,15 @@ public sealed class GrokCollector(Wsl wsl)
 {
     public async Task<Answer> Ask()
     {
-        if ((Commands.Find("grok") ?? await wsl.Find("grok")) is not { } program) return Answer.Fail("没找到 grok 命令", Trouble.NotInstalled);
+        if ((Commands.Find("grok") ?? await wsl.Find("grok")) is not { } program) return Answer.Fail(Words.Say("program.notFound", ("program", "grok")), Trouble.NotInstalled);
         // 还有别的程序也叫 grok，把后面的字当成提问发出去就花钱了。先看版本，对得上才往下问
         var version = GrokUsage.MajorOf((await Commands.Run(program.With("--version"), TimeSpan.FromSeconds(15)))?.Out ?? "");
-        if (version is null) return Answer.Fail("grok 没有回应");
-        if (version < 2) return Answer.Fail("Grok 的版本太旧", Trouble.TooOld, Fix.UpdateGrok(program));
-        if (await Commands.Run(program.With("usage", "--json"), TimeSpan.FromSeconds(15)) is not { } result) return Answer.Fail("grok 没有回应");
+        if (version is null) return Answer.Fail(Words.Say("program.noReply", ("program", "grok")));
+        if (version < 2) return Answer.Fail(Words.Say("trouble.here.TOO_OLD", ("provider", Provider.Grok.Name())), Trouble.TooOld, Fix.UpdateGrok(program));
+        if (await Commands.Run(program.With("usage", "--json"), TimeSpan.FromSeconds(15)) is not { } result) return Answer.Fail(Words.Say("program.noReply", ("program", "grok")));
         var (readings, plan) = GrokUsage.Parse(result.Out, DateTimeOffset.UtcNow);
         if (readings.Count > 0) return new(readings, Plan: plan);
-        return GrokUsage.SaysSignIn(result.Out + result.Err) ? Answer.Fail("Grok 还没登录", Trouble.SignedOut, Fix.Login(Provider.Grok, program)) : Answer.Fail("grok 没给出套餐用量");
+        return GrokUsage.SaysSignIn(result.Out + result.Err) ? Answer.Fail(Words.Say("trouble.here.SIGNED_OUT", ("name", Provider.Grok.Name())), Trouble.SignedOut, Fix.Login(Provider.Grok, program)) : Answer.Fail(Words.Say("program.noQuota", ("program", "grok")));
     }
 }
 
@@ -226,9 +226,9 @@ public sealed class CopilotCollector(Wsl wsl)
 {
     public async Task<Answer> Ask()
     {
-        if ((Commands.Find("copilot") ?? await wsl.Find("copilot")) is not { } program) return Answer.Fail("没找到 copilot 命令", Trouble.NotInstalled);
+        if ((Commands.Find("copilot") ?? await wsl.Find("copilot")) is not { } program) return Answer.Fail(Words.Say("program.notFound", ("program", "copilot")), Trouble.NotInstalled);
         using var process = Commands.Start(program.With("--headless", "--stdio", "--no-auto-update"));
-        if (process is null) return Answer.Fail("copilot 启动不了");
+        if (process is null) return Answer.Fail(Words.Say("program.noStart", ("program", "copilot")));
         process.ErrorDataReceived += static (_, _) => { };
         process.BeginErrorReadLine();
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(40));
@@ -241,13 +241,13 @@ public sealed class CopilotCollector(Wsl wsl)
                 if (CodexUsage.ReplyId(message) != 1) continue;
                 var readings = CopilotUsage.Parse(message, DateTimeOffset.UtcNow);
                 if (readings.Count > 0) return new(readings);
-                return message.Contains("Not authenticated") ? Answer.Fail("GitHub Copilot 还没登录", Trouble.SignedOut, Fix.Login(Provider.Copilot, program))
-                    : CopilotUsage.IsUnlimited(message) ? Answer.Fail("这个套餐不限量，没有额度可看", Trouble.NoPlan) : Answer.Fail("copilot 没给出额度");
+                return message.Contains("Not authenticated") ? Answer.Fail(Words.Say("trouble.here.SIGNED_OUT", ("name", Provider.Copilot.Name())), Trouble.SignedOut, Fix.Login(Provider.Copilot, program))
+                    : CopilotUsage.IsUnlimited(message) ? Answer.Fail(Words.Say("program.unlimited"), Trouble.NoPlan) : Answer.Fail(Words.Say("program.noQuota", ("program", "copilot")));
             }
-            return Answer.Fail("copilot 提前退出了");
+            return Answer.Fail(Words.Say("program.quitEarly", ("program", "copilot")));
         }
-        catch (OperationCanceledException) { return Answer.Fail("copilot 没有回应"); }
-        catch (IOException) { return Answer.Fail("copilot 提前退出了"); }
+        catch (OperationCanceledException) { return Answer.Fail(Words.Say("program.noReply", ("program", "copilot"))); }
+        catch (IOException) { return Answer.Fail(Words.Say("program.quitEarly", ("program", "copilot"))); }
         finally { Commands.Kill(process); }
     }
 }

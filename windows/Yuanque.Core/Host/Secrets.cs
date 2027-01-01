@@ -40,7 +40,7 @@ public sealed class Secrets(Home home)
     public void Set(string name, string value)
     {
         var text = value.Trim();
-        if (text.Any(c => char.IsWhiteSpace(c) || c is '"' or '\'' or '\\')) throw new ArgumentException("不能有空格或引号");
+        if (text.Any(c => char.IsWhiteSpace(c) || c is '"' or '\'' or '\\')) throw new ArgumentException(Words.Say("key.spaces"));
         lock (_gate)
         {
             if (text == "") home.Delete(FileOf(name));
