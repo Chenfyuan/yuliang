@@ -4,9 +4,9 @@ plugins {
     alias(libs.plugins.android.kmp.library)
 }
 
-// 界面上的话：各平台共用的在 docs/words.json，只有 Kotlin 这边要用的在 words.json
+// 各平台共用的话，规则在 docs/文案.md
 extra["words"] = listOf("app.yuliang.words", "W")
-extra["wordFiles"] = files("../docs/words.json", "words.json")
+extra["wordFiles"] = files("../docs/words.json")
 apply(from = "../gradle/words.gradle.kts")
 
 kotlin {

@@ -51,8 +51,8 @@ class YuliangApi(private val http: HttpClient, address: String, private val toke
         http.get("$base/v1/readings") { bearerAuth(token); since?.let { parameter("since", it.toString()) } }.orFail().bodyAsText().let { wireJson.decodeFromString(EachReading, it) }
 
     companion object {
-        /** 只有中文，安卓换成 [check] 以后删掉。 */
-        fun problemWith(address: String): String? = check(address)?.let(Wording.ZH::addressProblem)
+        /** 只有中文，安卓换成 [check] 以后删掉。在那之前说法不变，它的测试要用。 */
+        fun problemWith(address: String): String? = check(address)?.let { if (it == AddressProblem.PUBLIC_HTTP) "公网地址要用 https，不然令牌会明文传输" else "地址要以 https:// 开头" }
 
         /** 令牌不能明文走公网：公网地址必须是 https，局域网和 Tailscale 可以用 http。返回 null 表示可用。 */
         fun check(address: String): AddressProblem? {
@@ -71,7 +71,7 @@ class YuliangApi(private val http: HttpClient, address: String, private val toke
     }
 }
 
-private fun HttpResponse.orFail(): HttpResponse = apply { if (!status.isSuccess()) throw ApiException(status.value, Wording.ZH.serverStatus(status.value)) }
+private fun HttpResponse.orFail(): HttpResponse = apply { if (!status.isSuccess()) throw ApiException(status.value, when (status.value) { 401, 403 -> "令牌不对，或者已经被吊销"; 404 -> "这个地址上没有圆缺后端"; else -> "后端返回 ${status.value}" }) }
 
 /** 同步格式 v2，见 docs/同步.md。端可能是自己搭的后端，也可能是开着“同步到手机”的电脑。没有 v2 的旧后端回 404。 */
 class SyncApi(private val http: HttpClient, address: String, private val token: String) {

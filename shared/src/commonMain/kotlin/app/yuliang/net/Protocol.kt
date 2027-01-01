@@ -11,6 +11,7 @@ import app.yuliang.model.Tracked
 import app.yuliang.model.TrackedRanOut
 import app.yuliang.model.TrackedReading
 import app.yuliang.model.TrackedSpend
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.time.Instant
 
@@ -65,4 +66,8 @@ data class ClaimRequest(val code: String, val name: String, val os: String)
 
 /** 令牌只在这里出现一次。 */
 @Serializable
-data class ClaimReply(val token: String)
+data class ClaimReply(
+    val token: String,
+    /** phone 只能拿数据，computer 还能推。 */
+    @SerialName("for") val role: String = "phone",
+)
