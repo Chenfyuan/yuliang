@@ -29,6 +29,8 @@ import YuanqueCore
         problem = nil
         let options = NWParameters.tcp
         options.allowLocalEndpointReuse = true
+        // 下面只认得出 IPv4 的局域网地址，就只听 IPv4
+        (options.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
         guard let listener = try? NWListener(using: options, on: wanted == 0 ? .any : NWEndpoint.Port(rawValue: UInt16(clamping: wanted)) ?? .any) else { return problem = L("没能打开，重新开一次试试") }
         self.listener = listener
         listener.newConnectionHandler = { [weak self] connection in MainActor.assumeIsolated { self?.greet(connection) } }
@@ -59,7 +61,7 @@ import YuanqueCore
     }
 
     private func greet(_ connection: NWConnection) {
-        guard open.count < 32 else { return connection.cancel() }
+        guard Self.isNear(connection.endpoint), open.count < 32 else { return connection.cancel() }
         let id = ObjectIdentifier(connection)
         open[id] = connection
         connection.stateUpdateHandler = { [weak self] state in
@@ -75,6 +77,12 @@ import YuanqueCore
             try? await Task.sleep(for: .seconds(20))
             self?.open[id]?.cancel()
         }
+    }
+
+    /// 有的 Mac 直接有公网地址，而这里传的没有加密，所以只理局域网和 Tailscale 来的，别的不回话。
+    nonisolated static func isNear(_ from: NWEndpoint) -> Bool {
+        guard case let .hostPort(host: .ipv4(ip), port: _) = from else { return false }
+        return Address.isPrivate(ip.rawValue.map { String($0) }.joined(separator: "."))
     }
 
     private func listen(_ connection: NWConnection, _ heard: Data) {

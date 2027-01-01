@@ -217,7 +217,8 @@ public enum Address {
         return scheme == "https" || isPrivate(host) ? .ok(url) : .bad(L("外网的地址要用 https，不然传的内容别人看得到"))
     }
 
-    static func isPrivate(_ host: String) -> Bool {
+    /// 局域网、Tailscale 和本机。
+    public static func isPrivate(_ host: String) -> Bool {
         let host = host.lowercased()
         if host == "localhost" || host.hasSuffix(".ts.net") || host.hasSuffix(".local") { return true }
         let parts = host.split(separator: ".", omittingEmptySubsequences: false)
