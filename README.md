@@ -1,44 +1,188 @@
-# 圆缺
+<p align="center"><img src="docs/images/logo.png" width="96" alt="Yuanque icon: a ring that is not quite full"></p>
 
-看 Claude Code、Codex、Kiro 还能用多久，快用完时告诉你该换哪个。
+<h1 align="center">Yuanque 圆缺</h1>
 
-- **Windows：** 原生 WinUI 3（C#，Windows App SDK），在 `windows` 目录。
-- **Mac、Linux、安卓和后端：** Kotlin Multiplatform + Compose Multiplatform。现在还是旧名字“余量”和旧界面，新界面已经设计好，接下来跟上。
+<p align="center"><b>Know how long your AI coding quota will last.</b></p>
 
-| 模块 | 内容 |
+<p align="center">Yuanque watches what you have left in Claude Code, Codex and Kiro,<br>works out when you'll run out, and tells you which one to switch to.</p>
+
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
+
+<p align="center"><a href="#what-it-does">Features</a> · <a href="#download-and-install">Install</a> · <a href="#data-and-privacy">Privacy</a> · <a href="#faq">FAQ</a> · <a href="CHANGELOG.md">Changelog</a></p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.webp">
+    <img src="docs/images/overview-light.webp" width="860" alt="Overview page. The headline says Claude Code has 1 hour 2 minutes left: it runs out at 17:40, resets at 18:03, and Codex can fill the gap. Below are a six-hour timeline and cards for five accounts.">
+  </picture>
+  <br><sub>“Claude Code: 1 h 2 min left. Runs out 17:40, resets 18:03. Use Codex in between.”<br>Design mockup of the Windows app with sample numbers. Real screenshots will replace it at the first public release.</sub>
+</p>
+
+> [!IMPORTANT]
+> The app's interface is in Simplified Chinese only for now.
+
+## What it does
+
+Is 22% enough to get you through the afternoon? The percentage won't say. Yuanque does the math and gives you the answer: **Claude Code has 1 h 2 min left. It runs out at 17:40 and resets at 18:03, so use Codex in between.**
+
+- **Predicts when you'll run out.** The estimate follows your recent pace, so it moves closer when you work fast and further away when you stop. With too little data, it doesn't guess.
+- **Tells you what to switch to.** A timeline of the next six hours shows which tools are available and which will have a gap.
+- **Warns you in time.** You get one notification at about an hour left, one at 5%, and one when you're out. It also tells you when a quota you used up is back.
+- **Lives in the tray.** The icon is a ring that empties as you work and turns red at 5%. Click it to see every account.
+- **Shows where the tokens went.** Totals for today, 7 days or 30 days, your busiest hours, and how often you ran out. Covers Claude Code and Codex so far.
+- **Says so when it can't read something.** Old numbers are never passed off as new. You see when they were read, what went wrong, and what to click to fix it.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/tray-dark.webp">
+    <img src="docs/images/tray-light.webp" width="390" alt="Tray panel: the headline on top, then what is left in each account">
+  </picture>
+  &nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/alert-dark.webp">
+    <img src="docs/images/alert-light.webp" width="440" alt="Notification: Claude Code is running low, 22% left, out at 17:40 at this pace, resets at 18:03, Codex can fill the gap">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/usage-dark.webp">
+    <img src="docs/images/usage-light.webp" width="860" alt="Usage page: tokens over 7 days, how often you ran out, your busiest hours, and a bar chart by day">
+  </picture>
+  <br><sub>Design mockups of the tray panel, notifications and usage page, with sample numbers.</sub>
+</p>
+
+## Supported tools
+
+| Tool | What you see | Where it comes from |
+| --- | --- | --- |
+| Claude Code | 5-hour and weekly limits | `/usage` in the official command-line version |
+| Codex | 5-hour and weekly limits | The official Codex CLI, plus session logs on your computer |
+| Kiro | Monthly limit | `/usage` in the official `kiro-cli` |
+| OpenRouter | Balance | Official API, with a key that has a credit limit set |
+| DeepSeek | Balance | Official API, with your key |
+
+Claude Code, Codex and Kiro also work from inside WSL, as long as that Linux is running.
+
+Claude Code and Codex have been tried with real accounts. Kiro, OpenRouter and DeepSeek haven't yet, so if one of them won't read, please [open an issue](../../issues).
+
+**In progress:** several accounts for the same tool, plus MiniMax, Grok, GitHub Copilot, the Kimi API and SiliconFlow.
+
+## Platforms
+
+| Platform | Status | Notes |
+| --- | --- | --- |
+| Windows | 2.0.0 is built, not publicly released yet | Windows 11, or Windows 10 version 2004 and later, x64 and ARM64 |
+| Mac | In development | Builds won't be signed by Apple at first |
+| Linux | In development | |
+| Android | In development | |
+| iPhone | In development | Simulator builds first, so it can't be installed on a real iPhone yet |
+
+Each version follows its own platform's design guidelines. On Windows that means native WinUI 3, not a web page in a window.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/phones-dark.webp">
+    <img src="docs/images/phones-light.webp" width="760" alt="Mockups of the iPhone home screen, the Android home screen and the iPhone widgets">
+  </picture>
+  <br><sub>The iPhone and Android apps and widgets, still in development. Design mockups with sample numbers.</sub>
+</p>
+
+## Download and install
+
+> [!NOTE]
+> There is no public download yet. The first release will be linked here. To hear about it, click **Watch** at the top of this page, choose **Custom**, and tick **Releases**.
+
+<!-- 第一次公开发布后：删掉上面的 NOTE，再把这段注释的首尾两行去掉。步骤见 docs/开发.md
+**[Download the latest version](../../releases/latest)** and pick the file for your system:
+
+| System | File |
 | --- | --- |
-| `windows/Yuanque` | Windows 版界面：概览、账户、用量、设置、托盘、通知 |
-| `windows/Yuanque.Core` | Windows 版的额度计算、采集和用量统计，不依赖 Windows，在 Linux 上也能测 |
-| `shared` | 数据模型、用完时间预测、换工具建议、提醒、各家格式的解析、后端客户端 |
-| `ui` | 各端共用的界面（素线） |
-| `desktop` | Mac 和 Linux 电脑版：托盘、窗口、采集 |
-| `android` | 手机 App 和两种桌面小组件 |
-| `server` | 后端：Ktor + SQLite，只存数字 |
+| Windows | `yuanque-windows-x64-VERSION-setup.exe` |
+| Windows on Snapdragon | `yuanque-windows-arm64-VERSION-setup.exe` |
+-->
+
+On Windows:
+
+1. Run the installer. It needs no administrator rights and no extra runtime.
+2. The installer isn't code-signed, so Windows may show “Windows protected your PC”. Click **More info**, then **Run anyway**.
+3. Open Yuanque. It finds the tools on your computer and gives you a button for any that still need a sign-in. To look around first, click **先用示例数据看看** (try it with sample data).
+
+The [install guide](安装说明.md) covers uninstalling and running your own sync server. It's in Chinese.
+
+## Data and privacy
+
+Yuanque has no sign-up, no analytics, no ads and no servers of ours.
+
+- **Signing in stays with the official tools.** Claude Code, Codex and Kiro report their own limits. Yuanque never sees your password and doesn't read the credentials they store.
+- **Usage is counted on your computer.** Only times and token counts are taken from the session logs. Your conversations are neither kept nor uploaded.
+- **API keys are encrypted.** They're protected by Windows' own encryption, so only your Windows account can open them, and each key is sent only to the service it belongs to.
+- **It connects to very little.** OpenRouter and DeepSeek if you add a key, and your own sync server if you enter its address. That server receives usage numbers only. The official tools make their own connections as usual.
+
+The [developer notes](docs/开发.md#数据从哪来) list exactly what is read and how often, in Chinese.
+
+## FAQ
+
+<details>
+<summary><b>Does checking my quota use any of it?</b></summary>
+
+No. Checking sends no messages. One thing to know: every check leaves an empty session behind in Kiro, and Yuanque checks once an hour. If that bothers you, remove Kiro on its account page.
+</details>
+
+<details>
+<summary><b>I only use the Claude desktop app or the VS Code extension. Will it work?</b></summary>
+
+Yes. Your plan has one quota across all of them. The desktop app doesn't report it to other programs, so you need to install the official command-line Claude Code and sign in once. Yuanque has a button for that, and you never have to open it again. Only Claude subscriptions have this kind of quota. API keys don't.
+</details>
+
+<details>
+<summary><b>I switched Claude Code to another provider with CC Switch. Can I still see my subscription?</b></summary>
+
+Yuanque goes around that setting to ask for your official subscription's quota, and notes that your current chats aren't using it. If it can't get an answer, it keeps the last numbers and shows when they were read.
+</details>
+
+<details>
+<summary><b>Why can't I sign in to Claude inside Yuanque?</b></summary>
+
+Anthropic doesn't allow third-party apps to offer Claude sign-in or to collect those credentials. See [Claude Code's legal page](https://code.claude.com/docs/en/legal-and-compliance). That's why the official Claude Code handles it.
+</details>
+
+<details>
+<summary><b>Why isn't Cursor, or some other tool, on the list?</b></summary>
+
+Yuanque only reads quotas in ways the vendor officially provides. It doesn't read browser cookies, borrow login tokens saved by other programs, or call undocumented web APIs. For individual Cursor plans, Gemini CLI and a few others, we haven't found a way that meets that rule yet. When there is one, we'll add it. The [feature list](docs/功能清单.md#这一轮不做的) (in Chinese) says where each one stands.
+</details>
+
+<details>
+<summary><b>How accurate are the numbers?</b></summary>
+
+The percentages and reset times come from the tools themselves. The time you'll run out is Yuanque's estimate from your recent pace, so it changes as your pace does.
+</details>
+
+<details>
+<summary><b>What does the name mean?</b></summary>
+
+*Yuánquē* (圆缺) describes the moon growing full and waning again. Your quota does the same.
+</details>
+
+## What's new
+
+**2.0.0 (2027-01-02):** New name, a fully redesigned Windows app, a six-hour timeline, a usage page, and a page for each account.
+
+The [changelog](CHANGELOG.md) covers every version.
+
+## Contributing
+
+Found a bug or missing a feature? [Open an issue](../../issues) in English or Chinese. To build the Windows app yourself, install the .NET 10 SDK and run:
 
 ```powershell
-# Windows 版，要 .NET 10 SDK，不用装 Visual Studio
-dotnet test windows/Yuanque.Core.Tests
 dotnet publish windows/Yuanque -c Release -r win-x64 -p:Platform=x64 -o windows/dist/x64
-iscc /DArch=x64 windows/installer.iss    # 安装包，要 Inno Setup 6 和它的简体中文，见 windows.yml
-windows/check.ps1 -Exe windows/dist/x64/Yuanque.exe   # 实际跑一遍并截图
 ```
 
-```bash
-./gradlew :desktop:run                 # 跑 Mac 或 Linux 版
-YULIANG_SAMPLE=1 ./gradlew :desktop:run # 用样例数据
-./gradlew :shared:jvmTest :server:test :desktop:test :android:testDebugUnitTest
-./gradlew :desktop:packageDmg          # Mac 安装包，只能在 Mac 上打
-./gradlew :desktop:portableJar :android:assembleRelease :server:distZip
-```
+The [developer notes](docs/开发.md) explain the code layout, tests and the other platforms, in Chinese.
 
-安装和使用见 [安装说明.md](安装说明.md)。
+## License and trademarks
 
-## 数据从哪来
+Yuanque is free to use and its source code is public. No license has been chosen yet. Until there is one, please open an issue and ask before you copy, modify or redistribute the code.
 
-- **Claude Code：** Windows 版让官方终端版执行 `claude -p "/usage"`，读里面的 `usage_report`（文档标着实验性，要 2.1.273 以上），不消耗额度；也可以接官方状态栏脚本收到的 `rate_limits`，其他电脑版只用后一种。登录由 Claude Code 自己完成。官方条款不允许第三方做 Claude 账号登录，也不允许收集登录令牌，所以不走别的路。
-- **Codex：** `codex app-server` 的 `account/rateLimits/read`，加上 `~/.codex/sessions` 里的 `token_count` 事件。
-- **Kiro：** `kiro-cli` 的 `/usage` 输出。不是稳定接口，格式一变就认不出，界面会直说。
-- **OpenRouter、DeepSeek：** 官方余额接口。
-- **用量页：** 从 `~/.claude/projects` 和 `~/.codex/sessions` 里的会话日志数 token，只取时间和数量，在本机算完，不上传。
-
-后端只收到用量数字，没有令牌、对话或文件路径。
+Yuanque is an independent project. It isn't affiliated with or endorsed by Anthropic, OpenAI, Amazon, OpenRouter or DeepSeek. Product names are trademarks of their owners.
