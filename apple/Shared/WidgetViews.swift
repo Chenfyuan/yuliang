@@ -30,7 +30,13 @@ struct WidgetWords: Equatable {
 enum WidgetSize { case small, medium, large }
 
 /// 小组件哪些时刻要重画。倒计时走到分钟，头一个小时排密一点，往后每一刻钟一次；存下来的读数够用几个钟头。
-enum WidgetTimes { static let steps = (0 ..< 60).map { Double($0) * .minute } + (4 ..< 24).map { Double($0) * 15 * .minute } }
+enum WidgetTimes {
+    static let steps: [TimeInterval] = {
+        let soon: [TimeInterval] = (0 ..< 60).map { TimeInterval($0) * 60 }
+        let later: [TimeInterval] = (4 ..< 24).map { TimeInterval($0) * 900 }
+        return soon + later
+    }()
+}
 
 struct QuotaWidgetView: View {
     let board: Board

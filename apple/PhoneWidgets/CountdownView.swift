@@ -7,37 +7,23 @@ import YuanqueCore
 struct CountdownWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: Countdown.self) { context in
-            LockCountdown(now: Moment(context)).padding(16).activityBackgroundTint(nil)
+            LockCountdown(now: Moment(context)).padding(16)
         } dynamicIsland: { context in
             let now = Moment(context)
             return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { now.gauge(40).padding(.leading, 4) }
-                DynamicIslandExpandedRegion(.trailing) { now.side.padding(.trailing, 4) }
-                DynamicIslandExpandedRegion(.center) { now.main }
-                DynamicIslandExpandedRegion(.bottom) { VStack(spacing: 4) { now.bar; now.times }.padding(.top, 6) }
+                DynamicIslandExpandedRegion(.leading) { Dial(now: now, size: 40).padding(.leading, 4) }
+                DynamicIslandExpandedRegion(.trailing) { Side(now: now).padding(.trailing, 4) }
+                DynamicIslandExpandedRegion(.center) { Main(now: now) }
+                DynamicIslandExpandedRegion(.bottom) { Track(now: now).padding(.top, 6) }
             } compactLeading: {
-                now.gauge(22, 2.6).padding(.leading, 2)
+                Dial(now: now, size: 22).padding(.leading, 2)
             } compactTrailing: {
-                now.clock.font(.caption).fontWeight(.semibold).foregroundStyle(now.color).frame(maxWidth: 52)
+                Text(timerInterval: now.span, countsDown: true).monospacedDigit().multilineTextAlignment(.trailing)
+                    .font(.caption).fontWeight(.semibold).foregroundStyle(now.color).frame(maxWidth: 52)
             } minimal: {
-                now.gauge(22, 2.6)
+                Dial(now: now, size: 22)
             }
             .keylineTint(now.color)
-        }
-    }
-}
-
-private struct LockCountdown: View {
-    let now: Moment
-
-    var body: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 12) {
-                now.gauge(40)
-                now.main.frame(maxWidth: .infinity, alignment: .leading)
-                now.side
-            }
-            VStack(spacing: 5) { now.bar; now.times }
         }
     }
 }
@@ -55,52 +41,84 @@ private struct Moment {
         isCounting = context.state.runsOutAt != nil && !context.isStale
     }
 
-    var end: Date { isCounting ? state.runsOutAt ?? state.resetsAt : state.resetsAt }
     var color: Color { isCounting ? .caution : .blue }
-    private var start: Date { min(state.from, end) }
-
-    func gauge(_ size: CGFloat, _ width: CGFloat = 3) -> some View {
-        Ring(left: state.left, color: color, width: width).overlay { if size > 30 { Glyph(account.provider.glyph, size: size * 0.42) } }.frame(width: size, height: size)
+    var span: ClosedRange<Date> {
+        let end = isCounting ? state.runsOutAt ?? state.resetsAt : state.resetsAt
+        return min(state.from, end) ... end
     }
+}
 
-    var clock: some View { Text(timerInterval: start ... end, countsDown: true).monospacedDigit().multilineTextAlignment(.trailing) }
+private struct LockCountdown: View {
+    let now: Moment
 
-    var main: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(isCounting ? L("\(account.shortTitle) 还能用") : L("\(account.shortTitle) 离重置还有")).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-            Text(timerInterval: start ... end, countsDown: true).figures(24).lineLimit(1)
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                Dial(now: now, size: 40)
+                Main(now: now).frame(maxWidth: .infinity, alignment: .leading)
+                Side(now: now)
+            }
+            Track(now: now)
         }
     }
+}
 
-    var side: some View {
+private struct Dial: View {
+    let now: Moment
+    let size: CGFloat
+
+    var body: some View {
+        Ring(left: now.state.left, color: now.color, width: size > 30 ? 3 : 2.6).overlay { if size > 30 { Glyph(now.account.provider.glyph, size: size * 0.42) } }.frame(width: size, height: size)
+    }
+}
+
+private struct Main: View {
+    let now: Moment
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(now.isCounting ? L("\(now.account.shortTitle) 还能用") : L("\(now.account.shortTitle) 离重置还有")).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            Text(timerInterval: now.span, countsDown: true).figures(24).lineLimit(1)
+        }
+    }
+}
+
+private struct Side: View {
+    let now: Moment
+
+    var body: some View {
         VStack(alignment: .trailing, spacing: 2) {
-            Text("\(Format.percent(state.left))%").figures(17)
-            if isCounting, let next = state.next { Text(L("到点换 \(next)")).font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8) }
+            Text("\(Format.percent(now.state.left))%").figures(17)
+            if now.isCounting, let next = now.state.next { Text(L("到点换 \(next)")).font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8) }
         }
         .fixedSize(horizontal: false, vertical: true)
     }
+}
 
-    /// 从开始盯到重置。预计用完的地方有一道竖线。
-    var bar: some View {
-        ProgressView(timerInterval: state.from ... max(state.resetsAt, state.from), countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
-            .progressViewStyle(.linear).tint(color)
-            .overlay {
-                GeometryReader { box in
-                    if let out = state.runsOutAt {
-                        Capsule().fill(Color.caution).frame(width: 3, height: 12).position(x: box.size.width * share(out), y: box.size.height / 2)
+/// 从开始盯到重置。预计用完的地方有一道竖线。
+private struct Track: View {
+    let now: Moment
+
+    var body: some View {
+        let state = now.state
+        VStack(spacing: 5) {
+            ProgressView(timerInterval: min(state.from, state.resetsAt) ... state.resetsAt, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+                .progressViewStyle(.linear).tint(now.color)
+                .overlay {
+                    GeometryReader { box in
+                        if let out = state.runsOutAt {
+                            Capsule().fill(Color.caution).frame(width: 3, height: 12).position(x: box.size.width * share(out), y: box.size.height / 2)
+                        }
                     }
                 }
+            HStack {
+                if !state.runsOutText.isEmpty { Text(state.runsOutText).fontWeight(.semibold).foregroundStyle(Color.caution) }
+                Spacer()
+                Text(state.resetsText).foregroundStyle(.secondary)
             }
-    }
-
-    var times: some View {
-        HStack {
-            if !state.runsOutText.isEmpty { Text(state.runsOutText).fontWeight(.semibold).foregroundStyle(Color.caution) }
-            Spacer()
-            Text(state.resetsText).foregroundStyle(.secondary)
+            .font(.caption).monospacedDigit()
         }
-        .font(.caption).monospacedDigit()
     }
 
-    private func share(_ at: Date) -> Double { min(max(at.timeIntervalSince(state.from) / max(state.resetsAt.timeIntervalSince(state.from), 1), 0), 1) }
+    private func share(_ at: Date) -> Double { min(max(at.timeIntervalSince(now.state.from) / max(now.state.resetsAt.timeIntervalSince(now.state.from), 1), 0), 1) }
 }
