@@ -17,13 +17,13 @@ public sealed partial class ToolCard : UserControl
         set => SetValue(ToolProperty, value);
     }
 
-    private async void OnConnect(object sender, RoutedEventArgs e)
+    private async void OnFix(object sender, RoutedEventArgs e)
     {
-        if (Tool is not { } tool) return;
-        tool.Idle = false;
-        await App.Current.ConnectClaude(tool.Distro);
-        tool.Idle = true;
+        if (Tool?.Fix is { } fix) await FixDialog.Ask(fix, XamlRoot);
     }
 
-    private void OnHide(object sender, RoutedEventArgs e) => App.Current.HideClaude();
+    private void OnHide(object sender, RoutedEventArgs e)
+    {
+        if (Tool is { } tool) App.Current.Engine.Configure(c => c.Show(tool.Provider, false));
+    }
 }

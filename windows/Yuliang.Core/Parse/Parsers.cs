@@ -25,6 +25,43 @@ public static class ClaudeStatusLine
     }
 }
 
+/// <summary>
+/// 官方终端版执行 claude -p "/usage" --output-format stream-json --verbose 的输出。这是本地命令，不发消息给模型，不消耗额度。
+/// 文档：https://code.claude.com/docs/en/agent-sdk/typescript 里的 SDKUsageReport，标着“实验性”，所以认不出就当没有。
+/// </summary>
+public static class ClaudeUsage
+{
+    /// <summary>没有用量报告返回 null：没登录、不是订阅账号，或者版本太旧。有报告但暂时没有数字是空列表。</summary>
+    public static List<Reading>? Parse(string output, DateTimeOffset at)
+    {
+        foreach (var line in output.Split('\n'))
+        {
+            if (!line.Contains("\"usage_report\"") || Json.Object(line).Obj("usage_report") is not { } report) continue;
+            var readings = new List<Reading>();
+            if (report.Obj("rate_limits")?["limits"] is not JsonArray rows) return readings;
+            foreach (var row in rows.OfType<JsonObject>())
+            {
+                // 还有按模型单算的每周额度（weekly_scoped），首页只看总的
+                WindowKind? kind = row.Str("kind") switch { "session" => WindowKind.FiveHour, "weekly_all" => WindowKind.Week, _ => null };
+                if (kind is null || row.Num("percent") is not { } used || readings.Any(r => r.Window == kind)) continue;
+                var reset = DateTimeOffset.TryParse(row.Str("resets_at"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var t) ? t : (DateTimeOffset?)null;
+                readings.Add(new(Provider.ClaudeCode, kind.Value, at, Source.OfficialApi, UsedPercent: Math.Clamp(used, 0, 100), ResetsAt: reset));
+            }
+            return readings;
+        }
+        return null;
+    }
+
+    /// <summary>2.1.273 起才有结构化的用量报告。</summary>
+    public static bool IsTooOld(string output) =>
+        output.Split('\n').Select(l => l.Contains("claude_code_version") ? Json.Object(l).Str("claude_code_version") : null).FirstOrDefault(v => v is not null) is { } text
+            ? Version.TryParse(text, out var version) && version < new Version(2, 1, 273)
+            : output.Contains("unknown option");
+
+    /// <summary>claude auth status 的输出里的登录方式，没登录是 null。</summary>
+    public static string? LoginOf(string status) => Json.Object(status) is { } s && s.Str("loggedIn") == "true" ? s.Str("authMethod") ?? "" : null;
+}
+
 public static class CodexUsage
 {
     /// <summary>会话日志里的一行。只认 token_count 事件里账号级的额度，单个模型自己的额度（limit_id 不是 codex）跳过。</summary>

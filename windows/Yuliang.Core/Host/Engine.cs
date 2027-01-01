@@ -9,15 +9,14 @@ using Yuliang.Parse;
 namespace Yuliang.Host;
 
 /// <summary>一个数据来源的状态。Problem 为空就是正常，Missing 是这台电脑上没装。</summary>
-public sealed record Link(string? Problem = null, DateTimeOffset? OkAt = null, bool Missing = false);
+public sealed record Link(string? Problem = null, DateTimeOffset? OkAt = null, bool Missing = false, Fix? Fix = null);
 
 public sealed record AppState(Config Config)
 {
     public IReadOnlyList<Reading> Readings { get; init; } = [];
     /// <summary>还没找过时是 null。</summary>
     public ClaudeState? Claude { get; init; }
-    /// <summary>Claude Code 连上了，但它给的内容里没有额度。</summary>
-    public bool ClaudeSilent { get; init; }
+    public StatusLine StatusLine { get; init; }
     /// <summary>WSL 发行版里的 Claude Code，只列找得到的。</summary>
     public ImmutableSortedDictionary<string, ClaudeState> WslClaude { get; init; } = ImmutableSortedDictionary<string, ClaudeState>.Empty;
     /// <summary>装了但没在运行的发行版，没法去看里面有什么。</summary>
@@ -32,7 +31,7 @@ public sealed record AppState(Config Config)
 /// <summary>定时采集、存盘、同步和提醒。界面只看 <see cref="State"/>，变了会发 <see cref="Changed"/>。</summary>
 public sealed class Engine : IDisposable
 {
-    public const string Codex = "codex", Kiro = "kiro", OpenRouter = "openrouter", DeepSeek = "deepseek", Server = "server";
+    public const string Claude = "claude", Codex = "codex", Kiro = "kiro", OpenRouter = "openrouter", DeepSeek = "deepseek", Server = "server";
 
     private readonly Home _home;
     private readonly HttpClient _http;
@@ -40,6 +39,7 @@ public sealed class Engine : IDisposable
     private readonly Wsl _wsl;
     private readonly LocalClaudeSetup _claudeSetup;
     private readonly ClaudeCollector _claude;
+    private readonly ClaudeCli _cli;
     private readonly CodexCollector _codex;
     private readonly KiroCollector _kiro;
     private readonly History _history;
@@ -51,6 +51,7 @@ public sealed class Engine : IDisposable
     private AlertMemory _alerts;
     private AppState _state;
     private DateTimeOffset? _lastPull;
+    private DateTimeOffset _expectUntil;
 
     public Engine(Home home, HttpClient http, Action<string, string> notify, Wsl? wsl = null, LocalClaudeSetup? claudeSetup = null, CodexCollector? codex = null)
     {
@@ -58,6 +59,7 @@ public sealed class Engine : IDisposable
         Secrets = new(home);
         _claudeSetup = claudeSetup ?? new(home);
         _claude = new(home);
+        _cli = new(_wsl);
         _codex = codex ?? new(_wsl);
         _kiro = new(_wsl);
         _history = new((home.Read("history.jsonl") ?? "").Split('\n').Where(l => l.Length > 1).Select(Json.ReadingOf).OfType<Reading>());
@@ -77,13 +79,14 @@ public sealed class Engine : IDisposable
         Every(TimeSpan.FromSeconds(3), () => Do(() =>
         {
             Accept(_claude.Poll());
-            var silent = _claude.Silent;
-            if (silent != State.ClaudeSilent) Update(s => s with { ClaudeSilent = silent });
+            var heard = _claude.Heard;
+            if (heard != State.StatusLine) Update(s => s with { StatusLine = heard });
         }));
         Every(TimeSpan.FromSeconds(15), () => Do(() => { if (State.Config.Codex) Accept(_codex.PollLogs()); }));
         Every(TimeSpan.FromSeconds(30), () => Do(CheckAlerts));
-        Every(TimeSpan.FromMinutes(1), LookForClaude, "claude");
-        Every(TimeSpan.FromMinutes(10), async () => { if (State.Config.Codex) Take(Codex, await _codex.Ask()); }, Codex);
+        Every(TimeSpan.FromMinutes(1), LookForClaude, "status-line");
+        Every(NextClaude, async () => { if (State.Config.Claude) Take(Claude, await _cli.Ask()); }, Claude);
+        Every(NextCodex, async () => { if (State.Config.Codex) Take(Codex, await _codex.Ask()); }, Codex);
         // kiro-cli 每问一次会留下一条空会话，所以一小时才问一次
         Every(TimeSpan.FromHours(1), async () => { if (State.Config.Kiro) Take(Kiro, await _kiro.Ask()); }, Kiro);
         Every(TimeSpan.FromMinutes(10), FetchBalances, "balance");
@@ -103,6 +106,22 @@ public sealed class Engine : IDisposable
         }));
     }
 
+    // 差一步就能用的时候问得勤一点，装好、登录完很快就能看到
+    private TimeSpan NextClaude() => Hurry(Claude) ?? TimeSpan.FromMinutes(5);
+
+    private TimeSpan NextCodex() => Hurry(Codex) ?? TimeSpan.FromMinutes(10);
+
+    private TimeSpan? Hurry(string name) => State.Links.GetValueOrDefault(name)?.Fix is null ? null
+        : DateTimeOffset.UtcNow < _expectUntil ? TimeSpan.FromSeconds(10) : TimeSpan.FromMinutes(1);
+
+    /// <summary>用户正在另一个窗口里安装或登录，接下来几分钟盯紧一点。</summary>
+    public void Expect()
+    {
+        _expectUntil = DateTimeOffset.UtcNow.AddMinutes(10);
+        Wake(Claude);
+        Wake(Codex);
+    }
+
     public void Dispose() => _stop.Cancel();
 
     /// <summary>马上全部再查一次。</summary>
@@ -117,6 +136,7 @@ public sealed class Engine : IDisposable
         Update(s => s with { Config = change(s.Config) });
         var after = State.Config;
         _home.SaveConfig(after);
+        if (after.Claude && !before.Claude) Wake(Claude);
         if (after.Codex && !before.Codex) Wake(Codex);
         if (after.Kiro && !before.Kiro) Wake(Kiro);
     }
@@ -249,11 +269,11 @@ public sealed class Engine : IDisposable
     private void Take(string name, Answer answer)
     {
         Accept(answer.Readings);
-        Mark(name, answer.Problem, answer.Missing);
+        Mark(name, answer.Problem, answer.Missing, answer.Fix);
     }
 
-    private void Mark(string name, string? problem, bool missing = false) =>
-        Update(s => s with { Links = s.Links.SetItem(name, new(problem, problem is null ? DateTimeOffset.UtcNow : s.Links.GetValueOrDefault(name)?.OkAt, missing)) });
+    private void Mark(string name, string? problem, bool missing = false, Fix? fix = null) =>
+        Update(s => s with { Links = s.Links.SetItem(name, new(problem, problem is null ? DateTimeOffset.UtcNow : s.Links.GetValueOrDefault(name)?.OkAt, missing, fix)) });
 
     private void Accept(List<Reading> readings, bool fromServer = false)
     {
@@ -316,7 +336,9 @@ public sealed class Engine : IDisposable
         if (_wakes.TryGetValue(name, out var wake)) wake.Writer.TryWrite(true);
     }
 
-    private void Every(TimeSpan gap, Func<Task> work, string? wake = null)
+    private void Every(TimeSpan gap, Func<Task> work, string? wake = null) => Every(() => gap, work, wake);
+
+    private void Every(Func<TimeSpan> gap, Func<Task> work, string? wake = null)
     {
         var signal = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
         if (wake is not null) _wakes[wake] = signal;
@@ -328,7 +350,7 @@ public sealed class Engine : IDisposable
                 try { await work(); }
                 catch (Exception e) when (e is not OperationCanceledException) { _home.Write("last-error.txt", e.ToString()); }
                 using var pause = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
-                pause.CancelAfter(gap);
+                pause.CancelAfter(gap());
                 try { await signal.Reader.ReadAsync(pause.Token); }
                 catch (OperationCanceledException) { /* 到点了 */ }
             }

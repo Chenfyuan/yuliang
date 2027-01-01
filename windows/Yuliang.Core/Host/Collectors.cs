@@ -6,9 +6,10 @@ namespace Yuliang.Host;
 
 /// <summary>问一次的结果。Problem 为空就是拿到了读数。</summary>
 /// <param name="Missing">这台电脑上没装这个工具，不算出错。</param>
-public sealed record Answer(List<Reading> Readings, string? Problem = null, bool Missing = false)
+/// <param name="Fix">用户点一下就能解决的话，要做什么。</param>
+public sealed record Answer(List<Reading> Readings, string? Problem = null, bool Missing = false, Fix? Fix = null)
 {
-    public static Answer Fail(string problem, bool missing = false) => new([], problem, missing);
+    public static Answer Fail(string problem, bool missing = false, Fix? fix = null) => new([], problem, missing, fix);
 }
 
 /// <summary>读状态栏脚本存下的最新用量。Windows 和每个 WSL 各写一份。</summary>
@@ -16,8 +17,9 @@ public sealed class ClaudeCollector(Home home)
 {
     private readonly Dictionary<string, DateTime> _seen = [];
 
-    /// <summary>Claude Code 跑过状态栏脚本，但给的内容里没有额度。</summary>
-    public bool Silent => Directory.EnumerateFiles(home.Dir, "claude-status*.seen").Any();
+    /// <summary>状态栏脚本有没有被 Claude Code 运行过，运行时有没有收到额度。</summary>
+    public StatusLine Heard => Directory.EnumerateFiles(home.Dir, "claude-status*.json").Any() ? StatusLine.Working
+        : Directory.EnumerateFiles(home.Dir, "claude-status*.seen").Any() ? StatusLine.NoLimits : StatusLine.Never;
 
     public List<Reading> Poll()
     {
@@ -29,6 +31,33 @@ public sealed class ClaudeCollector(Home home)
             if (home.Read(file.Name) is { } text) readings.AddRange(ClaudeStatusLine.Parse(text, file.LastWriteTimeUtc));
         }
         return readings;
+    }
+}
+
+/// <summary>
+/// 官方的 Claude Code 终端版，只装好、登录过就行，不用开着。让它自己执行 /usage，登录和令牌都由它管。
+/// 桌面 App 和 VS Code 插件里的 Claude Code 不对外提供命令，但套餐额度是同一份，从这里查到的数字一样准。
+/// </summary>
+public sealed class ClaudeCli(Wsl wsl)
+{
+    public async Task<Answer> Ask()
+    {
+        // 桌面 App 也叫 claude.exe，不能误把它打开
+        if ((Commands.Find("claude", "WindowsApps", "AnthropicClaude") ?? await wsl.Find("claude")) is not { } program)
+            return Answer.Fail("没找到官方的终端版", missing: true, Fix.InstallClaude);
+        // --safe-mode 不加载你的 hooks、插件和 MCP，--no-session-persistence 不留会话记录
+        if (await Commands.Run(program.With("-p", "/usage", "--output-format", "stream-json", "--verbose", "--safe-mode", "--no-session-persistence"), TimeSpan.FromSeconds(60)) is not { } result)
+            return Answer.Fail("Claude Code 没有回应");
+        if (ClaudeUsage.Parse(result.Out, DateTimeOffset.UtcNow) is { } readings)
+            return readings.Count > 0 ? new(readings) : Answer.Fail("Claude Code 暂时查不到套餐用量，过几分钟会再试");
+        if (ClaudeUsage.IsTooOld(result.Out + result.Err)) return Answer.Fail("Claude Code 的版本太旧", fix: Fix.UpdateClaude(program));
+        var status = await Commands.Run(program.With("auth", "status"), TimeSpan.FromSeconds(30));
+        return ClaudeUsage.LoginOf(status?.Out ?? "") switch
+        {
+            null => Answer.Fail("Claude Code 还没登录", fix: Fix.LoginClaude(program)),
+            "claude.ai" => Answer.Fail("Claude Code 没给出套餐用量"),
+            _ => Answer.Fail("Claude Code 用的不是订阅账号，没有套餐额度", fix: Fix.LoginClaude(program)),
+        };
     }
 }
 
@@ -90,7 +119,7 @@ public sealed class CodexCollector(Wsl wsl, string? dir = null)
             if (await WaitFor(process, 2, limit.Token) is not { } reply) return Answer.Fail("codex 没有回应");
             var readings = CodexUsage.ParseRateLimits(reply, DateTimeOffset.UtcNow);
             if (readings.Count > 0) return new(readings);
-            return Answer.Fail(reply.Contains("authentication required") ? "codex 还没登录 ChatGPT 账号" : "codex 没给出额度");
+            return reply.Contains("authentication required") ? Answer.Fail("Codex 还没登录 ChatGPT 账号", fix: Fix.LoginCodex(program)) : Answer.Fail("codex 没给出额度");
         }
         catch (OperationCanceledException) { return Answer.Fail("codex 没有回应"); }
         catch (IOException) { return Answer.Fail("codex 提前退出了"); }

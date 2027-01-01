@@ -50,21 +50,20 @@
                 Text="{x:Bind Tool.Note, Mode=OneWay}"
                 Visibility="{x:Bind Tool.HasNote, Mode=OneWay}" />
             <StackPanel
-                Margin="0,4,0,0"
                 Orientation="Horizontal"
                 Spacing="8"
-                Visibility="{x:Bind Tool.CanHide, Mode=OneWay}">
+                Visibility="{x:Bind Tool.HasNote, Mode=OneWay}">
                 <Button
-                    AutomationProperties.Name="{x:Bind Tool.ConnectName, Mode=OneWay}"
-                    Click="OnConnect"
-                    Content="接入"
-                    IsEnabled="{x:Bind Tool.Idle, Mode=OneWay}"
+                    AutomationProperties.Name="{x:Bind Tool.FixName, Mode=OneWay}"
+                    Click="OnFix"
+                    Content="{x:Bind Tool.FixText, Mode=OneWay}"
                     Style="{StaticResource AccentButtonStyle}"
-                    Visibility="{x:Bind Tool.CanConnect, Mode=OneWay}" />
+                    Visibility="{x:Bind Tool.HasFix, Mode=OneWay}" />
                 <Button
                     AutomationProperties.Name="{x:Bind Tool.HideName, Mode=OneWay}"
                     Click="OnHide"
-                    Content="不显示" />
+                    Content="不显示"
+                    Visibility="{x:Bind Tool.CanHide, Mode=OneWay}" />
             </StackPanel>
         </StackPanel>
     </Grid>

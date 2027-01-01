@@ -129,6 +129,7 @@ public class ForecastTests
         static bool Idle(Reading r, TimeSpan later = default) => Overview.From([r], Now + later).Tools.Single().Windows.Single().Idle;
         Assert.True(Idle(Of(Codex, FiveHour, 0, default, Hours(5))));
         Assert.True(Idle(Of(Codex, Week, 0, default, Days(7)), Min(9)));
+        Assert.True(Idle(Of(ClaudeCode, FiveHour, 0)));
         Assert.False(Idle(Of(Codex, FiveHour, 0, default, Hours(4))));
         Assert.False(Idle(Of(Codex, FiveHour, 2, default, Hours(5))));
         Assert.True(Idle(Of(Codex, FiveHour, 60, default, Hours(1)), Hours(2)));

@@ -29,28 +29,33 @@
                 Text="数据来源" />
 
             <TextBlock Style="{StaticResource SectionHeaderStyle}" Text="工具" />
-            <InfoBar
-                x:Name="Problem"
-                Title="没接上"
-                IsOpen="False"
-                Severity="Error" />
             <toolkit:SettingsCard x:Name="ClaudeCard" Header="Claude Code">
                 <toolkit:SettingsCard.HeaderIcon>
                     <FontIcon Glyph="&#xE756;" />
                 </toolkit:SettingsCard.HeaderIcon>
-                <Button x:Name="ClaudeButton" Click="OnClaude" />
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button x:Name="ClaudeFix" Click="OnFix" />
+                    <ToggleSwitch
+                        x:Name="ClaudeSwitch"
+                        AutomationProperties.Name="Claude Code"
+                        OffContent="关"
+                        OnContent="开"
+                        Toggled="OnClaudeSwitch" />
+                </StackPanel>
             </toolkit:SettingsCard>
-            <StackPanel x:Name="WslCards" Spacing="{StaticResource SettingsCardSpacing}" />
             <toolkit:SettingsCard x:Name="CodexCard" Header="Codex">
                 <toolkit:SettingsCard.HeaderIcon>
                     <FontIcon Glyph="&#xE756;" />
                 </toolkit:SettingsCard.HeaderIcon>
-                <ToggleSwitch
-                    x:Name="CodexSwitch"
-                    AutomationProperties.Name="Codex"
-                    OffContent="关"
-                    OnContent="开"
-                    Toggled="OnCodex" />
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button x:Name="CodexFix" Click="OnFix" />
+                    <ToggleSwitch
+                        x:Name="CodexSwitch"
+                        AutomationProperties.Name="Codex"
+                        OffContent="关"
+                        OnContent="开"
+                        Toggled="OnCodex" />
+                </StackPanel>
             </toolkit:SettingsCard>
             <toolkit:SettingsCard x:Name="KiroCard" Header="Kiro">
                 <toolkit:SettingsCard.HeaderIcon>
@@ -111,6 +116,23 @@
                 Style="{StaticResource SecondaryCaptionStyle}"
                 Text="Key 加密后存在这台电脑上，只发给它自己的服务商。"
                 TextWrapping="Wrap" />
+
+            <TextBlock
+                x:Name="LineHeader"
+                Style="{StaticResource SectionHeaderStyle}"
+                Text="在终端里用 Claude Code 时实时更新" />
+            <InfoBar
+                x:Name="Problem"
+                Title="没接上"
+                IsOpen="False"
+                Severity="Error" />
+            <toolkit:SettingsCard x:Name="LineCard" Header="终端状态栏">
+                <toolkit:SettingsCard.HeaderIcon>
+                    <FontIcon Glyph="&#xE895;" />
+                </toolkit:SettingsCard.HeaderIcon>
+                <Button x:Name="LineButton" Click="OnLine" />
+            </toolkit:SettingsCard>
+            <StackPanel x:Name="WslCards" Spacing="{StaticResource SettingsCardSpacing}" />
         </StackPanel>
     </ScrollViewer>
 </Page>

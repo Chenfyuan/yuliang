@@ -13,8 +13,6 @@ public sealed class WindowSettings
     public double Width { get; set; } = 880;
     public double Height { get; set; } = 560;
     public bool ToldAboutTray { get; set; }
-    /// <summary>不用 Claude Code 的人可以让首页别再提它。</summary>
-    public bool HideClaude { get; set; }
 
     public static WindowSettings Load(Home home)
     {

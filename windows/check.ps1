@@ -151,9 +151,22 @@ function Test-Edges([IntPtr]$h, [string]$Title, [string]$InCard) {
   if ([Math]::Abs($a - $b) -gt 1) { throw "标题和卡片没对齐：$a / $b" }
   if ($a -lt 80) { throw "页面边距没生效：$a" }
 }
-function Claude-Says([string]$Claude, [string]$Json) { $Json | & 'C:\Program Files\Git\bin\bash.exe' -c (Get-Content "$Claude\settings.json" -Raw | ConvertFrom-Json).statusLine.command }
 
-# ---- 第一次打开：Codex 一点没用，Claude Code 还没接入，没装 Kiro ----
+# 装成官方终端版的 Claude Code，照官方文档的格式回答 /usage。登录没登录看同目录的 login.txt
+function New-FakeClaude([string]$Bin, [string]$Login) {
+  $Login | Set-Content -NoNewline "$Bin\login.txt"
+  @"
+const login = require('fs').readFileSync(__dirname + '/login.txt', 'utf8'), args = process.argv.slice(2).join(' ');
+if (args === 'auth status') { console.log(JSON.stringify({loggedIn: login !== 'none', authMethod: login})); process.exit(0); }
+if (!args.startsWith('-p /usage ')) process.exit(3);
+console.log(JSON.stringify({type: 'system', subtype: 'init', claude_code_version: '2.1.358'}));
+const at = m => new Date(Date.now() + m * 60000).toISOString(), row = (kind, percent, m) => ({kind, group: kind, percent, resets_at: at(m), severity: 'normal', is_active: false});
+console.log(JSON.stringify({type: 'assistant', message: {content: []}, ...(login === 'claude.ai' ? {usage_report: {rate_limits: {limits: [row('session', 39, 130), row('weekly_all', 12, 5000)]}}} : {})}));
+"@ | Set-Content "$Bin\claude.js"
+  "@node `"%~dp0claude.js`" %*" | Set-Content -Encoding ascii "$Bin\claude.cmd"
+}
+
+# ---- 第一次打开：Codex 一点没用，没装终端版的 Claude Code，没装 Kiro ----
 $root = Join-Path ([IO.Path]::GetTempPath()) "yuliang-first-$PID"
 $data, $claude, $bin = "$root\.yuliang", "$root\.claude", "$root\bin"
 New-Item -ItemType Directory -Force $data, $claude, $bin, "$root\.codex" | Out-Null
@@ -170,34 +183,48 @@ $path = $env:PATH
 $env:YULIANG_HOME = $data; $env:CLAUDE_CONFIG_DIR = $claude; $env:CODEX_HOME = "$root\.codex"; $env:PATH = "$bin;$path"
 $app = Start-Process $Exe -PassThru
 $h = Wait-For { if ($app.HasExited) { throw "一启动就退出了：$($app.ExitCode) $(Get-Content "$data\last-error.txt" -ErrorAction Ignore)" }; Main-Window } '主窗口'
-[void](Wait-For { Find-Element $h '接入 Claude Code' $Types::Button } '首页上的接入按钮')
+$install = '安装并登录 Claude Code'
+[void](Wait-For { Find-Element $h $install $Types::Button } '首页上的安装按钮')
 [void](Wait-For { (Show-Texts $h) -match '额度是满的' } 'Codex 的读数')
 Save-Window $h 'A-第一次打开-浅色'
 Test-Layout $h '第一次打开'
-Test-Edges $h '额度是满的' 'Codex'
+Test-Edges $h '额度是满的' 'Claude Code'
 $texts = Show-Texts $h
 if ($texts -match 'Kiro') { throw '没装的 Kiro 不该出现在首页' }
 if ($texts -notmatch '还没开始用，用了才计时') { throw '没用过的额度不该写重置时间' }
 if (Find-Element $h '返回' $Types::Button) { throw '首页不该有返回按钮' }
+
+Press $h $install
+[void](Wait-For { Find-Element $h '打开并运行' $Types::Button } '安装前的说明')
+Save-Window $h 'B-安装前的说明'
+Press $h '复制命令'
+[void](Wait-For { Find-Element $h '已复制' $Types::Button } '命令已复制')
+$copied = Get-Clipboard -Raw
+"复制的命令：$copied"
+if ($copied.Trim() -ne 'irm https://claude.ai/install.ps1 | iex; & "$HOME\.local\bin\claude.exe" auth login') { throw '复制的命令不对' }
+Press $h '取消'
+[void](Wait-For { -not (Find-Element $h '打开并运行' $Types::Button) } '说明关掉')
+
 Press $h '不显示 Claude Code'
 [void](Wait-For { (Show-Texts $h) -notmatch 'Claude Code' } '不再显示 Claude Code')
-Save-Window $h 'B-只有一个工具'
+Save-Window $h 'C-只有一个工具'
 Test-Layout $h '只有一个工具'
 Select-Page $h '数据来源'
-Press $h '接入 Claude Code'
-[void](Wait-For { Find-Element $h '断开 Claude Code' $Types::Button } '接入成功')
+$switch = Wait-For { Find-Element $h 'Claude Code' $Types::Button } 'Claude Code 的开关'
+$switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
 Press $h '返回'
-[void](Wait-For { (Show-Texts $h) -match '在等第一条数据' } '首页说明在等数据')
+[void](Wait-For { Find-Element $h $install $Types::Button } '打开后又出现在首页')
 Start-Sleep -Milliseconds 400
 if (Find-Element $h '返回' $Types::Button) { throw '回到首页后返回按钮还在' }
-Save-Window $h 'C-已接入等数据'
-Test-Layout $h '已接入等数据'
-[void](Claude-Says $claude '{"model":{"id":"opus"}}')
-[void](Wait-For { (Show-Texts $h) -match '还没给出额度' } '首页说明没给出额度')
-"状态栏显示：" + (Claude-Says $claude ('{"rate_limits":{"five_hour":{"used_percentage":39,"resets_at":' + [DateTimeOffset]::UtcNow.AddMinutes(90).ToUnixTimeSeconds() + '}}}'))
-[void](Wait-For { (Show-Texts $h) -match '\b61%' } '首页出现 Claude Code 的额度')
-Save-Window $h 'D-有数据'
-Test-Layout $h '有数据'
+
+# 装好了还没登录，再到登录好
+New-FakeClaude $bin 'none'
+[void](Wait-For { Find-Element $h '登录 Claude Code' $Types::Button } '装好后提示登录')
+Save-Window $h 'D-还没登录'
+'claude.ai' | Set-Content -NoNewline "$bin\login.txt"
+[void](Wait-For { (Show-Texts $h) -match '\b61%' } '登录后出现 Claude Code 的额度')
+Save-Window $h 'E-都有数据'
+Test-Layout $h '都有数据'
 if (Test-Path "$data\last-error.txt") { Get-Content "$data\last-error.txt"; throw '运行中出过错' }
 Stop-Process $app; $app.WaitForExit()
 $env:PATH = $path
@@ -225,6 +252,7 @@ require('readline').createInterface({input: process.stdin}).on('line', l => {
 });
 "@ | Set-Content "$bin\codex.js"
 "console.log('(590.00 of 1,000 covered in plan)')" | Set-Content "$bin\kiro-cli.js"
+New-FakeClaude $bin 'none'
 foreach ($n in 'codex', 'kiro-cli') { "@node `"%~dp0$n.js`" %*" | Set-Content -Encoding ascii "$bin\$n.cmd" }
 $env:YULIANG_HOME = $data; $env:CLAUDE_CONFIG_DIR = $claude; $env:CODEX_HOME = "$root\.codex"; $env:PATH = "$bin;$env:PATH"
 
@@ -241,11 +269,11 @@ Test-Edges $h 'Claude Code 还能用' 'Claude Code'
 Show-Bars $h
 "标题栏底色 $(Get-Pixel $h 400 8)，内容区底色 $(Get-Pixel $h 700 60)"
 Select-Page $h '数据来源'
-[void](Wait-For { Find-Element $h '接入 Claude Code' $Types::Button } '接入按钮')
+[void](Wait-For { Find-Element $h '接入 终端状态栏' $Types::Button } '接入按钮')
 Save-Window $h '2-数据来源-浅色'
 Test-Layout $h '数据来源'
-Press $h '接入 Claude Code'
-[void](Wait-For { Find-Element $h '断开 Claude Code' $Types::Button } '接入成功')
+Press $h '接入 终端状态栏'
+[void](Wait-For { Find-Element $h '断开 终端状态栏' $Types::Button } '接入成功')
 Get-Content "$claude\settings.json"
 Select-Page $h '设置'
 Save-Window $h '3-设置-浅色'

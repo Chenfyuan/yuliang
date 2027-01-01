@@ -35,7 +35,7 @@ YULIANG_SAMPLE=1 ./gradlew :desktop:run # 用样例数据
 
 ## 数据从哪来
 
-- **Claude Code：** 官方状态栏脚本收到的 `rate_limits`。官方条款不允许第三方收集登录令牌，所以不走别的路。
+- **Claude Code：** Windows 版让官方终端版执行 `claude -p "/usage"`，读里面的 `usage_report`（文档标着实验性，要 2.1.273 以上），不消耗额度；也可以接官方状态栏脚本收到的 `rate_limits`，其他电脑版只用后一种。登录由 Claude Code 自己完成。官方条款不允许第三方做 Claude 账号登录，也不允许收集登录令牌，所以不走别的路。
 - **Codex：** `codex app-server` 的 `account/rateLimits/read`，加上 `~/.codex/sessions` 里的 `token_count` 事件。
 - **Kiro：** `kiro-cli` 的 `/usage` 输出。不是稳定接口，格式一变就认不出，界面会直说。
 - **OpenRouter、DeepSeek：** 官方余额接口。

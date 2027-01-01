@@ -12,6 +12,9 @@ public sealed record Launch(string File, params string[] Prefix)
     /// <summary>WSL 里的命令整条交给登录 shell，不能拆成一个个参数。</summary>
     public bool OneLine { get; init; }
 
+    /// <summary>写进 PowerShell 里给人看、给人运行的样子。</summary>
+    public string Typed(string args) => Distro is null ? $"& \"{(Prefix.Length > 0 ? Prefix[^1] : File)}\" {args}" : $"wsl -d {Distro} -- bash -lic \"{Prefix[^1]} {args}\"";
+
     public ProcessStartInfo With(params string[] args)
     {
         var info = new ProcessStartInfo(File)
@@ -68,10 +71,11 @@ public static class Commands
         }
     }
 
-    public static Launch? Find(string name)
+    /// <param name="skip">这些目录里的同名程序不算。</param>
+    public static Launch? Find(string name, params string[] skip)
     {
         string[] names = OperatingSystem.IsWindows() ? [name + ".exe", name + ".cmd", name + ".bat"] : [name];
-        foreach (var dir in SearchPath.Split(Path.PathSeparator))
+        foreach (var dir in SearchPath.Split(Path.PathSeparator).Where(d => !skip.Any(s => d.Contains(s, StringComparison.OrdinalIgnoreCase))))
             foreach (var file in names)
             {
                 var path = Path.Combine(dir, file);

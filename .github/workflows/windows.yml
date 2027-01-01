@@ -33,6 +33,13 @@ jobs:
           wsl.exe --import YuliangTest "$env:RUNNER_TEMP\alpine" "$env:RUNNER_TEMP\alpine.tar.gz" --version 1
           if ($LASTEXITCODE) { exit 1 }
           "YULIANG_TEST_WSL=YuliangTest" >> $env:GITHUB_ENV
+      - name: 装官方的 Claude Code 终端版，用来测没登录时的样子
+        run: |
+          irm https://claude.ai/install.ps1 | iex
+          # 余量里“安装并登录”用的就是这个位置
+          & "$HOME\.local\bin\claude.exe" --version
+          if ($LASTEXITCODE) { exit 1 }
+          "YULIANG_TEST_CLAUDE=1" >> $env:GITHUB_ENV
       - run: dotnet test windows/Yuliang.Core.Tests
 
   build:

@@ -15,14 +15,23 @@ public enum Look
 
 public sealed record Config
 {
+    public bool Claude { get; init; } = true;
     public bool Codex { get; init; } = true;
     public bool Kiro { get; init; } = true;
     public string Server { get; init; } = "";
     public bool Alerts { get; init; } = true;
     public Look Look { get; init; } = Look.System;
 
+    public Config Show(Provider provider, bool on) => provider switch
+    {
+        Provider.ClaudeCode => this with { Claude = on },
+        Provider.Codex => this with { Codex = on },
+        Provider.Kiro => this with { Kiro = on },
+        _ => this,
+    };
+
     /// <summary>关掉的工具不再查，以前的读数也不再显示和提醒。</summary>
-    public bool Shows(Provider provider) => provider switch { Provider.Codex => Codex, Provider.Kiro => Kiro, _ => true };
+    public bool Shows(Provider provider) => provider switch { Provider.ClaudeCode => Claude, Provider.Codex => Codex, Provider.Kiro => Kiro, _ => true };
 }
 
 /// <summary>所有数据都在用户目录下的 .yuliang 里，和通用电脑版用同一份。</summary>

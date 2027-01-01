@@ -29,6 +29,7 @@ public enum Source
     [JsonStringEnumMemberName("CODEX_LOG")] CodexLog,
     [JsonStringEnumMemberName("CODEX_APP_SERVER")] CodexAppServer,
     [JsonStringEnumMemberName("KIRO_CLI")] KiroCli,
+    /// <summary>直接问来的：两家的余额接口，和 Claude Code 自己的 /usage。</summary>
     [JsonStringEnumMemberName("OFFICIAL_API")] OfficialApi,
     [JsonStringEnumMemberName("SAMPLE")] Sample,
 }

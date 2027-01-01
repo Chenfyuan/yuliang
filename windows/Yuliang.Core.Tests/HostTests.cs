@@ -78,16 +78,16 @@ public sealed class HostTests : IDisposable
         var collector = new ClaudeCollector(_home);
         foreach (var shell in Shells())
         {
-            Assert.False(collector.Silent);
+            Assert.Equal(Host.StatusLine.Never, collector.Heard);
             await StatusLine(shell, input: """{"model":{"id":"opus"}}""");
-            Assert.True(collector.Silent);
+            Assert.Equal(Host.StatusLine.NoLimits, collector.Heard);
             await StatusLine(shell);
-            Assert.False(collector.Silent);
+            Assert.Equal(Host.StatusLine.Working, collector.Heard);
             File.Delete(_home.File("claude-status.json"));
         }
         await StatusLine(Shells().Last(), input: "{}");
         await _setup.Disconnect();
-        Assert.False(collector.Silent);
+        Assert.Equal(Host.StatusLine.Never, collector.Heard);
     }
 
     [Fact]
@@ -102,33 +102,70 @@ public sealed class HostTests : IDisposable
         Assert.Equal(ClaudeState.Connected, await _setup.State());
     }
 
-    /// <summary>首页：没数据的工具要说明原因，没装的不占地方，关掉的不再出现。</summary>
+    /// <summary>首页：没数据的工具要说明原因，没装的 Codex 和 Kiro 不占地方，关掉的不再出现。</summary>
     [Fact]
     public void HomeSaysWhatIsMissing()
     {
         var codex = Of(Provider.Codex, WindowKind.FiveHour, 0, default, Hours(5));
         var start = new AppState(new Config()) { Readings = [codex] };
-        static List<Slot> Home(AppState s, bool hide = false) => Slots.Of(s, s.Overview(Now), hide);
+        static List<Slot> Home(AppState s) => Slots.Of(s, s.Overview(Now));
+        static AppState With(AppState s, string link, Link value) => s with { Links = s.Links.SetItem(link, value) };
         Assert.Equal([Provider.Codex], Home(start).Select(s => s.Provider));
 
-        var ready = start with { Claude = ClaudeState.Ready, Links = start.Links.SetItem(Engine.Kiro, new("没找到 kiro-cli 命令", Missing: true)) };
-        var got = Home(ready);
-        Assert.Equal([Provider.ClaudeCode, Provider.Codex], got.Select(s => s.Provider));
-        Assert.True(got[0] is { CanConnect: true, CanHide: true, Tool: null, Distro: null });
-        Assert.StartsWith("还没接入。", got[0].Note);
-        Assert.Equal([Provider.Codex], Home(ready, hide: true).Select(s => s.Provider));
+        var missing = With(With(start, Engine.Kiro, new("没找到 kiro-cli 命令", Missing: true)), Engine.Claude, new("没找到官方的终端版", Missing: true, Fix: Fix.InstallClaude));
+        Assert.Equal([(Provider.ClaudeCode, Slots.MissingClaude, Fix.InstallClaude), (Provider.Codex, "", null)], Home(missing).Select(s => (s.Provider, s.Note, s.Fix)));
+        Assert.Equal([Provider.Codex], Home(missing with { Config = missing.Config.Show(Provider.ClaudeCode, false) }).Select(s => s.Provider));
 
-        Assert.True(Home(start with { Claude = ClaudeState.NotFound, WslClaude = start.WslClaude.SetItem("Ubuntu", ClaudeState.Ready) })[0] is { CanConnect: true, Distro: "Ubuntu" });
-        Assert.Contains("先打开 Ubuntu", Home(start with { Claude = ClaudeState.NotFound, SleepingWsl = ["Ubuntu"] })[0].Note);
-        Assert.Contains("没找到", Home(start with { Claude = ClaudeState.NotFound })[0].Note);
+        var login = Fix.LoginClaude(new("C:\\x\\claude.exe"));
+        Assert.Equal(("Claude Code 还没登录。", login), Home(With(start, Engine.Claude, new("Claude Code 还没登录", Fix: login))).Select(s => (s.Note, s.Fix)).First());
+        Assert.Equal("& \"C:\\x\\claude.exe\" auth login", login.Command);
 
-        var connected = start with { Claude = ClaudeState.Connected };
-        Assert.Contains("在等第一条数据", Home(connected, hide: true)[0].Note);
-        Assert.Contains("Pro、Max 和 Ultra", Home(connected with { ClaudeSilent = true })[0].Note);
+        // 有新读数时不提旧毛病，读数旧了才说为什么
+        var broken = With(start, Engine.Codex, new("codex 没有回应"));
+        Assert.Equal("", Home(broken).Single().Note);
+        Assert.Equal("codex 没有回应。", Slots.Of(broken, broken.Overview(Now + Hours(1))).Single().Note);
+        var nothing = start.Config.Show(Provider.ClaudeCode, false).Show(Provider.Codex, false).Show(Provider.Kiro, false);
+        Assert.Empty(Home(broken with { Config = nothing }));
+        Assert.Empty((broken with { Config = nothing }).Overview(Now).Tools);
+    }
 
-        var broken = ready with { Links = ready.Links.SetItem(Engine.Kiro, new("没认出 kiro-cli 打印的用量")) };
-        Assert.Equal((Provider.Kiro, "没认出 kiro-cli 打印的用量。"), (Home(broken)[2].Provider, Home(broken)[2].Note));
-        Assert.Equal([Provider.ClaudeCode], Home(broken with { Config = new() { Codex = false, Kiro = false } }).Select(s => s.Provider));
+    /// <summary>照官方文档里的格式回答 /usage。没登录时的回答是从真的程序里抄来的。</summary>
+    private const string FakeClaude = """
+        const args = process.argv.slice(2).join(' ');
+        if (args === 'auth status') { console.log(JSON.stringify({loggedIn: LOGIN !== 'none', authMethod: LOGIN})); process.exit(LOGIN === 'none' ? 1 : 0); }
+        if (args !== '-p /usage --output-format stream-json --verbose --safe-mode --no-session-persistence') process.exit(3);
+        console.log(JSON.stringify({type: 'system', subtype: 'init', claude_code_version: 'VERSION'}));
+        console.log(JSON.stringify({type: 'assistant', message: {content: [{type: 'text', text: 'Estimated cost: $0.0000'}]}, REPORT}));
+        console.log(JSON.stringify({type: 'result', subtype: 'success', num_turns: 0}));
+        """;
+
+    [Theory]
+    [InlineData("claude.ai", "2.1.358", "usage_report: {rate_limits: {limits: [{kind: 'session', group: 'session', percent: 39, resets_at: '2099-01-01T10:00:00Z'}, {kind: 'weekly_all', group: 'weekly', percent: 12.5, resets_at: null}, {kind: 'weekly_scoped', group: 'weekly', percent: 90, resets_at: null}]}}", null, null)]
+    [InlineData("claude.ai", "2.1.358", "usage_report: {rate_limits: null}", "Claude Code 暂时查不到套餐用量，过几分钟会再试", null)]
+    [InlineData("none", "2.1.358", "", "Claude Code 还没登录", "登录")]
+    [InlineData("api_key", "2.1.358", "", "Claude Code 用的不是订阅账号，没有套餐额度", "登录")]
+    [InlineData("claude.ai", "2.1.200", "", "Claude Code 的版本太旧", "更新")]
+    public async Task AsksClaudeCodeForPlanUsage(string login, string version, string report, string? problem, string? button)
+    {
+        var bin = FakeCommand("claude", FakeClaude.Replace("LOGIN", $"'{login}'").Replace("VERSION", version).Replace("REPORT", report));
+        var path = Environment.GetEnvironmentVariable("PATH");
+        Environment.SetEnvironmentVariable("PATH", bin + Path.PathSeparator + path);
+        try
+        {
+            var got = await new ClaudeCli(new Wsl()).Ask();
+            Assert.Equal((problem, button), (got.Problem, got.Fix?.Button));
+            if (problem is null) Assert.Equal([(WindowKind.FiveHour, 39.0, true), (WindowKind.Week, 12.5, false)], got.Readings.Select(r => (r.Window, r.UsedPercent!.Value, r.ResetsAt is not null)));
+        }
+        finally { Environment.SetEnvironmentVariable("PATH", path); }
+    }
+
+    /// <summary>拿真的官方程序试：没登录时要认得出来。只在设了环境变量时跑，用单独的空目录，不碰谁的登录。</summary>
+    [Fact]
+    public async Task WorksWithTheRealClaudeCode()
+    {
+        if (Environment.GetEnvironmentVariable("YULIANG_TEST_CLAUDE") is null) return;
+        var got = await new ClaudeCli(new Wsl()).Ask();
+        Assert.Equal(("Claude Code 还没登录", "登录"), (got.Problem, got.Fix?.Button));
     }
 
     [Fact]
@@ -362,6 +399,7 @@ public sealed class HostTests : IDisposable
               if (m.id === 2) console.log(JSON.stringify({method: 'noise', params: {}}) + '\n' + JSON.stringify({id: 2, result: {rateLimits: {primary: {usedPercent: 12, windowDurationMins: 300, resetsAt: RESET}, secondary: {usedPercent: 36, windowDurationMins: 10080, resetsAt: RESET + 300000}}}}));
             });
             """.Replace("RESET", reset.ToString()));
+        FakeCommand("claude", FakeClaude.Replace("LOGIN", "'none'").Replace("VERSION", "2.1.358").Replace("REPORT", ""));
         FakeCommand("kiro-cli", """
             if (process.argv.slice(2).join(' ') !== 'chat --no-interactive /usage --v2') process.exit(3);
             process.stderr.write('\u001b[1m┃ (590.00 of 1,000 covered in plan) ┃\u001b[0m\n');

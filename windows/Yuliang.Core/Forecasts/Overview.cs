@@ -66,8 +66,9 @@ public sealed record Overview(IReadOnlyList<ToolState> Tools, IReadOnlyList<Bala
     /// 这个时间不能当真，真正的倒计时从第一次用才开始。
     /// </summary>
     private static bool IsIdle(Reading latest, DateTimeOffset now) =>
-        latest.ResetsAt is { } reset && latest.Window != WindowKind.Balance &&
-        (reset <= now || (latest.UsedShare == 0 && latest.Window.Length() is { } length && (reset - latest.ObservedAt - length).Duration() < TimeSpan.FromMinutes(2)));
+        latest.Window is WindowKind.FiveHour or WindowKind.Week && (latest.ResetsAt is not { } reset
+            ? latest.UsedShare == 0
+            : reset <= now || (latest.UsedShare == 0 && (reset - latest.ObservedAt - latest.Window.Length()!.Value).Duration() < TimeSpan.FromMinutes(2)));
 
     private static DateTimeOffset? LastRise(IEnumerable<Reading> readings)
     {

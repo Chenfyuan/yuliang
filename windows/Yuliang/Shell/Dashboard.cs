@@ -45,7 +45,7 @@ public sealed partial class QuotaView(WindowKind kind) : Observable
             Outlook.RunsOut => $"{Format.Clock(w.Forecast.RunsOutAt!.Value, now)} 用完",
             _ => w.Used is { } used && w.Limit is { } limit ? $"剩 {limit - used:#,0}，共 {limit:#,0}" : null,
         };
-        Hint = w.Idle && w.ResetsAt is not null ? "还没开始用，用了才计时" : (fate, reset) switch
+        Hint = w.Idle ? "还没开始用，用了才计时" : (fate, reset) switch
         {
             (null, null) => "刚重置，还没开始用",
             (null, _) => reset,
@@ -61,24 +61,28 @@ public sealed partial class ToolView(Provider provider) : Observable
     public Provider Provider { get; } = provider;
     public string Name { get; } = provider.Name();
     public string Updated { get; private set => Set(ref field, value); } = "";
-    public string ConnectName { get; } = $"接入 {provider.Name()}";
     public string HideName { get; } = $"不显示 {provider.Name()}";
     public ObservableCollection<QuotaView> Windows { get; } = [];
     public bool HasWindows { get; private set => Set(ref field, value); }
     public string Note { get; private set => Set(ref field, value); } = "";
     public bool HasNote { get; private set => Set(ref field, value); }
-    public bool CanConnect { get; private set => Set(ref field, value); }
+    public Fix? Fix { get; private set; }
+    public bool HasFix { get; private set => Set(ref field, value); }
+    public string FixText { get; private set => Set(ref field, value); } = "";
+    public string FixName { get; private set => Set(ref field, value); } = "";
     public bool CanHide { get; private set => Set(ref field, value); }
-    public string? Distro { get; private set; }
-    /// <summary>正在接入时是 false，按钮先不能再点。</summary>
-    public bool Idle { get; set => Set(ref field, value); } = true;
 
-    internal void Update(Slot slot, string? problem, DateTimeOffset now)
+    internal void Update(Slot slot, DateTimeOffset now)
     {
         Updated = slot.Tool is { } tool ? Format.Ago(tool.ObservedAt, now) : "";
-        Note = slot.CanConnect && problem is not null ? $"没接上：{problem}。" : slot.Note;
+        Note = slot.Note;
         HasNote = Note != "";
-        (CanConnect, CanHide, Distro) = (slot.CanConnect, slot.CanHide, slot.Distro);
+        Fix = slot.Fix;
+        HasFix = Fix is not null;
+        FixText = Fix?.Button ?? "";
+        FixName = $"{FixText} {Name}";
+        // 有额度的卡片不放“不显示”，要关去“数据来源”里关
+        CanHide = slot.Tool is null;
         HasWindows = slot.Tool is not null;
         Lists.Sync(Windows, slot.Tool?.Windows ?? [], v => v.Kind, w => w.Kind, w => new(w.Kind), (v, w) => v.Update(w, now));
     }
@@ -118,10 +122,7 @@ public sealed partial class Dashboard : Observable
     /// <summary>首屏说的那个工具还剩多少，托盘图标画的就是它。没有数据是 null。</summary>
     public double? TightestLeft { get; private set; }
 
-    /// <summary>上次接入 Claude Code 为什么没成。</summary>
-    public string? ConnectProblem { get; set; }
-
-    public void Update(AppState state, bool hideClaude, DateTimeOffset now)
+    public void Update(AppState state, DateTimeOffset now)
     {
         var overview = state.Overview(now);
         var headline = Headline.Of(overview, now);
@@ -137,10 +138,10 @@ public sealed partial class Dashboard : Observable
         HasBalances = overview.Balances.Count > 0;
         Tooltip = overview.Tools.Count > 0 ? $"{headline.Line}\n{headline.Detail}" : "余量：还没有额度数据";
         TightestLeft = overview.Tools.FirstOrDefault(t => t.Provider == headline.Tool)?.Tightest?.LeftPercent;
-        var slots = Slots.Of(state, overview, hideClaude);
-        // 刚启动还没找完时先不说“没有”，不然会闪一下
-        HasCards = state.Claude is null || slots.Count > 0 || HasBalances;
-        Lists.Sync(Tools, slots, v => v.Provider, s => s.Provider, s => new(s.Provider), (v, s) => v.Update(s, ConnectProblem, now));
+        var slots = Slots.Of(state, overview);
+        // 刚启动还没问完时先不说“没有”，不然会闪一下
+        HasCards = slots.Count > 0 || HasBalances || (state.Config.Claude && !state.Links.ContainsKey(Engine.Claude));
+        Lists.Sync(Tools, slots, v => v.Provider, s => s.Provider, s => new(s.Provider), (v, s) => v.Update(s, now));
         Lists.Sync(Balances, overview.Balances, v => v.Key, b => (b.Provider, b.Unit), b => new(b.Provider, b.Unit), (v, b) => v.Update(b, now));
     }
 

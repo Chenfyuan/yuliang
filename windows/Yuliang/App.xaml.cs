@@ -64,7 +64,7 @@ public sealed partial class App : Application
     {
         Volatile.Write(ref _refreshing, false);
         if (_quitting) return;
-        Dashboard.Update(Engine.State, Settings.HideClaude, DateTimeOffset.UtcNow);
+        Dashboard.Update(Engine.State, DateTimeOffset.UtcNow);
         _tray?.Update(Dashboard.Tooltip, Dashboard.TightestLeft);
         Refreshed?.Invoke();
     }
@@ -94,20 +94,6 @@ public sealed partial class App : Application
     }
 
     public void ApplyLook() => _main?.ApplyLook();
-
-    /// <summary>首页上直接接入 Claude Code。distro 为空是 Windows 本机。</summary>
-    public async Task ConnectClaude(string? distro)
-    {
-        Dashboard.ConnectProblem = await Task.Run(() => Engine.ConnectClaude(true, distro));
-        Refresh();
-    }
-
-    public void HideClaude()
-    {
-        Settings.HideClaude = true;
-        Settings.Save();
-        Refresh();
-    }
 
     private void OnTrayClick()
     {
