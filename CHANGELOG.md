@@ -13,7 +13,7 @@ Versions up to 2.0.0 are trial builds from before the first public release, so t
 - **Several accounts:** sign in to the same tool more than once, for work and personal say, and see each quota, trend and alert separately. The official programs handle the sign-in for Claude Code and Codex. For services that use a key, just add another one.
 - **More services:** MiniMax, Grok, GitHub Copilot, the Kimi API and SiliconFlow. Each one is read the official way, but none has been tried with a real account yet.
 - **English:** the app follows your system language, and you can change it in Settings. If you upgrade from a version that only had Chinese, it stays in Chinese.
-- **Sync to phone (Windows, Linux):** turn it on in Settings, scan the code with a phone on the same Wi-Fi, and see this computer's quota there, with no server to set up. It's off by default, and you can disconnect any phone. The Android app can scan it now.
+- **Sync to phone (Windows, Mac, Linux):** turn it on in Settings, scan the code with a phone on the same Wi-Fi, and see this computer's quota there, with no server to set up. It's off by default, and you can disconnect any phone. The Android app can scan it now.
 - **Your own server:** connect with its address and a 10-character pairing code instead of copying a long token. Several accounts, token usage and the reasons a quota can't be read now sync too.
 - **Linux:** a complete redesign in the style of GNOME, with the same overview, usage page, account pages and first-launch guide as on Windows. Claude Code no longer needs a status line change to be read, and the app can tell when you've switched provider with a tool like CC Switch.
 - **Linux:** the package now supports Ubuntu 22.04, Debian 12 and later. Notifications, the tray icon and light or dark mode follow your desktop.
@@ -21,7 +21,6 @@ Versions up to 2.0.0 are trial builds from before the first public release, so t
 - **Android:** three new home screen widgets: one account, the next 6 hours, and all accounts. There's a Quick Settings tile too.
 - **Android:** when you're running low, tap Watch until reset and the countdown stays in your notifications. On Android 16 and later it's also on the lock screen and in the status bar.
 - **Mac:** a new native app. The ring in the menu bar shows how long you have left, and a click lists every tool. The window has an overview, your usage and a trend for each account, and there are desktop widgets in three sizes.
-- **Mac:** turn on Sync to phone, and a phone on the same Wi-Fi can scan a code to see this Mac's quota.
 - **iPhone:** see your quota in the app, in widgets, on the Lock Screen and in Control Center. Watch until reset counts down on the Lock Screen and in the Dynamic Island. Without an Apple developer account it only runs in the simulator on a Mac for now, and it hasn't been tried on a real iPhone.
 
 ## [2.0.0] - 2027-01-02
