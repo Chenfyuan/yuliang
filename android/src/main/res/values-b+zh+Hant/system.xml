@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 繁体中文的系统也显示简体中文。App 里面的语言由代码指定，这里只管系统直接拿去显示的 -->
+    <string name="app_name">圆缺</string>
+    <string name="widget_one">一个账户</string>
+    <string name="widget_one_note">还能用多久，到点该换谁</string>
+    <string name="widget_ahead">接下来 6 小时</string>
+    <string name="widget_ahead_note">每个工具什么时候有得用，什么时候要等</string>
+    <string name="widget_all">全部账户</string>
+    <string name="widget_all_note">每个账户一行，剩多少、什么时候重置</string>
+    <string name="tile">圆缺</string>
+</resources>

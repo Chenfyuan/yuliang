@@ -1,0 +1,91 @@
+package app.yuanque
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.rememberNavBackStack
+import app.yuanque.data.Snapshot
+import app.yuanque.ui.Add
+import app.yuanque.ui.Deeds
+import app.yuanque.ui.Endpoint
+import app.yuanque.ui.FillKey
+import app.yuanque.ui.Home
+import app.yuanque.ui.Linking
+import app.yuanque.ui.Manual
+import app.yuanque.ui.OneAccount
+import app.yuanque.ui.Scan
+import app.yuanque.ui.Scene
+import app.yuanque.ui.Shell
+import app.yuanque.ui.YuanqueTheme
+import app.yuanque.view.Maker
+import app.yuanque.words.LocalWording
+import app.yuanque.words.Tongue
+import app.yuliang.words.Language
+import app.yuliang.words.Wording
+import kotlin.time.Duration.Companion.minutes
+
+/** 逐页对照用，只在调试包里：adb shell am start -n io.github.chenfyuan.yuanque/app.yuanque.PreviewActivity --es page account --es lang en --ez dark true */
+class PreviewActivity : ComponentActivity() {
+    private val asked = mutableStateOf<Intent?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(null)
+        asked.value = intent
+        setContent {
+            val intent = asked.value ?: return@setContent
+            val dark = intent.getBooleanExtra("dark", false)
+            enableEdgeToEdge(if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0))
+            val (shot, tab, path) = Previews.of(intent.getStringExtra("page") ?: "home")
+            val say = Wording.of(Language.of(intent.getStringExtra("lang") ?: "zh"))
+            key(intent) {
+                CompositionLocalProvider(LocalWording provides say) {
+                    YuanqueTheme(dark, intent.getBooleanExtra("wall", false)) { Shell(Previews.scene(shot, say, intent.getIntExtra("later", 0)), object : Deeds {}, rememberNavBackStack(Home, *path.toTypedArray()), tab) }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); asked.value = intent }
+}
+
+object Previews {
+    val names = listOf("home", "account", "usage", "add", "settings", "first", "switched", "offline", "out", "many", "money", "balance", "manual", "link", "key", "endpoint")
+
+    /** 页面名换成：看哪份数据、停在哪个标签、走到哪一页。 */
+    fun of(page: String): Triple<Snapshot, Int, List<NavKey>> {
+        fun at(vararg key: NavKey) = Triple(Fakes.home, 0, key.toList())
+        return when (page) {
+            "account" -> at(OneAccount("CLAUDE_CODE/"))
+            "codex" -> at(OneAccount("CODEX/"))
+            "balance" -> at(OneAccount("OPENROUTER/"))
+            "trouble" -> Triple(Fakes.switched, 0, listOf(OneAccount("CLAUDE_CODE/")))
+            "watching" -> Triple(Fakes.watching, 0, listOf(OneAccount("CLAUDE_CODE/")))
+            "usage" -> Triple(Fakes.home, 1, emptyList())
+            "settings" -> Triple(Fakes.home, 2, emptyList())
+            "add" -> at(Add)
+            "scan" -> at(Scan)
+            "manual" -> at(Manual)
+            "link" -> at(Linking("K7QMR2XW9D", "书房电脑", listOf("http://192.168.1.5:8787", "http://DESKTOP-ABC.local:8787"), true))
+            "key" -> at(FillKey("MINIMAX"))
+            "key2" -> at(FillKey("DEEPSEEK"))
+            "endpoint" -> at(Endpoint("server"))
+            "first" -> Triple(Fakes.fresh, 0, emptyList())
+            "example" -> Triple(Fakes.example, 0, emptyList())
+            "switched" -> Triple(Fakes.switched, 0, emptyList())
+            "offline" -> Triple(Fakes.offline, 0, emptyList())
+            "out" -> Triple(Fakes.out, 0, emptyList())
+            "many" -> Triple(Fakes.many, 0, emptyList())
+            "money" -> Triple(Fakes.money, 0, emptyList())
+            else -> at()
+        }
+    }
+
+    fun scene(shot: Snapshot, say: Wording, later: Int = 0) = Scene(shot, Maker(say, Fakes.zone), Fakes.now + later.minutes, "2.0.0", false, Tongue.SYSTEM)
+}

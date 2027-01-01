@@ -4,16 +4,25 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 安卓 16 的实时更新：倒计时放到锁屏和状态栏上 -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- 安卓 17 起，连局域网里的电脑要用户点头 -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- 只用来扫电脑上的二维码，没有相机也能手填 -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
-    <!-- usesCleartextTraffic：Tailscale 和局域网里的后端常常没有证书。代码里只放行这类地址，公网地址必须是 https。 -->
+    <!-- network：局域网里的电脑没有证书，只能用 http。代码里只放行局域网、.local 和 Tailscale，公网地址必须是 https。 -->
     <application
         android:name=".App"
         android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/icon"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Yuliang"
-        android:usesCleartextTraffic="true">
+        android:theme="@style/Theme.Yuanque"
+        android:localeConfig="@xml/languages"
+        android:networkSecurityConfig="@xml/network">
 
         <activity
             android:name=".MainActivity"
@@ -24,15 +33,51 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- 用系统相机扫二维码，也能点进来 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="yuanque" android:host="pair" />
+            </intent-filter>
         </activity>
 
-        <receiver android:name=".TightestWidgetReceiver" android:exported="true" android:label="@string/widget_tightest">
-            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tightest" />
+        <receiver android:name=".live.Actions" android:exported="false" />
+
+        <receiver android:name=".widget.OneReceiver" android:exported="true" android:label="@string/widget_one">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_one" />
         </receiver>
-        <receiver android:name=".AllToolsWidgetReceiver" android:exported="true" android:label="@string/widget_all">
-            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+        <receiver android:name=".widget.AheadReceiver" android:exported="true" android:label="@string/widget_ahead">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ahead" />
+        </receiver>
+        <receiver android:name=".widget.AllReceiver" android:exported="true" android:label="@string/widget_all">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_all" />
         </receiver>
+        <!-- 放小组件时由桌面打开 -->
+        <activity android:name=".widget.PickActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".live.QuotaTile"
+            android:exported="true"
+            android:icon="@drawable/notification"
+            android:label="@string/tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

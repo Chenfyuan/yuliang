@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 桌面图标、小组件列表和快捷设置，由系统直接拿去显示 -->
+    <string name="app_name">Yuanque</string>
+    <string name="widget_one">One account</string>
+    <string name="widget_one_note">How long it lasts, and what to use next</string>
+    <string name="widget_ahead">Next 6 hours</string>
+    <string name="widget_ahead_note">When each tool is available, and when you\'ll have to wait</string>
+    <string name="widget_all">All accounts</string>
+    <string name="widget_all_note">One line per account: what\'s left and when it resets</string>
+    <string name="tile">Yuanque</string>
+</resources>

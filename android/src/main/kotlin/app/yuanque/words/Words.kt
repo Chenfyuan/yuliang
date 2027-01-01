@@ -1,0 +1,23 @@
+package app.yuanque.words
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import app.yuliang.words.Language
+import app.yuliang.words.Word
+import app.yuliang.words.Wording
+
+/** 界面正在用的语言。各平台共用的话在 docs/words.json，安卓自己的在 android/words.json，编译时变成 W 和 A。 */
+val LocalWording = staticCompositionLocalOf { Wording.ZH }
+
+@Composable
+fun say(word: Word, vararg fill: Pair<String, Any>): String = LocalWording.current.get(word, *fill)
+
+/** 该用的语言。页面、通知、小组件和快捷设置都从这里拿。 */
+fun wordingOf(context: Context): Wording = Wording.of(Language.of(Tongue.tag(context)))
+
+/** 单独放一行时，英文的第一个字母大写；中文不变。 */
+fun String.up(): String = replaceFirstChar { it.uppercaseChar() }
+
+/** 接在半句后面时，英文的第一个字母小写；中文不变。 */
+fun String.down(): String = replaceFirstChar { it.lowercaseChar() }

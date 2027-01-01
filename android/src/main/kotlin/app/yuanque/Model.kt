@@ -1,0 +1,98 @@
+package app.yuanque
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import app.yuanque.data.Fault
+import app.yuanque.data.KeyResult
+import app.yuanque.data.Lan
+import app.yuanque.data.Store
+import app.yuanque.data.Watching
+import app.yuanque.data.accountOf
+import app.yuanque.data.key
+import app.yuanque.pair.PairLink
+import app.yuanque.ui.Deeds
+import app.yuanque.view.Look
+import app.yuanque.view.WidgetFace
+import app.yuanque.words.A
+import app.yuanque.words.Tongue
+import app.yuliang.model.Provider
+import app.yuliang.model.Tracked
+import app.yuliang.model.Trouble
+import app.yuliang.net.YuliangApi
+import app.yuliang.parse.Region
+import app.yuliang.words.Wording
+import kotlinx.coroutines.launch
+import kotlin.time.Clock
+import app.yuanque.data.Settings as Saved
+
+/** 界面上点一下之后真正发生的事。 */
+class Model(private val page: MainActivity, private val say: Wording) : Deeds {
+    private val app = App.of(page)
+    private val hub = app.hub
+
+    private fun edit(block: (Saved) -> Saved) { app.scope.launch { hub.edit(block) } }
+    private fun Set<String>.with(id: String, on: Boolean) = if (on) this + id else this - id
+
+    override suspend fun refresh() = hub.sync(all = true)
+    override fun sample(on: Boolean) { app.scope.launch { hub.sample(on) } }
+    override fun mute(id: String, muted: Boolean) = edit { it.copy(muted = it.muted.with(id, muted)) }
+    override fun hide(id: String, hidden: Boolean) = edit { it.copy(hidden = it.hidden.with(id, hidden)) }
+    override fun alerts(on: Boolean) = edit { it.copy(alerts = on) }
+    override fun back(on: Boolean) = edit { it.copy(back = on) }
+    override fun look(look: Look) = edit { it.copy(look = look) }
+    override fun wallpaper(on: Boolean) = edit { it.copy(wallpaper = on) }
+    override fun face(face: WidgetFace) = edit { it.copy(face = face) }
+
+    override fun watch(id: String, on: Boolean) {
+        app.scope.launch { watch(app, id, on) }
+        if (on) page.askNotifications()
+    }
+
+    override fun remove(id: String) { accountOf(id)?.let { app.scope.launch { hub.removeKey(it) } } }
+    override fun drop(endpoint: String) { app.scope.launch { hub.drop(endpoint) } }
+
+    override fun language(tongue: Tongue) {
+        if (Tongue.choose(page, tongue)) page.recreate()
+        // 小组件、通知和快捷设置也马上换
+        app.scope.launch { hub.tick() }
+    }
+
+    override fun unblock() = page.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, page.packageName))
+    override fun about() { runCatching { page.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SOURCE))) } }
+
+    override fun check(address: String): String? = YuliangApi.check(address)?.let(say::addressProblem)
+    override suspend fun connect(link: PairLink): String? = hub.connect(link)?.let {
+        // 局域网里扫了码还连不上，多半是这三件事之一
+        if (it == Fault.UNREACHABLE && link.at.any(Lan::near)) say[A.LINK_CHECKS] else app.maker().fault(it, link.name ?: say[A.LINK_THIS_COMPUTER])
+    }
+
+    override suspend fun saveKey(service: String, account: String?, region: Int, name: String, key: String): String? {
+        val provider = Provider.valueOf(service)
+        return when (val result = hub.saveKey(provider, Region.entries[region], Tracked.clean(name), key, account?.let(::accountOf))) {
+            KeyResult.Saved -> null
+            KeyResult.Offline -> say[A.KEY_OFFLINE, "name" to say.name(provider)]
+            KeyResult.NoVault -> say[A.LINK_VAULT]
+            is KeyResult.Refused -> say[when (result.why) {
+                Trouble.BAD_KEY -> if (provider in Store.REGIONAL) A.KEY_BAD else A.KEY_BAD_PLAIN
+                Trouble.NO_PLAN -> A.KEY_PLAN
+                else -> A.KEY_FAILED
+            }]
+        }
+    }
+
+    companion object {
+        private const val SOURCE = "https://github.com/Chenfyuan/yuliang"
+
+        /** 开始或者停止盯一个账户最先卡住的那个额度。通知上的按钮也走这里。 */
+        suspend fun watch(app: App, id: String, on: Boolean) {
+            val now = Clock.System.now()
+            val quota = app.hub.ready().overview(now).tools.firstOrNull { it.owner.key == id }?.tightest
+            val reset = quota?.resetsAt
+            app.hub.edit { s ->
+                if (!on) s.copy(watching = s.watching?.takeIf { it.account != id })
+                else if (quota != null && reset != null) s.copy(watching = Watching(id, quota.kind, now, reset)) else s
+            }
+        }
+    }
+}
