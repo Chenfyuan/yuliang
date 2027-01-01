@@ -10,7 +10,7 @@ import Testing
         #expect(b.headline.detail.hasPrefix("Runs out at ") && b.headline.detail.hasSuffix(", resets at 15:45. Use Codex in between."))
         #expect(b.tools.map(\.line) == ["Weekly 61%", "5-hour 88%", "410 of 1,000 left"])
         #expect(b.tools[0].about == "Max plan, updated just now" && b.tools[2].quotas[0].hint == "Resets on Feb 1")
-        #expect(Trend.Chart(Sample.state(now), b.tools[0], now: now, zone: singapore)?.title == "5-hour limit, past 12 hours")
+        #expect(Trend.Chart(Sample.state(now), b.tools[0], now: now, zone: singapore)?.title == "5-hour limit, last 12 hours")
         let away = Board(Sample.state(now, onPhone: true, offline: true), now: now, zone: singapore, onPhone: true)
         #expect(away.headline.lines == ["Study PC", "no news for 3 h"] && away.headline.detail == "These numbers were read today at 11:17 and may have changed.")
         #expect(away.notices[0].text == "This updates as soon as it is back online. This phone checks OpenRouter and DeepSeek itself, so that isn't affected.")
