@@ -5,6 +5,7 @@ import app.yuliang.model.Reading
 import app.yuliang.model.Trouble
 import app.yuliang.parse.Balances
 import app.yuliang.parse.Region
+import app.yuliang.words.Wording
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -33,6 +34,9 @@ fun yuliangHttp(base: HttpClient): HttpClient = base.config {
     expectSuccess = false
 }
 
+enum class AddressProblem { NOT_AN_ADDRESS, PUBLIC_HTTP }
+
+/** [message] 只有中文，要按语言写用 [status] 和 [Wording.serverStatus]。 */
 class ApiException(val status: Int, message: String) : Exception(message)
 
 /** 自己的后端。 */
@@ -48,22 +52,20 @@ class YuliangApi(private val http: HttpClient, address: String, private val toke
 
     private fun HttpResponse.orFail(): HttpResponse = apply {
         if (!status.isSuccess()) throw ApiException(
-            status.value,
-            when (status.value) {
-                401, 403 -> "令牌不对，或者已经被吊销"
-                404 -> "这个地址上没有圆缺后端"
-                else -> "后端返回 ${status.value}"
-            },
+            status.value, Wording.ZH.serverStatus(status.value),
         )
     }
 
     companion object {
+        /** 只有中文，安卓换成 [check] 以后删掉。 */
+        fun problemWith(address: String): String? = check(address)?.let(Wording.ZH::addressProblem)
+
         /** 令牌不能明文走公网：公网地址必须是 https，局域网和 Tailscale 可以用 http。返回 null 表示可用。 */
-        fun problemWith(address: String): String? {
+        fun check(address: String): AddressProblem? {
             val url = runCatching { Url(address.trim()) }.getOrNull()
-            if (url == null || url.host.isBlank() || !Regex("^https?://.+", RegexOption.IGNORE_CASE).matches(address.trim())) return "地址要以 https:// 开头"
+            if (url == null || url.host.isBlank() || !Regex("^https?://.+", RegexOption.IGNORE_CASE).matches(address.trim())) return AddressProblem.NOT_AN_ADDRESS
             if (url.protocol.name == "https") return null
-            return if (isPrivate(url.host)) null else "公网地址要用 https，不然令牌会明文传输"
+            return if (isPrivate(url.host)) null else AddressProblem.PUBLIC_HTTP
         }
 
         private fun isPrivate(host: String): Boolean {

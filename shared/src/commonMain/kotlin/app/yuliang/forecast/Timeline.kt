@@ -1,13 +1,11 @@
 package app.yuliang.forecast
 
 import app.yuliang.model.Account
-import app.yuliang.model.Format
 import app.yuliang.model.Reading
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atTime
-import kotlinx.datetime.number
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration
@@ -27,11 +25,13 @@ enum class StretchKind {
 /** 时间线上的一段，位置是 0 到 1。 */
 data class Stretch(val from: Double, val to: Double, val kind: StretchKind)
 
-/** [spoken] 是给读屏软件念的。 */
-data class Lane(val owner: Account, val stretches: List<Stretch>, val spoken: String)
+/** 用不了的一段。[from] 是空的说明已经用完了，[to] 是空的说明这条线以内回不来。 */
+data class Gap(val from: Instant?, val to: Instant?)
 
-/** 横轴上的一个刻度，位置是 0 到 1。 */
-data class Tick(val at: Double, val text: String)
+data class Lane(val owner: Account, val stretches: List<Stretch>, val gaps: List<Gap>)
+
+/** 横轴上的一个刻度，位置是 0 到 1。[byDay] 的写日子，别的写时刻。 */
+data class Tick(val at: Double, val time: LocalDateTime, val byDay: Boolean = false)
 
 /** 接下来 6 小时，每个账户什么时候有得用，什么时候要等。 */
 data class Timeline(val lanes: List<Lane>, val ticks: List<Tick>) {
@@ -39,25 +39,21 @@ data class Timeline(val lanes: List<Lane>, val ticks: List<Tick>) {
         val SPAN = 6.hours
 
         fun of(overview: Overview, now: Instant, zone: TimeZone = TimeZone.currentSystemDefault()) =
-            Timeline(overview.readable.map { lane(it, now, zone) }, ticks(now, zone))
+            Timeline(overview.readable.map { lane(it, now) }, ticks(now, zone))
 
-        private fun lane(tool: ToolState, now: Instant, zone: TimeZone): Lane {
+        private fun lane(tool: ToolState, now: Instant): Lane {
             val end = now + SPAN
             fun at(t: Instant) = ((t - now) / SPAN).coerceIn(0.0, 1.0)
             val stretches = mutableListOf<Stretch>()
-            val spoken = mutableListOf<String>()
+            val gaps = gaps(tool, now, end)
             var at = now
-            for ((from, to) in gaps(tool, now, end)) {
-                if (from > at) {
-                    stretches += Stretch(at(at), at(from), if (stretches.isEmpty()) StretchKind.TIGHT else StretchKind.FREE)
-                    spoken += Format.clock(from, now, zone, "用完")
-                }
+            for ((from, to) in gaps) {
+                if (from > at) stretches += Stretch(at(at), at(from), if (stretches.isEmpty()) StretchKind.TIGHT else StretchKind.FREE)
                 stretches += Stretch(at(from), at(to), StretchKind.GONE)
-                spoken += if (to < end) Format.clock(to, now, zone, "又能用") else "6 小时内回不来"
                 at = to
             }
             if (at < end) stretches += Stretch(at(at), 1.0, StretchKind.FREE)
-            return Lane(tool.owner, stretches, tool.owner.title + "：" + if (spoken.isEmpty()) "接下来 6 小时都能用" else spoken.joinToString("，"))
+            return Lane(tool.owner, stretches, gaps.map { (from, to) -> Gap(from.takeIf { it > now }, to.takeIf { it < end }) })
         }
 
         /** 用不了的几段。两个额度同时用完时，等的是晚的那个。 */
@@ -79,7 +75,7 @@ data class Timeline(val lanes: List<Lane>, val ticks: List<Tick>) {
         private fun ticks(now: Instant, zone: TimeZone): List<Tick> = (1..6).map { hourOf(now, zone) + it.hours }.mapNotNull { t ->
             val local = t.toLocalDateTime(zone)
             val x = (t - now) / SPAN
-            if (local.hour % 2 == 0 && x > 0.1 && x < 0.97) Tick(x, Format.hourMinute(local)) else null
+            if (local.hour % 2 == 0 && x > 0.1 && x < 0.97) Tick(x, local) else null
         }
 
         internal fun hourOf(at: Instant, zone: TimeZone): Instant {
@@ -129,7 +125,7 @@ object Trend {
             val local = t.toLocalDateTime(zone)
             val x = (t - from) / (now - from)
             if (x < 0 || x > 0.94 || (!byDay && local.hour % 3 != 0)) null
-            else Tick(x, if (byDay) "${local.date.month.number}/${local.date.day}" else Format.hourMinute(local))
+            else Tick(x, local, byDay)
         }.toList()
     }
 }

@@ -1,10 +1,10 @@
 package app.yuliang.forecast
 
 import app.yuliang.model.Account
-import app.yuliang.model.Format
 import app.yuliang.model.Provider
 import app.yuliang.model.Reading
 import app.yuliang.model.WindowKind
+import app.yuliang.words.Wording
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.Serializable
 import kotlin.time.Duration.Companion.hours
@@ -80,23 +80,7 @@ object AlertEngine {
 }
 
 object Alerts {
-    /** 通知的标题和正文。 */
-    fun text(alert: Alert, overview: Overview, now: Instant, zone: TimeZone = TimeZone.currentSystemDefault()): Pair<String, String> {
-        val name = alert.owner
-        val quota = alert.window.quota
-        val window = overview.tool(name)?.windows?.firstOrNull { it.kind == alert.window }
-        val back = alert.resetsAt?.takeIf { it > now }?.let { Format.clock(it, now, zone, "重置") }
-        val other = overview.advice.next?.takeIf { it != name }?.title
-        return when (alert.level) {
-            AlertEngine.BACK -> name.then("额度回来了") to "${quota}已重置，可以接着用。"
-            AlertEngine.GONE -> name.then("用完了") to "${quota}用完了${back?.let { "，$it" }.orEmpty()}。${other?.let { "可以先换 $it。" }.orEmpty()}"
-            else -> {
-                // 两次读数之间可能一下跳过好几个点，通知里写真实的剩余，不写档位
-                val left = Format.percent(window?.leftPercent ?: (100.0 - alert.level))
-                val out = window?.forecast?.takeIf { it.outlook == Outlook.RUNS_OUT }?.runsOutAt?.let { "照现在的速度 ${Format.clock(it, now, zone, "用完")}" }
-                val facts = listOfNotNull("${quota}剩 $left%", out, back).joinToString("，")
-                name.then(if (alert.level == AlertEngine.LOW) "只剩 $left% 了" else "快用完了") to "$facts。${other?.let { "中间可以先换 $it。" }.orEmpty()}"
-            }
-        }
-    }
+    /** 通知的标题和正文，只有中文。安卓换成 [Wording.alert] 以后删掉。 */
+    fun text(alert: Alert, overview: Overview, now: Instant, zone: TimeZone = TimeZone.currentSystemDefault()): Pair<String, String> =
+        Wording.ZH.alert(alert, overview, now, zone).let { it.title to it.text }
 }
