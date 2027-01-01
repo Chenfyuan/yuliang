@@ -1,0 +1,24 @@
+name: apple
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches: ["**"]
+    paths: ["apple/**", "docs/sync-example.json", ".github/workflows/apple.yml"]
+
+concurrency:
+  group: apple-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift --version && xcodebuild -version
+      - run: swift test --package-path apple/Core
