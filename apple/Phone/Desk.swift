@@ -193,7 +193,7 @@ import YuanqueCore
     }
 
     func watch(_ card: AccountCard) {
-        guard canWatch(card), let main = card.main, let content = content(card, since: .now) else { return }
+        guard canWatch(card), let main = card.main, let content = moment(card, since: .now) else { return }
         stopWatching()
         do {
             _ = try Activity.request(attributes: Countdown(account: card.account, window: main.kind, language: language), content: content)
@@ -206,7 +206,7 @@ import YuanqueCore
         for activity in Activity<Countdown>.activities { Task { await activity.end(nil, dismissalPolicy: .immediate) } }
     }
 
-    private func content(_ card: AccountCard, since: Date) -> ActivityContent<Countdown.ContentState>? {
+    private func moment(_ card: AccountCard, since: Date) -> ActivityContent<Countdown.ContentState>? {
         guard let main = card.main, let resetsAt = main.resetsAt, resetsAt > board.now else { return nil }
         let runsOutAt = main.runsOutAt.flatMap { $0 > board.now ? $0 : nil }
         let next = card.account == board.headline.tool ? board.overview.advice.switchTo?.shortTitle : nil
@@ -223,7 +223,7 @@ import YuanqueCore
         for activity in running {
             let kind = activity.attributes.window
             guard let card = board[activity.attributes.account], card.main?.kind == kind, card.main?.resetsAt.map({ abs($0.timeIntervalSince(activity.content.state.resetsAt)) < 5 * .minute }) == true,
-                  let content = content(card, since: activity.content.state.from) else {
+                  let content = moment(card, since: activity.content.state.from) else {
                 if activity.content.state.resetsAt <= .now || board[activity.attributes.account]?.main != nil { Task { await activity.end(nil, dismissalPolicy: .immediate) } }
                 continue
             }

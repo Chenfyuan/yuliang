@@ -309,7 +309,7 @@
   "不盯了": "Stop watching",
   "锁屏和灵动岛上正在倒计时": "Counting down on your Lock Screen and Dynamic Island",
   "盯到重置": "Watch until reset",
-  "在锁屏和灵动岛上倒计时，到 {0} 重置为止": "Counts down on your Lock Screen and Dynamic Island until it resets at {0}",
+  "在锁屏和灵动岛上倒计时，{0}": "Counts down on your Lock Screen and Dynamic Island, {0}",
   "扫码连接电脑": "Scan to connect a computer",
   "再连一台电脑": "Connect another computer",
   "扫电脑上圆缺里的二维码": "Scan the code in Yuanque on that computer",

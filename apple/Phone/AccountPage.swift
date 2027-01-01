@@ -106,7 +106,7 @@ private struct MainQuota: View {
                 caption(L("锁屏和灵动岛上正在倒计时"))
             } else if desk.canWatch(card), let end = main.resetsAt {
                 WideButton(title: L("盯到重置"), symbol: "bell") { desk.watch(card) }.padding(.top, 16)
-                caption(L("在锁屏和灵动岛上倒计时，到 \(Day(.current).time(end)) 重置为止"))
+                caption(L("在锁屏和灵动岛上倒计时，\(Format.clock(end, now: desk.board.now, .resets))"))
             }
         }
     }
