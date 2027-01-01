@@ -1,4 +1,5 @@
 import Foundation
+import Testing
 @testable import YuanqueCore
 
 // 用例照 windows/Yuanque.Core.Tests 搬过来，几边算出来的要一样
@@ -28,3 +29,18 @@ func steady(_ end: Double, perHour: Double, in reset: TimeInterval) -> [Reading]
 }
 
 let codexOk = [of(codex, .fiveHour, 12, ago: min(40), in: min(210)), of(codex, .week, 36, ago: min(40), in: days(3))]
+
+/// 在哪种语言下测。
+struct Speaking: SuiteTrait, TestTrait, TestScoping {
+    let language: Language
+    var isRecursive: Bool { true }
+
+    func provideScope(for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
+        try await Language.$current.withValue(language, operation: function)
+    }
+}
+
+extension Trait where Self == Speaking {
+    static var chinese: Self { Speaking(language: .chinese) }
+    static var english: Self { Speaking(language: .english) }
+}

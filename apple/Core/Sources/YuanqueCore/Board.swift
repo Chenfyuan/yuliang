@@ -17,26 +17,26 @@ public struct Quota: Equatable, Sendable, Identifiable {
     public let runsOutAt: Date?
 
     public var id: WindowKind { kind }
-    public var spoken: String { Format.join("\(kind.quota)剩 \(leftText)", detail) }
+    public var spoken: String { Format.join(L("\(kind.quota)剩 \(leftText)"), detail) }
 
     init(_ w: WindowState, old: Bool, now: Date, zone: TimeZone) {
         let left = w.leftPercent ?? 0
         kind = w.kind
         self.left = left
-        leftText = w.leftPercent == nil ? "未知" : "\(Format.percent(left))%"
+        leftText = w.leftPercent == nil ? L("未知") : "\(Format.percent(left))%"
         mood = old ? .old : w.forecast.outlook == .exhausted || left <= 5 ? .critical : w.forecast.outlook == .runsOut || left <= 20 ? .caution : .normal
         resetsAt = w.idle ? nil : w.resetsAt
         runsOutAt = !old && w.forecast.outlook == .runsOut ? w.forecast.runsOutAt : nil
-        let reset = w.resetsAt.map { Format.clock($0, now: now, zone: zone, then: "重置") } ?? ""
-        let fate = old ? "" : w.forecast.outlook == .exhausted ? "用完了" : runsOutAt.map { Format.clock($0, now: now, zone: zone, then: "用完") } ?? ""
+        let reset = w.resetsAt.map { Format.clock($0, now: now, zone: zone, .reset) } ?? ""
+        let fate = old ? "" : w.forecast.outlook == .exhausted ? L("用完了") : runsOutAt.map { Format.clock($0, now: now, zone: zone, .runsOut) } ?? ""
         let amount = Self.amount(w)
-        hint = w.idle ? "用了才计时" : runsOutAt != nil ? fate : !reset.isEmpty ? reset : !fate.isEmpty ? fate : amount
-        detail = w.idle ? "还没开始用，用了才计时" : Format.join(fate.isEmpty ? amount : fate, reset)
+        hint = w.idle ? L("用了才计时") : runsOutAt != nil ? fate : !reset.isEmpty ? reset : !fate.isEmpty ? fate : amount
+        detail = w.idle ? L("还没开始用，用了才计时") : Format.join(fate.isEmpty ? amount : fate, reset)
     }
 
     static func amount(_ w: WindowState) -> String {
         guard let used = w.used, let limit = w.limit else { return "" }
-        return "剩 \(Format.count(max(0, limit - used)))，共 \(Format.count(limit))"
+        return L("剩 \(Format.count(max(0, limit - used)))，共 \(Format.count(limit))")
     }
 }
 
@@ -69,15 +69,15 @@ public struct AccountCard: Equatable, Sendable, Identifiable {
     public var mood: Mood { main?.mood ?? (unreadable ? .old : .normal) }
     /// 侧边栏最右边的字：22% 或 $12.40。
     public var short: String { main?.leftText ?? money }
-    public var smallPrint: String { money.isEmpty ? updated : "余额，\(updated)" }
+    public var smallPrint: String { money.isEmpty ? updated : Format.join(L("余额"), updated) }
     /// 详情页标题下面的那行。
-    public var about: String { Format.join(plan.isEmpty ? "" : "\(plan) 套餐", updated) }
+    public var about: String { Format.join(plan.isEmpty ? "" : L("\(plan) 套餐"), updated) }
 
     /// 列表里名字下面的那行。
     public var line: String {
-        guard let main else { return isPrepaid ? "余额" : note }
+        guard let main else { return isPrepaid ? L("余额") : note }
         if unreadable { return updated }
-        return others.isEmpty ? (amount.isEmpty ? main.kind.quota : amount) : others.map { "\($0.kind.label)剩 \($0.leftText)" }.joined(separator: "，")
+        return others.isEmpty ? (amount.isEmpty ? main.kind.quota : amount) : Format.join(others.map { L("\($0.kind.label)剩 \($0.leftText)") })
     }
 
     init(_ group: AccountGroup, _ state: AppState, _ everything: Overview, now: Date, zone: TimeZone) {
@@ -91,7 +91,7 @@ public struct AccountCard: Equatable, Sendable, Identifiable {
         // 套餐名取最近有读数的那台的
         let latest = Dictionary(grouping: state.readings.filter { group.ids.contains($0.account) }, by: \.account).mapValues { $0.map(\.observedAt).max()! }
         plan = group.members.sorted { (latest[$0.id] ?? .distantPast) > (latest[$1.id] ?? .distantPast) }.compactMap(\.plan).first ?? ""
-        updated = observedAt.map { lost ? "上次读到：\(Format.past($0, now: now, zone: zone))" : Format.ago($0, now: now) } ?? ""
+        updated = observedAt.map { lost ? L("上次读到：\(Format.past($0, now: now, zone: zone))") : Format.ago($0, now: now) } ?? ""
         quotas = (tool?.windows ?? []).map { Quota($0, old: lost, now: now, zone: zone) }
         let tight = tool?.tightest
         main = quotas.first { $0.kind == tight?.kind }
@@ -101,7 +101,7 @@ public struct AccountCard: Equatable, Sendable, Identifiable {
         let stuck = group.members.contains { $0.asked && ($0.trouble == nil || $0.partial) } ? nil : group.members.first { $0.trouble != nil }
         trouble = stuck
         let empty = tool == nil && balances.isEmpty
-        note = empty ? stuck.map { $0.problem.map { $0 + "。" } ?? $0.trouble!.advice(at: $0.from) } ?? "" : ""
+        note = empty ? stuck.map { $0.problem.map { Format.sentence($0) } ?? $0.trouble!.advice(at: $0.from) } ?? "" : ""
         fix = stuck?.fix
     }
 }
@@ -113,7 +113,7 @@ public struct Notice: Equatable, Sendable, Identifiable {
     public let text: String
     public let fix: Fix?
     public var id: String { title }
-    public var button: String { fix?.button ?? "再问一次" }
+    public var button: String { fix?.button ?? L("再问一次") }
 }
 
 /// 某一刻界面上该显示什么，全部从 AppState 算出来。窗口、菜单栏、小组件和手机看的是同一份。
@@ -163,24 +163,24 @@ public struct Board: Equatable, Sendable {
             let gap = silent.seenAt.map { at in
                 let gone = now.timeIntervalSince(at)
                 return Format.duration(gone < .hour ? gone : (gone / .hour).rounded(.down) * .hour)
-            } ?? "很久"
-            headline = Headline(offline: silent.name, "\(gap)没有消息", "下面是 \(Format.past(seen, now: now, zone: zone).replacing("今天 ", with: "")) 读到的数字，现在可能变了。")
+            } ?? L("很久")
+            headline = Headline(offline: silent.name, L("\(gap)没有消息"), L("下面是 \(Format.past(seen, now: now, zone: zone, brief: true)) 读到的数字，现在可能变了。"))
             let direct = balances.filter { card in !card.unreadable && card.group.members.contains { $0.from == nil } }.map(\.title)
-            notices = [Notice(account: nil, title: "电脑可能关机或断网了",
-                              text: "电脑一上线就会自动更新。" + (direct.isEmpty ? "" : "\(direct.joined(separator: " 和 ")) 由手机直接查，不受影响。"), fix: nil)]
+            notices = [Notice(account: nil, title: L("电脑可能关机或断网了"),
+                              text: Format.paragraph(L("电脑一上线就会自动更新。"), direct.isEmpty ? "" : L("\(Format.list(direct)) 由手机直接查，不受影响。")), fix: nil)]
         } else {
             headline = Headline(overview, now: now, zone: zone)
             notices = shown.filter(\.unreadable).map { card in
                 let seen = card.observedAt.map { Format.past($0, now: now, zone: zone) } ?? ""
                 guard let source = card.trouble, let trouble = source.trouble else {
-                    return Notice(account: card.account, title: "报 \(card.title) 的电脑没有消息", text: "数字是\(seen) 读到的，电脑一上线就会自动更新。", fix: nil)
+                    return Notice(account: card.account, title: L("报 \(card.title) 的电脑没有消息"), text: L("数字是\(seen) 读到的，电脑一上线就会自动更新。"), fix: nil)
                 }
                 let title = source.problem ?? trouble.title(card.title)
                 if source.from != nil || onPhone { return Notice(account: card.account, title: title, text: trouble.advice(at: source.from), fix: nil) }
                 if trouble == .otherProvider {
-                    return Notice(account: card.account, title: title, text: "你的订阅额度没丢，只是暂时问不到。用 CC Switch 之类的工具切回官方登录，几分钟内就会恢复。", fix: nil)
+                    return Notice(account: card.account, title: title, text: L("你的订阅额度没丢，只是暂时问不到。用 CC Switch 之类的工具切回官方登录，几分钟内就会恢复。"), fix: nil)
                 }
-                return Notice(account: card.account, title: title, text: "数字是\(seen) 读到的" + (source.fix == nil ? "，过几分钟会再问一次。" : "。"), fix: source.fix)
+                return Notice(account: card.account, title: title, text: source.fix == nil ? L("数字是\(seen) 读到的，过几分钟会再问一次。") : L("数字是\(seen) 读到的。"), fix: source.fix)
             }
         }
     }
@@ -199,11 +199,11 @@ extension Trend {
             let from = now - (kind == .fiveHour ? 12 * .hour : 7 * .day)
             let points = Trend.points(state.readings.filter { card.group.ids.contains($0.account) && $0.window == kind }, from: from, now: now)
             guard points.count > 2, let first = points.first, let last = points.last else { return nil }
-            let span = kind == .fiveHour ? "过去 12 小时" : "过去 7 天"
+            let span = kind == .fiveHour ? L("过去 12 小时") : L("过去 7 天")
             self.points = points
-            title = "\(kind.quota)，\(span)"
+            title = L("\(kind.quota)，\(span)")
             ticks = Trend.ticks(from: from, now: now, zone: zone)
-            spoken = "\(kind.quota)\(span)的走势，从 \(Format.percent(first.left))% 到现在的 \(Format.percent(last.left))%"
+            spoken = L("\(kind.quota)\(span)的走势，从 \(Format.percent(first.left))% 到现在的 \(Format.percent(last.left))%")
         }
     }
 }

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import YuanqueCore
 
-@Suite struct HistoryTests {
+@Suite(.chinese) struct HistoryTests {
     private func told(_ used: Double, ago: Double, in reset: Double = 60) -> Reading { of(claude, .fiveHour, used, ago: min(ago), in: min(reset), from: .claudeStatusLine) }
 
     @Test func idleSessionReportingOldNumberIsIgnored() {

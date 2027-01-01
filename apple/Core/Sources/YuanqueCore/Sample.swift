@@ -34,9 +34,9 @@ public enum Sample {
         state.readings = readings
         state.isSample = true
         let plans: [Provider: String] = [.claudeCode: "Max", .codex: "Plus"]
-        state.tracked = accounts.map { Tracked($0.id, $0.key, from: onPhone && !$0.provider.usesKey ? "书房电脑" : nil, plan: plans[$0.provider]) }
+        state.tracked = accounts.map { Tracked($0.id, $0.key, from: onPhone && !$0.provider.usesKey ? L("书房电脑") : nil, plan: plans[$0.provider]) }
         if switched { state.tracked[0].trouble = .otherProvider }
-        state.devices = [DeviceInfo(name: "书房电脑", os: "windows", seenAt: now)]
+        state.devices = [DeviceInfo(name: L("书房电脑"), os: "windows", seenAt: now)]
         state.ranOut = [285 * TimeInterval.minute, 2 * .day, 4 * .day, 12 * .day].map { RanOut(id(.claudeCode), .fiveHour, at: now - $0) }
         return state
     }

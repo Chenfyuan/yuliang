@@ -13,7 +13,7 @@ public struct DeviceInfo: Codable, Hashable, Sendable {
         case "windows": "Windows"
         case "mac": "Mac"
         case "linux": "Linux"
-        case "server": "你自己的后端"
+        case "server": L("你自己的后端")
         default: ""
         }
     }
@@ -34,7 +34,7 @@ public struct SyncAccount: Codable, Hashable, Sendable {
         trouble = tracked.partial ? nil : tracked.trouble
     }
 
-    public var tracked: Tracked { Tracked(id, AccountKey(provider, name), from: from ?? "电脑", plan: plan, trouble: trouble) }
+    public var tracked: Tracked { Tracked(id, AccountKey(provider, name), from: from ?? L("电脑"), plan: plan, trouble: trouble) }
 }
 
 /// GET /v2/state 的回复。认不出的账户、读数只跳过那一条。
@@ -72,6 +72,8 @@ public struct SyncState: Sendable {
             os = try? c.decode(String.self, forKey: .os)
             cursor = try? c.decode(String.self, forKey: .cursor)
             func some<T>(_ key: CodingKeys) -> Some<T> { (try? c.decode(Some<T>.self, forKey: key)) ?? Some(items: []) }
+            // 名单每次都是全的，没有就不是圆缺回的，不能当成账户全没了
+            guard c.contains(.accounts) else { throw DecodingError.keyNotFound(CodingKeys.accounts, .init(codingPath: [], debugDescription: "")) }
             (devices, accounts, readings, usage, ranOut) = (some(.devices), some(.accounts), some(.readings), some(.usage), some(.ranOut))
         }
     }
@@ -118,7 +120,7 @@ public struct SyncApi: Sendable {
         var url = base.appending(path: "v2/state")
         if let cursor { url.append(queryItems: [URLQueryItem(name: "after", value: cursor)]) }
         let data = try await call("GET", url)
-        guard let state = SyncState(data) else { throw ApiError(0, "返回的内容认不出来") }
+        guard let state = SyncState(data) else { throw ApiError(0, L("返回的内容认不出来")) }
         return state
     }
 
@@ -132,7 +134,7 @@ public struct SyncApi: Sendable {
     /// 要一个给手机扫的配对码，十分钟内有效，用一次就没了。
     public func pair() async throws -> PairCode {
         let data = try await call("POST", base.appending(path: "v2/pair"), Data("{}".utf8))
-        guard let code = Wire.decode(PairCode.self, from: data) else { throw ApiError(0, "返回的内容认不出来") }
+        guard let code = Wire.decode(PairCode.self, from: data) else { throw ApiError(0, L("返回的内容认不出来")) }
         return code
     }
 
@@ -141,7 +143,7 @@ public struct SyncApi: Sendable {
         struct Claim: Encodable { let code: String, name: String, os: String }
         struct Token: Decodable { let token: String }
         let data = try await call("POST", base.appending(path: "v2/pair/claim"), Wire.encode(Claim(code: code, name: name, os: os)))
-        guard let token = Wire.decode(Token.self, from: data)?.token, !token.isEmpty else { throw ApiError(0, "返回的内容认不出来") }
+        guard let token = Wire.decode(Token.self, from: data)?.token, !token.isEmpty else { throw ApiError(0, L("返回的内容认不出来")) }
         return token
     }
 
@@ -149,12 +151,12 @@ public struct SyncApi: Sendable {
         let (data, status) = try await http(method, url, token: token, body: body)
         if (200 ..< 300).contains(status) { return data }
         let message = switch status {
-        case 401: "令牌不对，或者已经被吊销"
-        case 403: "这个令牌没有权限"
-        case 404: "这个地址上没有圆缺，或者它的版本太旧"
-        case 410: "这个二维码过期了，在电脑上重新打开一次"
-        case 413: "内容太大"
-        default: "返回 \(status)"
+        case 401: L("令牌不对，或者已经被吊销")
+        case 403: L("这个令牌没有权限")
+        case 404: L("这个地址上没有圆缺，或者它的版本太旧")
+        case 410: L("这个二维码过期了，在电脑上重新打开一次")
+        case 413: L("内容太大")
+        default: L("返回 \(status)")
         }
         throw ApiError(status, message)
     }
@@ -204,8 +206,8 @@ public enum Address {
         var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         while text.hasSuffix("/") { text.removeLast() }
         guard let parts = URLComponents(string: text), let scheme = parts.scheme?.lowercased(), ["http", "https"].contains(scheme), let host = parts.host, !host.isEmpty,
-              parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil, let url = parts.url else { return .bad("地址要以 https:// 开头") }
-        return scheme == "https" || isPrivate(host) ? .ok(url) : .bad("公网地址要用 https，不然令牌会明文传输")
+              parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil, let url = parts.url else { return .bad(L("地址要以 https:// 开头")) }
+        return scheme == "https" || isPrivate(host) ? .ok(url) : .bad(L("公网地址要用 https，不然令牌会明文传输"))
     }
 
     static func isPrivate(_ host: String) -> Bool {

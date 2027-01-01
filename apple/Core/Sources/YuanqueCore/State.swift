@@ -5,9 +5,9 @@ public enum Look: String, Codable, CaseIterable, Sendable {
 
     public var label: String {
         switch self {
-        case .system: "跟随系统"
-        case .light: "浅色"
-        case .dark: "深色"
+        case .system: L("跟随系统")
+        case .light: L("浅色")
+        case .dark: L("深色")
         }
     }
 }
@@ -30,8 +30,10 @@ public struct Config: Codable, Equatable, Sendable {
     public var welcomed = false
     /// 关掉窗口后程序还在菜单栏里，这句话说过了。
     public var toldAboutMenuBar = false
-    /// 自己的后端的地址，没有就是空的。
-    public var server = ""
+    /// 连着的端：手机连电脑或者后端，电脑连自己的后端。
+    public var ends: [End] = []
+    /// 用户移除过的服务，电脑上又找到它也不自动加回来。
+    public var dismissed: Set<Provider> = []
 
     public init(accounts: [Account] = []) { self.accounts = accounts }
 
@@ -47,7 +49,8 @@ public struct Config: Codable, Equatable, Sendable {
         menuBarTime = read(.menuBarTime, true)
         welcomed = read(.welcomed, false)
         toldAboutMenuBar = read(.toldAboutMenuBar, false)
-        server = read(.server, "")
+        ends = read(.ends, [])
+        dismissed = read(.dismissed, [])
     }
 
     public mutating func remove(_ id: String) {
@@ -55,6 +58,19 @@ public struct Config: Codable, Equatable, Sendable {
         hidden.remove(id)
         muted.remove(id)
     }
+}
+
+/// 连着的一个端。令牌在钥匙串里。
+public struct End: Codable, Hashable, Sendable, Identifiable {
+    public let id: String
+    public var name: String
+    public var os: String
+    /// 几个都是它，从前往后试，第一个通的就用。
+    public var addresses: [URL]
+
+    public init(name: String, os: String = "", addresses: [URL], id: String = Account.newID()) { (self.id, self.name, self.os, self.addresses) = (id, name, os, addresses) }
+
+    var secret: String { "end-\(id)" }
 }
 
 /// 一件用户点一下就能解决的事：在终端里运行官方工具自己的安装或登录命令。
@@ -87,27 +103,27 @@ public enum Trouble: String, Codable, Sendable {
 
     func title(_ name: String) -> String {
         switch self {
-        case .otherProvider: "\(name) 正在用其他供应商"
-        case .signedOut: "\(name) 没有登录"
-        case .notInstalled: "\(name) 的官方程序没装"
-        case .tooOld: "\(name) 的版本太旧"
-        case .badKey: "\(name) 的 Key 不对"
-        case .noPlan: "\(name) 没有订阅"
-        case .failed: "\(name) 暂时读不到"
+        case .otherProvider: L("\(name) 正在用其他供应商")
+        case .signedOut: L("\(name) 没有登录")
+        case .notInstalled: L("\(name) 的官方程序没装")
+        case .tooOld: L("\(name) 的版本太旧")
+        case .badKey: L("\(name) 的 Key 不对")
+        case .noPlan: L("\(name) 没有订阅")
+        case .failed: L("\(name) 暂时读不到")
         }
     }
 
     /// 手机上写的话，要说清楚去哪台电脑上办。
     func advice(at device: String?) -> String {
-        let place = device.map { "“\($0)”" } ?? "电脑"
+        let place = device.map { Language.isChinese ? "“\($0)”" : $0 } ?? L("电脑")
         return switch self {
-        case .otherProvider: "你的订阅额度没丢，只是暂时问不到。在\(place)上切回官方登录就恢复。"
-        case .signedOut: "要在\(place)上重新登录。"
-        case .notInstalled: "要在\(place)上装好。"
-        case .tooOld: "要在\(place)上更新。"
-        case .badKey: device == nil ? "要换一个 Key。" : "要在\(place)上换一个 Key。"
-        case .noPlan: "这个账号没有订阅额度。"
-        case .failed: "会自动再试。"
+        case .otherProvider: L("你的订阅额度没丢，只是暂时问不到。在\(place)上切回官方登录就恢复。")
+        case .signedOut: L("要在\(place)上重新登录。")
+        case .notInstalled: L("要在\(place)上装好。")
+        case .tooOld: L("要在\(place)上更新。")
+        case .badKey: device == nil ? L("要换一个 Key。") : L("要在\(place)上换一个 Key。")
+        case .noPlan: L("这个账号没有订阅额度。")
+        case .failed: L("会自动再试。")
         }
     }
 }

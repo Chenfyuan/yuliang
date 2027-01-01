@@ -46,15 +46,15 @@ public struct Http: Sendable {
     /// 把网络错误说成人话。
     public static func explain(_ error: any Error) -> String {
         if let error = error as? ApiError { return error.message }
-        guard let code = (error as? URLError)?.code else { return "连接失败" }
+        guard let code = (error as? URLError)?.code else { return L("连接失败") }
         return switch code {
-        case .cannotFindHost, .dnsLookupFailed: "找不到这个地址"
-        case .notConnectedToInternet, .networkConnectionLost: "没有网络"
-        case .cannotConnectToHost: "连不上"
-        case .timedOut: "连接超时"
-        case .appTransportSecurityRequiresSecureConnection: "这个地址要用 https"
-        case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot: "证书有问题，没有连接"
-        default: "连接失败"
+        case .cannotFindHost, .dnsLookupFailed: L("找不到这个地址")
+        case .notConnectedToInternet, .networkConnectionLost: L("没有网络")
+        case .cannotConnectToHost: L("连不上")
+        case .timedOut: L("连接超时")
+        case .appTransportSecurityRequiresSecureConnection: L("这个地址要用 https")
+        case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot: L("证书有问题，没有连接")
+        default: L("连接失败")
         }
     }
 }
@@ -68,8 +68,8 @@ public struct KeyApi: Sendable {
     public func read(_ account: Account, key: String, now: Date = .now) async throws -> [Reading] {
         guard let url = KeyReplies.url(account.provider, account.region) else { return [] }
         let (data, status) = try await http("GET", url, token: key)
-        if status == 401 { throw ApiError(status, "Key 不对") }
-        guard (200 ..< 300).contains(status) else { throw ApiError(status, "返回 \(status)") }
+        if status == 401 { throw ApiError(status, L("Key 不对")) }
+        guard (200 ..< 300).contains(status) else { throw ApiError(status, L("返回 \(status)")) }
         return try KeyReplies.parse(account.provider, account.region, data, account.id, at: now)
     }
 }

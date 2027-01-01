@@ -15,8 +15,8 @@ public enum UsageRange: Int, CaseIterable, Sendable, Identifiable {
 
     public var id: Int { rawValue }
     public var days: Int { [1, 7, 30][rawValue] }
-    public var label: String { ["今天", "7 天", "30 天"][rawValue] }
-    public var span: String { ["今天", "这 7 天", "这 30 天"][rawValue] }
+    public var label: String { [L("今天"), L("7 天"), L("30 天")][rawValue] }
+    public var span: String { [L("今天"), L("这 7 天"), L("这 30 天")][rawValue] }
 }
 
 /// 一段时间里用了多少，什么时候用的。
@@ -33,7 +33,7 @@ public struct UsageReport: Equatable, Sendable {
     public struct Busiest: Equatable, Sendable {
         public let from: Int
         public let share: Double
-        public var text: String { "\(Day.time(from)) 到 \(Day.time((from + 3) % 24))" }
+        public var text: String { L("\(Day.time(from)) 到 \(Day.time((from + 3) % 24))") }
     }
 
     public let range: UsageRange
@@ -62,12 +62,12 @@ public struct UsageReport: Equatable, Sendable {
         self.range = range
         self.accounts = shown
         bars = range == .today
-            ? (0 ..< 24).map { h in Bar(id: h, label: h % 3 == 0 ? Day.time(h) : "", title: "\(Day.time(h)) 到 \(Day.time(h + 1))", parts: parts { $1 == h }) }
+            ? (0 ..< 24).map { h in Bar(id: h, label: h % 3 == 0 ? Day.time(h) : "", title: L("\(Day.time(h)) 到 \(Day.time(h + 1))"), parts: parts { $1 == h }) }
             : (0 ..< range.days).map { d in
                 let date = day.add(d, to: first)
                 let isToday = d == range.days - 1
-                let label = isToday ? "今天" : range == .week ? day.weekday(date) : (range.days - 1 - d) % 5 == 0 ? day.slash(date) : ""
-                return Bar(id: d, label: label, title: isToday ? "今天" : "\(day.date(date))，\(day.weekday(date))", parts: parts { of, _ in of == d })
+                let label = isToday ? L("今天") : range == .week ? day.weekday(date) : (range.days - 1 - d) % 5 == 0 ? day.slash(date) : ""
+                return Bar(id: d, label: label, title: isToday ? L("今天") : Language.isChinese ? "\(day.date(date))，\(day.weekday(date))" : "\(day.weekday(date)), \(day.date(date))", parts: parts { of, _ in of == d })
             }
         total = items.reduce(0) { $0 + $1.tokens }
         dailyAverage = total / range.days
@@ -83,8 +83,9 @@ public struct UsageReport: Equatable, Sendable {
 
     /// “四成”“一半”“几乎全部”。
     public static func tenths(_ share: Double) -> String {
+        guard Language.isChinese else { return "\(Int((share * 100).rounded()))%" }
         let n = Int((share * 10).rounded(.toNearestOrEven))
-        return n >= 10 ? "几乎全部" : n == 5 ? "一半" : n <= 1 ? "一成" : ["二", "三", "四", "五", "六", "七", "八", "九"][n - 2] + "成"
+        return n >= 10 ? "几乎全部" : n == 5 ? "一半" : n <= 1 ? "一成" : ["二", "三", "四", "五", "六", "七", "八", "九"][n - 2] + "成" // 只有中文用
     }
 
     /// 纵轴挑一个整数刻度，三到五条线。
@@ -114,17 +115,17 @@ public struct RanOutSummary: Equatable, Sendable {
         let accounts = Dictionary(grouping: times, by: \.key)
         if times.isEmpty {
             let since = since ?? now
-            note = if since <= from + .day { "一直够用" } else {
+            note = if since <= from + .day { L("一直够用") } else {
                 switch day.between(since, now) {
-                case ...0: "从今天数起"
-                case 1: "从昨天数起"
-                default: "从 \(day.date(since))数起"
+                case ...0: L("从今天数起")
+                case 1: L("从昨天数起")
+                default: L("从 \(day.date(since))数起")
                 }
             }
         } else if accounts.count == 1, Set(times.map(\.window)).count == 1 {
-            note = "都是 \(times[0].key.title) 的\(times[0].window.gap)\(times[0].window.quota)"
+            note = L("都是 \(times[0].key.title) 的\(times[0].window.inlineQuota)")
         } else {
-            note = accounts.sorted { ($0.value.count, $1.key.title) > ($1.value.count, $0.key.title) }.map { "\($0.key.title) \($0.value.count) 次" }.joined(separator: "，")
+            note = accounts.sorted { ($0.value.count, $1.key.title) > ($1.value.count, $0.key.title) }.map { L("\($0.key.title) \($0.value.count) 次") }.joined(separator: Language.isChinese ? "，" : ", ")
         }
     }
 }

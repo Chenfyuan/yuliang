@@ -22,7 +22,7 @@ public enum Provider: String, Codable, CaseIterable, Sendable {
         case .kiro: "Kiro"
         case .miniMax: "MiniMax"
         case .moonshot: "Kimi API"
-        case .siliconFlow: "硅基流动"
+        case .siliconFlow: L("硅基流动")
         case .openRouter: "OpenRouter"
         case .deepSeek: "DeepSeek"
         }
@@ -71,7 +71,7 @@ public struct AccountKey: Codable, Hashable, Sendable {
 public enum Region: String, Codable, CaseIterable, Sendable {
     case china = "CN", global = "GLOBAL"
 
-    public var label: String { self == .china ? "国内版" : "国际版" }
+    public var label: String { self == .china ? L("国内版") : L("国际版") }
 }
 
 /// 在这台设备上添加的一个账户。编号第一次添加时随机生成，以后不变，改名也不影响历史。
@@ -89,14 +89,17 @@ public struct Account: Codable, Hashable, Sendable, Identifiable {
 
     public var key: AccountKey { AccountKey(provider, name) }
 
+    /// 钥匙串里 Key 的名字。
+    public var secret: String { "key-\(id)" }
+
     public static func newID() -> String { String((0 ..< 10).map { _ in "abcdefghijklmnopqrstuvwxyz0123456789".randomElement()! }) }
 
     /// 名字 1 到 12 个字，同一个服务里不重名。可以用返回 nil，不然返回哪里不对。
     public static func problem(with name: String, for provider: Provider, among others: [Account]) -> String? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if name.isEmpty { return "起个名字，好和别的账户分开" }
-        if name.count > 12 { return "最多 12 个字" }
-        return others.contains { $0.provider == provider && $0.name == name } ? "已经有一个叫“\(name)”的了" : nil
+        if name.isEmpty { return L("起个名字，好和别的账户分开") }
+        if name.count > 12 { return L("最多 12 个字") }
+        return others.contains { $0.provider == provider && $0.name == name } ? L("已经有一个叫“\(name)”的了") : nil
     }
 }
 
@@ -108,18 +111,25 @@ public enum WindowKind: String, Codable, CaseIterable, Sendable {
 
     public var label: String {
         switch self {
-        case .fiveHour: "5 小时"
-        case .week: "每周"
-        case .month: "本月"
-        case .balance: "余额"
+        case .fiveHour: L("5 小时")
+        case .week: L("每周")
+        case .month: L("本月")
+        case .balance: L("余额")
         }
     }
 
     /// “5 小时额度”“每周额度”“本月额度”。
-    public var quota: String { label + "额度" }
+    public var quota: String {
+        switch self {
+        case .fiveHour: L("5 小时额度")
+        case .week: L("每周额度")
+        case .month: L("本月额度")
+        case .balance: L("余额")
+        }
+    }
 
-    /// 前面跟着汉字时，数字开头的要空一格。
-    var gap: String { self == .fiveHour ? " " : "" }
+    /// 放在句子中间的写法。中文里数字开头的，前面要空一格。
+    var inlineQuota: String { Language.isChinese ? (self == .fiveHour ? " " : "") + quota : Format.inline(quota) }
 
     /// 自然月长度不固定，平均速度按 30 天估。
     public var length: TimeInterval? {

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import YuanqueCore
 
-@Suite struct BoardTests {
+@Suite(.chinese) struct BoardTests {
     private func sample(switched: Bool = false, offline: Bool = false, onPhone: Bool = false) -> Board {
         Board(Sample.state(now, onPhone: onPhone, switched: switched, offline: offline), now: now, zone: singapore, onPhone: onPhone)
     }
@@ -28,7 +28,7 @@ import Testing
     @Test func phoneSaysWhenTheComputerWentQuiet() {
         let b = sample(offline: true, onPhone: true)
         #expect(b.headline.lines == ["书房电脑", "3 小时没有消息"] && b.headline.detail == "下面是 11:17 读到的数字，现在可能变了。")
-        #expect(b.notices.map(\.text) == ["电脑一上线就会自动更新。OpenRouter 和 DeepSeek 由手机直接查，不受影响。"])
+        #expect(b.notices.map(\.text) == ["电脑一上线就会自动更新。OpenRouter、DeepSeek 由手机直接查，不受影响。"])
         #expect(b.tools.allSatisfy { $0.mood == .old } && b.balances.allSatisfy { !$0.unreadable })
     }
 

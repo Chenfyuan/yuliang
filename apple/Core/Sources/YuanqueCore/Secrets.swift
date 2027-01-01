@@ -30,13 +30,13 @@ public struct Keychain: SecretStore {
         guard !value.isEmpty else { return }
         var item = query(name)
         item[kSecValueData as String] = Data(value.utf8)
-        item[kSecAttrLabel as String] = "圆缺"
+        item[kSecAttrLabel as String] = "Yuanque"
         #if os(iOS)
         // 锁屏后后台刷新和小组件也要读得到，但不离开这台手机
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         #endif
         let status = SecItemAdd(item as CFDictionary, nil)
-        guard status == errSecSuccess else { throw ApiError(Int(status), "钥匙串存不进去：\(SecCopyErrorMessageString(status, nil) as String? ?? "\(status)")") }
+        guard status == errSecSuccess else { throw ApiError(Int(status), L("钥匙串存不进去：\(SecCopyErrorMessageString(status, nil) as String? ?? "\(status)")")) }
     }
 }
 
@@ -59,7 +59,7 @@ public final class CachedSecrets: SecretStore, @unchecked Sendable {
 
     public func save(_ name: String, _ value: String) throws {
         let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        if value.contains(where: { $0.isWhitespace || "\"'\\".contains($0) }) { throw ApiError(0, "不能有空格或引号") }
+        if value.contains(where: { $0.isWhitespace || "\"'\\".contains($0) }) { throw ApiError(0, L("不能有空格或引号")) }
         try lock.withLock {
             try store.save(name, value)
             known[name] = .some(value.isEmpty ? nil : value)

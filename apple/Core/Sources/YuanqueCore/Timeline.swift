@@ -63,14 +63,14 @@ public struct Ahead: Equatable, Sendable {
         for gap in gaps {
             if gap.from > at {
                 stretches.append(Stretch(from: place(at), to: place(gap.from), kind: stretches.isEmpty ? .tight : .free))
-                spoken.append(Format.clock(gap.from, now: now, zone: zone, then: "用完"))
+                spoken.append(Format.clock(gap.from, now: now, zone: zone, .runsOut))
             }
             stretches.append(Stretch(from: place(gap.from), to: place(gap.to), kind: .gone))
-            spoken.append(gap.to < end ? Format.clock(gap.to, now: now, zone: zone, then: "又能用") : "6 小时内回不来")
+            spoken.append(gap.to < end ? Format.clock(gap.to, now: now, zone: zone, .usable) : L("6 小时内回不来"))
             at = gap.to
         }
         if at < end { stretches.append(Stretch(from: place(at), to: 1, kind: .free)) }
-        return Lane(account: tool.account, stretches: stretches, spoken: "\(tool.account.title)：\(spoken.isEmpty ? "接下来 6 小时都能用" : spoken.joined(separator: "，"))")
+        return Lane(account: tool.account, stretches: stretches, spoken: "\(tool.account.title)\(Language.isChinese ? "：" : ": ")\(spoken.isEmpty ? L("接下来 6 小时都能用") : Format.join(spoken))")
     }
 
     /// 每两小时一个刻度，紧挨着“现在”的不写。

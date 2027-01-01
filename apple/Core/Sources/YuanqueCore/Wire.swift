@@ -20,7 +20,7 @@ public enum Wire {
         decoder.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
             guard let date = Instant.parse(try container.decode(String.self)) else {
-                throw DecodingError.dataCorruptedError(in: container, debugDescription: "不是时间")
+                throw DecodingError.dataCorruptedError(in: container, debugDescription: "not a time")
             }
             return date
         }

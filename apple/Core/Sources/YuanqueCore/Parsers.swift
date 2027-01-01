@@ -233,8 +233,8 @@ public enum KeyReplies {
         switch provider {
         case .miniMax:
             let code = root["base_resp"]["status_code"].number
-            if code == 1003 || code == 1016 { throw ApiError(401, "Key 不对") }
-            guard code == 0 else { throw ApiError(0, "返回的内容认不出来") }
+            if code == 1003 || code == 1016 { throw ApiError(401, L("Key 不对")) }
+            guard code == 0 else { throw ApiError(0, L("返回的内容认不出来")) }
             let plan = root["model_remains"].items?.first { $0["model_name"].text == "general" } ?? root["model_remains"].items?.first
             return [("current_interval", "end_time", WindowKind.fiveHour), ("current_weekly", "weekly_end_time", .week)].compactMap { name, end, kind in
                 guard let row = plan, let status = row["\(name)_status"].number, status != 3 else { return nil }

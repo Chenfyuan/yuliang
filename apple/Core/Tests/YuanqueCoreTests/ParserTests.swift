@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import YuanqueCore
 
-@Suite struct ParserTests {
+@Suite(.chinese) struct ParserTests {
     @Test func claudeStatusLine() {
         let got = ClaudeStatusLine.parse(#"{"session_id":"abc","cwd":"/secret/path","model":{"id":"x"},"rate_limits":{"five_hour":{"used_percentage":23.5,"resets_at":1738425600},"seven_day":{"used_percentage":41.2,"resets_at":1738857600}}}"#, claude, at: now)
         #expect(got.map(\.window) == [.fiveHour, .week])

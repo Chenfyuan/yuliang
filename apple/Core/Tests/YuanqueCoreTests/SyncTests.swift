@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import YuanqueCore
 
-@Suite struct SyncTests {
+@Suite(.chinese) struct SyncTests {
     private let example = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../docs/sync-example.json")
 
     /// 用仓库里给各平台共用的那份例子。认不出的服务只跳过那一条。
@@ -38,7 +38,7 @@ import Testing
             let body = request.httpBody.map { String(decoding: $0, as: UTF8.self) } ?? ""
             if path == "/v2/pair/claim" { return body.contains("K7QMR2XW9D") && body.contains("\"os\":\"ios\"") ? (Data(#"{"token":"t"}"#.utf8), 200) : (Data(), 410) }
             guard request.value(forHTTPHeaderField: "Authorization") == "Bearer t" else { return (Data(), 401) }
-            if path == "/v2/state" { return (request.url!.query() == "after=7f3a:42" ? Data("{}".utf8) : text, 200) }
+            if path == "/v2/state" { return (request.url!.query() == "after=7f3a:42" ? Data(#"{"accounts":[]}"#.utf8) : text, 200) }
             return (Data(#"{"code":"K7QMR2XW9D","expiresAt":"2027-01-01T00:10:00Z"}"#.utf8), 200)
         }
         let address = URL(string: "http://192.168.1.5:8787")!
@@ -47,6 +47,7 @@ import Testing
         let state = try await api.state(after: nil)
         #expect(state.readings.count == 8)
         #expect(try await api.state(after: state.cursor).readings.isEmpty)
+        #expect(SyncState(Data("{}".utf8)) == nil)
         #expect(try await api.pair().code == "K7QMR2XW9D")
         await #expect(throws: ApiError(401, "令牌不对，或者已经被吊销")) { _ = try await SyncApi(http, address: address, token: "x").state(after: nil) }
         await #expect(throws: ApiError(410, "这个二维码过期了，在电脑上重新打开一次")) { _ = try await SyncApi(http, address: address, token: nil).claim(code: "2222222222", name: "", os: "ios") }
