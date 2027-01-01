@@ -70,6 +70,30 @@ final class MacTests: XCTestCase {
         }
     }
 
+    /// 打开“同步到手机”，二维码自己出来；关掉再开，还是好的。
+    @MainActor func testPhoneSync() {
+        for (language, title) in [("zh", "用手机上的圆缺扫这个码"), ("en", "Scan this with Yuanque on your phone")] {
+            let app = open(language, ["-sample", "YES", "-listen", "YES"])
+            XCTAssert(app.windows.firstMatch.waitForExistence(timeout: 20))
+            app.typeKey(",", modifierFlags: .command)
+            let tab = app.toolbars.buttons[words[language]!["sync"]!].firstMatch
+            XCTAssert(tab.waitForExistence(timeout: 10))
+            tab.click()
+            Thread.sleep(forTimeInterval: 0.5)
+            let toggle = app.switches.firstMatch.exists ? app.switches.firstMatch : app.checkBoxes.firstMatch
+            XCTAssert(toggle.waitForExistence(timeout: 5), "没找到开关")
+            toggle.click()
+            XCTAssert(app.staticTexts[title].waitForExistence(timeout: 10), "二维码没出来")
+            shoot(app.sheets.firstMatch.exists ? app.sheets.firstMatch : app.windows.firstMatch, "pair-\(language)")
+            app.typeKey(.return, modifierFlags: [])
+            XCTAssert(app.staticTexts[title].waitForNonExistence(timeout: 5), "二维码收不起来")
+            toggle.click()
+            toggle.click()
+            XCTAssert(app.staticTexts[title].waitForExistence(timeout: 10), "关掉再开，二维码没出来")
+            app.terminate()
+        }
+    }
+
     /// 关掉窗口后程序还在，从菜单栏能再打开。
     @MainActor func testStaysInMenuBar() {
         let app = open("zh")

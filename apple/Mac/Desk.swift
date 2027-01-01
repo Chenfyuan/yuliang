@@ -77,6 +77,9 @@ import YuanqueHost
         if store.state.config.welcomed { askToNotify() }
     }
 
+    /// 界面测试里只看二维码那一页时，用 -listen 单独打开。
+    private var canListen: Bool { !options.bool(forKey: "offline") || options.bool(forKey: "listen") }
+
     /// 一轮里变了好几次，只算最后那次。
     private func soon() {
         guard !pending else { return }
@@ -86,7 +89,7 @@ import YuanqueHost
             compute()
             engine.arrange()
             // 连上或断开自己的后端，也会改要不要听
-            if !options.bool(forKey: "offline") { porter.follow() }
+            if canListen { porter.follow() }
         }
     }
 
@@ -129,7 +132,7 @@ import YuanqueHost
 
     func configure(_ change: (inout Config) -> Void) {
         store.configure(change)
-        if !options.bool(forKey: "offline") { porter.follow() }
+        if canListen { porter.follow() }
         let config = store.state.config
         applyLook()
         Language.choose(config.language)
