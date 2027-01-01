@@ -17,6 +17,16 @@ defaults:
     shell: pwsh
 
 jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test windows/Yuliang.Core.Tests
+
   build:
     strategy:
       fail-fast: false
@@ -37,8 +47,6 @@ jobs:
           dotnet-version: 10.0.x
       - name: 发布
         run: dotnet publish windows/Yuliang -c Release -r win-${{ matrix.arch }} -p:Platform=${{ matrix.arch }} -o windows/dist/${{ matrix.arch }}
-      - name: 测试
-        run: dotnet test windows/Yuliang.Core.Tests
       - name: 实际运行并截图
         timeout-minutes: 8
         run: windows/check.ps1 -Exe windows/dist/${{ matrix.arch }}/Yuliang.exe -Shots shots

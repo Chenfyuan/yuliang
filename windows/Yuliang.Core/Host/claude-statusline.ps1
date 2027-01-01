@@ -17,14 +17,14 @@ if (Test-Path $previous) {
   if (-not $bash) {
     $places = @("$env:ProgramFiles\Git", "$env:LOCALAPPDATA\Programs\Git", "${env:ProgramFiles(x86)}\Git")
     $up = (Get-Command git.exe -ErrorAction SilentlyContinue | Select-Object -First 1).Source
-    while ($up = if ($up) { Split-Path -Parent $up }) { $places += $up }
+    while ($up) { $up = Split-Path -Parent $up; if ($up) { $places += $up } }
     $bash = $places | ForEach-Object { "$_\bin\bash.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
   }
   if ($bash -and (Test-Path $bash)) { $text | & $bash ($previous -replace '\\', '/') }
   else {
     # 命令里可能有引号，编码后再传才不会被拆坏
     $command = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes([IO.File]::ReadAllText($previous, $utf8)))
-    $text | powershell -NoProfile -EncodedCommand $command
+    $text | powershell -NoProfile -OutputFormat Text -EncodedCommand $command
   }
 } else {
   $limits = ($text | ConvertFrom-Json).rate_limits
