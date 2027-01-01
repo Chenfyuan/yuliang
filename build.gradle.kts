@@ -13,3 +13,6 @@ val appVersion = providers.fileContents(layout.projectDirectory.file("VERSION"))
 val (major, minor, patch) = requireNotNull(Regex("""(\d+)\.(\d{1,2})\.(\d{1,2})""").matchEntire(appVersion)) { "VERSION 里要写成 2.1.0 这样，现在是“$appVersion”" }.destructured
 extra["versionCode"] = major.toInt() * 10000 + minor.toInt() * 100 + patch.toInt()
 allprojects { version = appVersion }
+
+// 后端压缩包里的文件夹名不带版本号：服务文件和安装说明里写的路径是固定的，升级时不用改
+project(":server") { tasks.matching { it.name == "distZip" }.configureEach { (this as Zip).archiveVersion = "" } }

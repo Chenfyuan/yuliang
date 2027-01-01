@@ -1,0 +1,83 @@
+name: release
+
+# 改一处版本号，所有平台一起打，集中到一个 Release 草稿。怎么用见 docs/发版.md
+# main 上才生成草稿；别的分支改了 VERSION 或这份流程，只是试跑一遍
+on:
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+    paths: [VERSION, .github/workflows/release.yml, ".github/release/**"]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      platforms: ${{ steps.plan.outputs.platforms }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        run: python3 .github/release/plan.py
+
+  windows:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.platforms), 'windows')
+    uses: ./.github/workflows/windows.yml
+
+  apple:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.platforms), 'apple')
+    uses: ./.github/workflows/apple.yml
+
+  linux:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.platforms), 'linux')
+    uses: ./.github/workflows/linux.yml
+
+  android:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.platforms), 'android')
+    uses: ./.github/workflows/android.yml
+    with:
+      sign: ${{ github.ref == 'refs/heads/main' }}
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+  server:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.platforms), 'server')
+    uses: ./.github/workflows/server.yml
+
+  # 有平台没打出来也照样汇总，草稿里写明缺了哪个；这一步最后会标红提醒
+  draft:
+    needs: [plan, windows, apple, linux, android, server]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.platforms != '[]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # 只有这一步能写，用来建草稿
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: yuanque-*
+          path: packages
+          merge-multiple: true
+          skip-decompress: true # 都是直接传的成品，后端那个 zip 也要原样留着
+      - name: 汇总，main 上生成或更新草稿
+        run: python3 .github/release/draft.py packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          NEEDS: ${{ toJSON(needs) }}
