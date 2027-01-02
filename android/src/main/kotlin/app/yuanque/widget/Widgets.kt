@@ -260,7 +260,7 @@ internal fun Ahead(g: Glimpse) {
             // 一行 21，标题占去 54；放不下的不画半截
             val spare = size.height.value - 28 - 56
             val rows = (spare / 21).toInt().coerceIn(1, g.board.lanes.size)
-            Axis(g, rows, across, hours = spare - rows * 21 > 18)
+            Axis(g, rows, across, hours = spare - rows * 21 >= 18)
         }
     }
 }
@@ -443,13 +443,17 @@ internal fun All(g: Glimpse) {
     val size: DpSize = LocalSize.current
     val width = size.width.value - 2 * EDGE
     val across = width - 24
-    val room = size.height.value - 2 * EDGE - 64 - CRACK
+    // 矮的时候结论只留一行小字，地方让给账户
+    val short = size.height < 210.dp
+    val head = if (short) 52 else 70
+    val room = size.height.value - 2 * EDGE - head - CRACK
     val some = g.board.quotas + g.board.money
-    // 一行 50。写不下时余额挤到最下面一行，再写不下就先写快用完的
+    // 一行 50。写不下时余额挤到最下面一行；那样会少写一行账户的，就不挤，先写快用完的
     val all = (room / 50).toInt().coerceAtLeast(0)
-    val squeeze = some.size > all && g.board.money.isNotEmpty() && g.board.quotas.isNotEmpty()
+    val less = ((room - 20) / 50).toInt().coerceAtLeast(0)
+    val squeeze = some.size > all && g.board.money.isNotEmpty() && g.board.quotas.isNotEmpty() && (less == all || less >= g.board.quotas.size)
     // Glance 一个格子里最多放 10 样，多了会被悄悄丢掉
-    val rows = (if (squeeze) ((room - 20) / 50).toInt() else all).coerceIn(0, 10)
+    val rows = (if (squeeze) less else all).coerceAtMost(10)
     val lines = pressing(if (squeeze) g.board.quotas else some, rows)
     // 余额一行放得下几个就写几个，不写半个
     var left = across
@@ -459,17 +463,20 @@ internal fun All(g: Glimpse) {
     Frame(p.page) {
         Column(GlanceModifier.fillMaxSize().padding(EDGE.dp)) {
             val spare = room - lines.size * 50 - if (money.isEmpty()) 0 else 20
+            // 一行最少 50，有空就松一点
+            val each = (50 + spare / lines.size.coerceAtLeast(1)).coerceIn(50f, 60f).toInt()
             // 拉得够高就把时间线也画上，不留一大块空白
             val lanes = minOf(g.board.lanes.size, MANY)
             val axis = lanes > 0 && spare > lanes * 21 + 18 + 12
-            Column(GlanceModifier.fillMaxWidth().height((64 + if (axis) lanes * 21 + 18 + 12 else 0).dp).plate(p.star(g.board.star), 18).opens(g.board.star?.id).padding(horizontal = 14.dp), Alignment.Vertical.CenterVertically) {
+            val high = if (axis) 50 else each
+            Column(GlanceModifier.fillMaxWidth().height((head + if (axis) lanes * 21 + 18 + 12 else 0).dp).plate(p.star(g.board.star), 18).opens(g.board.star?.id).padding(horizontal = 14.dp), Alignment.Vertical.CenterVertically) {
                 val title = fit(g.board.head.rough, 17, across - 4, 13)
                 Top(g.board.head.rough, title, p.text, across - 4, g.board.read, p, FontWeight.Medium)
-                Say(g.board.head.detail, 12, p.text2, lines = if (wide(g.board.head.detail, 12) > across - 4 && title < 16) 1 else 2)
+                Say(g.board.head.detail, 12, p.text2, lines = if (short) 1 else 2)
                 if (axis) { Spacer(GlanceModifier.height(8.dp)); Axis(g, lanes, across - 4, hours = true) }
             }
             Spacer(GlanceModifier.height(CRACK.dp))
-            Column(GlanceModifier.fillMaxWidth()) { lines.forEach { a -> Strip(g, a, across, narrow) } }
+            Column(GlanceModifier.fillMaxWidth()) { lines.forEach { a -> Strip(g, a, across, high, narrow) } }
             if (money.isNotEmpty()) {
                 Spacer(GlanceModifier.defaultWeight())
                 Row(GlanceModifier.fillMaxWidth().height(20.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -490,7 +497,7 @@ private const val MANY = 5
 
 /** 大号里的一行，也是一张矮的卡片。 */
 @Composable
-private fun Strip(g: Glimpse, a: AccountView, across: Float, narrow: Boolean) {
+private fun Strip(g: Glimpse, a: AccountView, across: Float, high: Int, narrow: Boolean) {
     val p = paint(g.wall)
     val q = a.main
     val day = g.day(a)
@@ -503,7 +510,7 @@ private fun Strip(g: Glimpse, a: AccountView, across: Float, narrow: Boolean) {
     val ink = if (a.faded || a.dead) p.text2 else p.text
     // 右边写了几点用完、读不到的原因，左边就写说的是哪个额度
     val note = if (narrow) fate else if (day != null) day.tail else if (a.why != null || a.faded) q?.title.orEmpty() else a.note
-    Box(GlanceModifier.fillMaxWidth().height(50.dp).padding(bottom = 5.dp)) {
+    Box(GlanceModifier.fillMaxWidth().height(high.dp).padding(bottom = 5.dp)) {
         Row(GlanceModifier.fillMaxSize().plate(p.ground(a.mood), 18).opens(a.id).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Round(a, 30, 2.7f, p)
             Spacer(GlanceModifier.width(11.dp))
