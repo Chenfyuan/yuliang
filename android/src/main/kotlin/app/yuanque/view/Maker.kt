@@ -408,7 +408,8 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
         val past = faded && last?.resetsAt?.let { it <= now } == true
         val left = (if (past) last?.usedShare?.let { 100 - it } else state.leftPercent)?.let(Format::percent)
         val out = !faded && (state.forecast.outlook == Outlook.EXHAUSTED || left == 0)
-        val low = !faded && !out && (state.forecast.outlook == Outlook.RUNS_OUT || (left != null && left <= 5))
+        // 好些天以后才用完的照样写出哪天，颜色先不变，免得满屏都是橙的
+        val low = !faded && !out && (state.forecast.outlook == Outlook.RUNS_OUT && state.forecast.runsOutAt.let { it == null || it - now < SOON } || left != null && left <= 5)
         val resets = if (past) say[A.WAS_LEFT] else state.resetsAt?.let { say.resets(it, now, zone) }.orEmpty()
         val title = say.quota(state.kind, tool.owner.provider)
         val (lead, hero, tail) = hero(s, tool, state, all, faded, left, resets, now)
@@ -751,6 +752,8 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
         private val WEEK = 7.days
         private val MONTH = 30.days
 
+        /** 这么久以内会用完的，那一行才变色。 */
+        private val SOON = 7.days
         /** 桌边画面下面最多排几个账户。 */
         private const val DESK = 4
         /** 时间线最多画几条，再多就要滚半屏才看得到账户。 */

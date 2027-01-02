@@ -76,7 +76,7 @@ fun Page(insets: PaddingValues, modifier: Modifier = Modifier, content: @Composa
 // ---- 概览 ----
 
 @Composable
-fun OverviewPage(board: Board, insets: PaddingValues, onAccount: (String) -> Unit, onAdd: () -> Unit, onLeaveSample: () -> Unit, onBackground: (() -> Unit)? = null, onNoBackground: () -> Unit = {}, onDesk: () -> Unit) = Page(insets) {
+fun OverviewPage(board: Board, insets: PaddingValues, onAccount: (String) -> Unit, onAdd: () -> Unit, onLeaveSample: () -> Unit, onBackground: (() -> Unit)? = null, onNoBackground: () -> Unit = {}, onRefresh: () -> Unit = {}, onDesk: () -> Unit) = Page(insets) {
     Spacer(Modifier.height(14.dp))
     if (board.sample) SampleBar(onLeaveSample)
     Box {
@@ -96,6 +96,10 @@ fun OverviewPage(board: Board, insets: PaddingValues, onAccount: (String) -> Uni
         board.accounts.map { a -> @Composable { AccountRow(a) { onAccount(a.id) } } } +
             @Composable { Entry(say(W.PAGE_ADD_ACCOUNT), lead = { Glyph(R.drawable.g_plus, tones.accent, 20.dp) }, onClick = onAdd) },
     )
+    if (board.read.isNotEmpty() && !board.sample) Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.Center, Alignment.CenterVertically) {
+        T(board.read, 13.sp, color = tones.text2)
+        TextAct(say(W.BUTTON_REFRESH), onRefresh, size = 13.sp)
+    }
     // 不急的事放在最下面，答应不答应都只问这一次
     if (onBackground != null) {
         Spacer(Modifier.height(12.dp))

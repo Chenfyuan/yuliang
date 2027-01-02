@@ -212,11 +212,11 @@ fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNav
                 val past = pastOf(source, deeds, span > 0 && span == source.detail(key.id).spans.lastIndex)
                 var sure by rememberSaveable { mutableStateOf(false) }
                 Sub(account?.title ?: say(W.PAGE_ACCOUNTS), back) { insets ->
-                    if (account != null) AccountPage(
+                    if (account != null) Pull(deeds) { AccountPage(
                         account, source.detail(key.id, span, past ?: emptyList()), insets, { span = it }, past == null,
                         onWatch = { deeds.watch(key.id, it) }, onAlerts = { deeds.mute(key.id, !it) }, onShown = { deeds.hide(key.id, !it) },
                         onKey = { go(FillKey(key.id.substringBefore('/'), key.id)) }, onRemove = { sure = true }, onFloor = { deeds.floor(key.id, it) },
-                    )
+                    ) }
                 }
                 if (sure) Sure(say(W.ACCOUNT_REMOVE_TITLE, "name" to account?.title.orEmpty()).tight(), say(if (account?.login == true) A.LOGIN_REMOVE else W.ACCOUNT_REMOVE_KEY), say(W.BUTTON_REMOVE), { sure = false }) { sure = false; back(); deeds.remove(key.id) }
             }
@@ -254,7 +254,6 @@ fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNav
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Front(source: Scene, deeds: Deeds, start: Int, go: (NavKey) -> Unit, onPaste: (String) -> Unit) {
     if (source.fresh) {
@@ -264,12 +263,10 @@ private fun Front(source: Scene, deeds: Deeds, start: Int, go: (NavKey) -> Unit,
     var tab by rememberSaveable { mutableStateOf(start) }
     var range by rememberSaveable { mutableStateOf(if (source.segment > 0) Range.entries[source.segment] else Range.WEEK) }
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     val body: @Composable (PaddingValues) -> Unit = { insets ->
         AnimatedContent(tab, transitionSpec = { fadeIn(tween(180, 60)) togetherWith fadeOut(tween(60)) }, label = "tab") { at ->
             when (at) {
-                0 -> PullToRefreshBox(busy, { scope.launch { busy = true; deeds.refresh(); busy = false } }) { OverviewPage(source.board, insets, { go(OneAccount(it)) }, { go(Add) }, { deeds.sample(false) }, if (source.nap) deeds::background else null, deeds::noBackground) { go(DeskPlace) } }
+                0 -> Pull(deeds) { again -> OverviewPage(source.board, insets, { go(OneAccount(it)) }, { go(Add) }, { deeds.sample(false) }, if (source.nap) deeds::background else null, deeds::noBackground, again) { go(DeskPlace) } }
                 1 -> UsagePage(source.usage(range, pastOf(source, deeds, range == Range.MONTH) ?: emptyList()), insets, deeds::export) { range = it }
                 else -> SettingsPage(
                     source.settings, insets, { go(AlertsPage) }, deeds::workdays, { go(DeskPlace) }, deeds::dream, deeds::unblock, deeds::background, { choosing = "look" }, deeds::wallpaper, { choosing = "face" }, { choosing = "language" },
@@ -303,6 +300,16 @@ private fun Front(source: Scene, deeds: Deeds, start: Int, go: (NavKey) -> Unit,
 /** 看 30 天的时候才去读存档。还在读就是 null。 */
 @Composable
 private fun pastOf(source: Scene, deeds: Deeds, want: Boolean): List<Reading>? = produceState<List<Reading>?>(if (want) source.old else emptyList(), source.shot, want) { if (want) value = deeds.past() }.value
+
+/** 往下拉就再查一次。页面里的“刷新”用的是同一个动作。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Pull(deeds: Deeds, content: @Composable (() -> Unit) -> Unit) {
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val again: () -> Unit = { if (!busy) scope.launch { busy = true; try { deeds.refresh() } finally { busy = false } } }
+    PullToRefreshBox(busy, again) { content(again) }
+}
 
 @Composable
 private fun Tab(name: String, glyph: Int, on: Boolean, modifier: Modifier, onClick: () -> Unit) =

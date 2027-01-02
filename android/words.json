@@ -347,7 +347,7 @@
   "login.dead.text": {"zh": "点开重新登录一次，就能接着查。", "en": "Tap to sign in again and keep checking."},
   "login.dead.note": {"zh": "重新登录就能接着查，以前的记录都还在。", "en": "Sign in again to keep checking. Your history stays."},
   "login.soon": {"zh": "{name} 的登录快到期了", "en": "Your {name} sign-in ends soon"},
-  "login.soon.note": {"zh": "{when}到期。现在重新登录一次，就不会断。", "en": "It ends {when}. Sign in again now so nothing stops."},
+  "login.soon.note": {"zh": "{when} 到期。现在重新登录一次，就不会断。", "en": "It ends {when}. Sign in again now so nothing stops."},
   "login.remove": {"zh": "登录会一起作废，令牌和记录从这台手机上删掉。", "en": "The sign-in is canceled, and the token and history are deleted from this phone."},
   "login.left": {"zh": "已经移除。{name} 那边的授权没撤成，可以到它的网站上撤。", "en": "Removed, but {name} couldn't be told. You can remove Yuanque's access on their site."},
   "why.login": {"zh": "要重新登录", "en": "Sign in again"},

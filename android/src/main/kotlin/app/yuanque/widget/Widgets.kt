@@ -180,7 +180,7 @@ internal fun One(g: Glimpse, a: AccountView?) {
         a.money?.let { Say(it, fit(it, 25, room, 15), p.text, FontWeight.Medium) }
         a.moneyFate?.let { Say(it, 13, p.worth(a)) }
         if (a.why != null) Say(a.why, 13, p.caution)
-        if (tall || a.why != null) Read(a.read, p)
+        if (a.why != null) Read(a.read, p) else if (tall) Late(a.read, p)
     } else if (a.why != null) Column(box) {
         // 读不到：先说原因，再写最后一次的数和它是几点的
         Header(a, p, room)
@@ -202,7 +202,7 @@ internal fun One(g: Glimpse, a: AccountView?) {
         Say(t.title, 13, p.text2)
         Say(t.value, fit(t.value, if (low) 22 else 27, room, 15), p.text, FontWeight.Medium)
         Say(t.tail, 13, if (t.mood == Mood.OK) p.text2 else p.of(t.mood, false))
-        if (tall) Read(a.read, p)
+        if (tall) Late(a.read, p)
     } else Column(box) {
         Header(a, p, room)
         Spacer(GlanceModifier.defaultWeight())
@@ -210,15 +210,20 @@ internal fun One(g: Glimpse, a: AccountView?) {
         Say(q.hero, fit(q.hero, if (low) 22 else 25, room, 15), p.text, FontWeight.Medium)
         // 只有一行又写不下，就只写前半句，几点用完比换谁要紧
         val one = size.height <= 150.dp
+        val late = tall && (size.height >= 164.dp || wide(q.tail, 13) <= room)
         val tail = if (one && wide(q.tail, 13) > room) q.tail.substringBefore('，').substringBefore(", ") else q.tail
         Say(tail, 13, if (q.mood == Mood.OK || a.faded) p.text2 else p.of(q.mood, false), lines = if (one) 1 else 2)
-        if (tall) Read(a.read, p)
+        if (late) Late(a.read, p)
     }
 }
 
 /** 几点读的，最小的一行字。 */
 @Composable
 private fun Read(text: String, p: Paint, center: Boolean = false) = Say(text, 11, p.text3, center = center)
+
+/** 最小号里几点读的，和上面那句隔开一点，免得两个时刻连着看。 */
+@Composable
+private fun Late(text: String, p: Paint) { Spacer(GlanceModifier.height(5.dp)); Read(text, p) }
 
 @Composable
 private fun Header(a: AccountView, p: Paint, room: Float) = Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
