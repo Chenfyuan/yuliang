@@ -31,19 +31,30 @@ import kotlin.time.Instant
 /** 没打开时也去拿数据。15 分钟是系统允许的最短间隔，省电模式下会更久。 */
 class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
-        App.of(applicationContext).hub.sync(every = 15.minutes)
+        val hub = App.of(applicationContext).hub
+        // 没网就不去碰，等有网了马上补一次
+        if (hub.online) hub.sync(every = 15.minutes) else { hub.tick(); enqueue(applicationContext, "sync back", online) }
         return Result.success()
     }
 
     companion object {
+        /**
+         * 系统说的“有网”要先连得上它自己的检测网址，连不上的（有的地区、公司网、代理后面）永远不算。
+         * 所以平时不设这个条件，到点就跑，跑起来自己看有没有连着网。
+         */
         private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
+        /** 用 UPDATE，从以前的版本升级上来的也会换成新的条件。 */
         fun schedule(context: Context) {
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork("sync", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES).setConstraints(online).build())
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork("sync", ExistingPeriodicWorkPolicy.UPDATE, PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES).build())
+            // 以前版本留下的那一份还带着老条件，可能永远等不到
+            WorkManager.getInstance(context).cancelUniqueWork("sync now")
         }
 
-        fun soon(context: Context) {
-            WorkManager.getInstance(context).enqueueUniqueWork("sync now", ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(online).build())
+        fun soon(context: Context) = enqueue(context, "sync soon", Constraints.NONE)
+
+        private fun enqueue(context: Context, name: String, on: Constraints) {
+            WorkManager.getInstance(context).enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(on).build())
         }
     }
 }

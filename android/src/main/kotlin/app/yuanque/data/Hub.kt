@@ -130,6 +130,9 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
     /** [silent] 是改了提醒的规则：已经到线的记下来，不马上弹。 */
     suspend fun edit(silent: Boolean = false, block: (Settings) -> Settings): Snapshot = change(silent) { settings = block(settings) }
 
+    /** 手机现在连没连着网。连着但上不了的也算，试一次就知道。 */
+    val online: Boolean get() = phone.online
+
     /** 时间到了但没有新数据：重新算一遍提醒和界面。 */
     suspend fun tick(): Snapshot = change { }
 
