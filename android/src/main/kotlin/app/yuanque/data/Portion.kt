@@ -22,6 +22,10 @@ data class Portion(val window: WindowKind, val share: Double, val spent: Double,
     val left: Double get() = (share - spent).coerceAtLeast(0.0)
     /** 今天分到的用完了。 */
     val over: Boolean get() = !rest && spent >= share - 0.05
+    /** 今天分到的快用完了。剩下的零头写成百分之零点几，看了也没用。 */
+    val near: Boolean get() = !rest && !over && left < share * 0.15
+    /** 一天本来就只分到一点点，得省着用。 */
+    val thin: Boolean get() = !rest && !over && !near && left < 1
 
     companion object {
         /** [readings] 是同一个账户同一个窗口的读数。[workdays] 是只分给周一到周五。算不出来的返回空。 */
@@ -29,7 +33,8 @@ data class Portion(val window: WindowKind, val share: Double, val spent: Double,
             val known = readings.filter { it.observedAt <= now && it.usedShare != null }.sortedBy { it.observedAt }
             val last = known.lastOrNull() ?: return null
             if (last.window != WindowKind.WEEK && last.window != WindowKind.MONTH) return null
-            val reset = last.resetsAt?.takeIf { it > now } ?: return null
+            // 一年期的套餐也按“每月”这一格放着，分到一天没有意义
+            val reset = last.resetsAt?.takeIf { it > now && it - now < 45.days } ?: return null
             // 一点没用时，重置时间总在往后挪，不能当真
             if (last.usedShare == 0.0 && last.window == WindowKind.WEEK && (reset - last.observedAt - 7.days).absoluteValue < 2.minutes) return null
 

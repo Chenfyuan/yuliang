@@ -55,6 +55,8 @@ class Model(private val page: MainActivity, private val say: Wording) : Deeds {
     override fun quietFrom(at: Int) = edit { it.copy(quietFrom = Maker.FROM[at]) }
     override fun quietTo(at: Int) = edit { it.copy(quietTo = Maker.TO[at]) }
     override fun clearLog() { app.scope.launch { app.visits.clear(); hub.tick() } }
+    override suspend fun past() = hub.past()
+    override fun export() = page.export()
     override fun look(look: Look) = edit { it.copy(look = look) }
     override fun wallpaper(on: Boolean) = edit { it.copy(wallpaper = on) }
     override fun face(face: WidgetFace) = edit { it.copy(face = face) }

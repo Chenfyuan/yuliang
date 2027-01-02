@@ -11,12 +11,14 @@ import app.yuliang.forecast.AlertMemory
 import app.yuliang.model.Account
 import app.yuliang.model.Book
 import app.yuliang.model.Provider
+import app.yuliang.model.Reading
 import app.yuliang.model.Tracked
 import app.yuliang.model.Trouble
 import app.yuliang.parse.Region
 import io.ktor.client.HttpClient
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -76,6 +78,7 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
                 val now = clock()
                 val real = Snapshot.of(settings, books, !phone.online, purse)
                 val alerts = if (sampling) emptyList() else evaluate(real, now, silent)
+                archive(real, now)
                 store.save(settings)
                 val shown = if (sampling) Snapshot.sample(settings, now) else real.with(settings)
                 flow.value = shown
@@ -102,6 +105,24 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
         settings = settings.copy(memory = AlertMemory(memory.entries.filter { e -> s.ledger.lines.any { it.account == e.owner } }), told = told)
         if (silent) return emptyList()
         return (alerts.filter { it.level == AlertEngine.BACK || it.owner !in overview.unreadable }.map { Call.Near(it) } + more).filter { Calls.wanted(it, settings) }
+    }
+
+    /** 走势每天存一次档，留一天的余地，免得电脑补发过来的读数赶不上。手头那本账有 9 天，接得上。 */
+    private fun archive(s: Snapshot, now: Instant) {
+        val from = settings.pastAt ?: Instant.DISTANT_PAST
+        val to = now - 24.hours
+        if (to - from < 6.hours) return
+        store.past.add(s.ledger.readings.filter { it.observedAt > from && it.observedAt <= to }, now)
+        settings = settings.copy(pastAt = to)
+    }
+
+    /** 存档加上手头这几天的，从早到晚。看示例时只有示例那几天。 */
+    suspend fun past(): List<Reading> = withContext(Dispatchers.IO) {
+        val s = ready()
+        if (s.sample) return@withContext s.ledger.readings.sortedBy { it.observedAt }
+        val old = store.past.all()
+        val edge = s.settings.pastAt ?: Instant.DISTANT_PAST
+        old + s.ledger.readings.filter { it.observedAt > edge }.sortedBy { it.observedAt }
     }
 
     /** [silent] 是改了提醒的规则：已经到线的记下来，不马上弹。 */
@@ -209,7 +230,12 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
         store.dropSecret(id)
     }
 
-    suspend fun drop(id: String): Snapshot = change { forget(id) }
+    suspend fun drop(id: String): Snapshot = change {
+        val mine = books[id]?.data?.accounts.orEmpty().map { it.account }
+        forget(id)
+        // 只有这台电脑在报的账户，存档也一起删
+        (mine - books.values.flatMap { b -> b.data.accounts.map { it.account } }.toSet()).forEach(store.past::drop)
+    }
 
     // ---- 手机自己拿 Key 查的 ----
 
@@ -241,6 +267,7 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
         settings = settings.copy(keys = settings.keys.filter { it.tracked.id !in gone })
         gone.forEach { store.dropKey(it); books[Snapshot.PHONE]?.remove(it); purse = purse.without(it) }
         store.save(purse)
+        store.past.drop(account)
         books[Snapshot.PHONE]?.let { store.save(Snapshot.PHONE, it.data) }
     }
 }

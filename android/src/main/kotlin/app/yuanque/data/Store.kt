@@ -76,6 +76,8 @@ data class Settings(
     val workdays: Boolean = false,
     /** 安卓自己的几种提醒说过哪些，见 [Calls]。 */
     val told: Map<String, Instant> = emptyMap(),
+    /** 走势存到哪一刻了，见 [Past]。 */
+    val pastAt: Instant? = null,
 )
 
 /** 全部落盘的东西。设置一个文件，每个来源的读数各一个文件，秘密另外加密。 */
@@ -90,6 +92,9 @@ class Store(private val dir: File, private val vault: Vault) {
     fun save(id: String, book: BookData) = write("book-$id.json", BookData.serializer(), book)
     fun purse(): Purse = read("purse.json", Purse.serializer()) ?: Purse()
     fun save(purse: Purse) = write("purse.json", Purse.serializer(), purse)
+
+    /** 9 天以前的走势。 */
+    val past = Past(File(dir, "past.tsv"))
 
     fun dropBook(id: String) { File(dir, "book-$id.json").delete() }
 

@@ -6,9 +6,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -31,6 +33,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import app.yuanque.data.Snapshot
+import app.yuanque.data.Table
 import app.yuanque.pair.PairLink
 import app.yuanque.ui.Home
 import app.yuanque.ui.Linking
@@ -40,21 +43,28 @@ import app.yuanque.ui.Shell
 import app.yuanque.ui.YuanqueTheme
 import app.yuanque.view.Look
 import app.yuanque.view.Maker
+import app.yuanque.words.A
 import app.yuanque.words.LocalWording
 import app.yuanque.words.Tongue
 import app.yuanque.words.wordingOf
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 
 class MainActivity : ComponentActivity() {
     private val asked = mutableStateOf<NavKey?>(null)
     private val blocked = mutableStateOf(false)
     /** 系统会为了省电推迟后台的事。 */
     private val napping = mutableStateOf(false)
+    /** 用户选好的存表格的地方，没选就是空的。 */
+    private val place = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { if (it != null) write(it) }
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { look() }
 
     override fun attachBaseContext(base: Context) {
@@ -127,6 +137,23 @@ class MainActivity : ComponentActivity() {
         saved.edit().putBoolean("notifications", true).apply()
         permission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
+
+    fun export() {
+        val name = wordingOf(this)[A.EXPORT_FILE] + " " + Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date + ".csv"
+        runCatching { place.launch(name) }.onFailure { tell(wordingOf(this)[A.EXPORT_FAILED]) }
+    }
+
+    private fun write(to: Uri) {
+        val app = App.of(this)
+        val say = wordingOf(this)
+        app.scope.launch {
+            val rows = app.hub.past()
+            val done = runCatching { app.contentResolver.openOutputStream(to, "wt")!!.bufferedWriter().use { it.write(Table(say).of(rows)) } }.isSuccess
+            withContext(Dispatchers.Main) { tell(if (done) say.count(A.EXPORT_DONE, rows.size) else say[A.EXPORT_FAILED]) }
+        }
+    }
+
+    private fun tell(text: String) = Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); open(intent) }
 

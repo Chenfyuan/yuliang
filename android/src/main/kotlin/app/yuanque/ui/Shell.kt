@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -79,6 +80,7 @@ import app.yuanque.words.A
 import app.yuanque.words.Tongue
 import app.yuanque.words.say
 import app.yuanque.words.tight
+import app.yuliang.model.Reading
 import app.yuliang.words.W
 import kotlin.time.Instant
 import kotlinx.coroutines.launch
@@ -115,6 +117,16 @@ class Scene(val shot: Snapshot, private val maker: Maker, private val now: Insta
     fun detail(id: String): AccountDetail = details.getOrPut(id) { maker.detail(shot, id, now) }
     private val usages = HashMap<Range, UsageView>()
     fun usage(range: Range): UsageView = usages.getOrPut(range) { maker.usage(shot, range, now) }
+
+    // 看得更早的要先从存档里读出来，[past] 换了才重算
+    private val longer = HashMap<Any, Pair<List<Reading>, Any>>()
+    private fun <T : Any> long(key: Any, past: List<Reading>, make: () -> T): T {
+        @Suppress("UNCHECKED_CAST")
+        longer[key]?.let { (from, made) -> if (from === past) return made as T }
+        return make().also { longer[key] = past to it }
+    }
+    fun detail(id: String, span: Int, past: List<Reading>): AccountDetail = if (span == 0) detail(id) else long(id to span, past) { maker.detail(shot, id, now, span, past) }
+    fun usage(range: Range, past: List<Reading>): UsageView = if (range != Range.MONTH) usage(range) else long(range, past) { maker.usage(shot, range, now, past) }
 }
 
 /** 界面上能做的事。真的那一份在 [app.yuanque.Model] 里，预览时换成什么都不做的。 */
@@ -150,6 +162,10 @@ interface Deeds {
     suspend fun connect(link: PairLink): String? = null
     /** 打开一个网页。 */
     fun open(page: String) {}
+    /** 存档里更早的走势，连手头这几天的一起，从早到晚。 */
+    suspend fun past(): List<Reading> = emptyList()
+    /** 把走势存成表格，先让用户选存到哪里。 */
+    fun export() {}
     suspend fun saveKey(service: String, account: String?, choice: Int, name: String, key: String, site: String): String? = null
     fun drop(endpoint: String) {}
 }
@@ -169,10 +185,12 @@ fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNav
             entry<Home> { Front(source, deeds, start, ::go) }
             entry<OneAccount> { key ->
                 val account = source.board.account(key.id)
+                var span by rememberSaveable { mutableStateOf(0) }
+                val past = pastOf(source, deeds, span > 0 && span == source.detail(key.id).spans.lastIndex)
                 var sure by rememberSaveable { mutableStateOf(false) }
                 Sub(account?.title ?: say(W.PAGE_ACCOUNTS), back) { insets ->
                     if (account != null) AccountPage(
-                        account, source.detail(key.id), insets,
+                        account, source.detail(key.id, span, past ?: emptyList()), insets, { span = it }, past == null,
                         onWatch = { deeds.watch(key.id, it) }, onAlerts = { deeds.mute(key.id, !it) }, onShown = { deeds.hide(key.id, !it) },
                         onKey = { go(FillKey(key.id.substringBefore('/'), key.id)) }, onRemove = { sure = true }, onFloor = { deeds.floor(key.id, it) },
                     )
@@ -221,7 +239,7 @@ private fun Front(source: Scene, deeds: Deeds, start: Int, go: (NavKey) -> Unit)
         AnimatedContent(tab, transitionSpec = { fadeIn(tween(180, 60)) togetherWith fadeOut(tween(60)) }, label = "tab") { at ->
             when (at) {
                 0 -> PullToRefreshBox(busy, { scope.launch { busy = true; deeds.refresh(); busy = false } }) { OverviewPage(source.board, insets, { go(OneAccount(it)) }, { go(Add) }, { deeds.sample(false) }, if (source.nap) deeds::background else null, deeds::noBackground) }
-                1 -> UsagePage(source.usage(range), insets) { range = it }
+                1 -> UsagePage(source.usage(range, pastOf(source, deeds, range == Range.MONTH) ?: emptyList()), insets, deeds::export) { range = it }
                 else -> SettingsPage(
                     source.settings, insets, { go(AlertsPage) }, deeds::workdays, deeds::unblock, deeds::background, { choosing = "look" }, deeds::wallpaper, { choosing = "face" }, { choosing = "language" },
                     { go(Endpoint(it)) }, { go(Scan) }, { go(Network) }, deeds::about,
@@ -250,6 +268,10 @@ private fun Front(source: Scene, deeds: Deeds, start: Int, go: (NavKey) -> Unit)
         "language" -> Choose(say(W.SETTINGS_LANGUAGE), Tongue.entries.map { say(it.title) }, source.tongue.ordinal, { choosing = null }) { choosing = null; deeds.language(Tongue.entries[it]) }
     }
 }
+
+/** 看 30 天的时候才去读存档。还在读就是 null。 */
+@Composable
+private fun pastOf(source: Scene, deeds: Deeds, want: Boolean): List<Reading>? = produceState<List<Reading>?>(if (want) null else emptyList(), source.shot, want) { if (want) value = deeds.past() }.value
 
 @Composable
 private fun Tab(name: String, glyph: Int, on: Boolean, modifier: Modifier, onClick: () -> Unit) =

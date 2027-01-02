@@ -86,7 +86,7 @@ class MakerTest {
 
     @Test fun details() {
         val d = zh.detail(Fakes.home, "CLAUDE_CODE/", Fakes.now)
-        assertEquals("5 小时额度，过去 12 小时", d.trendTitle)
+        assertEquals("5 小时额度", d.trendTitle)
         assertNotNull(d.trend)
         assertTrue(d.watch!!.note.contains("18:03 自动结束"))
         // 撑得到重置的没什么好盯

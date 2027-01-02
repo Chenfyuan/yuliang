@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -126,7 +127,7 @@ fun AccountRow(a: AccountView, onClick: () -> Unit) {
 
 @Composable
 fun AccountPage(
-    a: AccountView, d: AccountDetail, insets: PaddingValues,
+    a: AccountView, d: AccountDetail, insets: PaddingValues, onSpan: (Int) -> Unit, loading: Boolean,
     onWatch: (Boolean) -> Unit, onAlerts: (Boolean) -> Unit, onShown: (Boolean) -> Unit, onKey: () -> Unit, onRemove: () -> Unit, onFloor: (Int) -> Unit = {},
 ) = Page(insets) {
     var floor by rememberSaveable { mutableStateOf(false) }
@@ -173,12 +174,15 @@ fun AccountPage(
             }
         }
     }
-    if (d.trend != null) {
+    // 刚加的账户还没有走势，整块先不放；换到更长的一段才说明为什么是空的
+    if (d.trend != null || d.span > 0) {
         Spacer(Modifier.height(12.dp))
         Card {
             T(d.trendTitle, 15.sp, weight = 600)
             Spacer(Modifier.height(12.dp))
-            Curve(listOf(d.trend), d.marks, 92.dp, d.spoken)
+            if (d.trend != null) Curve(listOf(d.trend), d.marks, 92.dp, d.spoken)
+            else Box(Modifier.fillMaxWidth().heightIn(min = 110.dp), Alignment.Center) { if (!loading) T(say(A.TREND_EARLY), 14.sp, color = tones.text2, align = TextAlign.Center) }
+            Segments(d.spans, d.span, Modifier.padding(top = 14.dp), onSpan)
         }
     }
     Spacer(Modifier.height(12.dp))
@@ -212,7 +216,7 @@ private fun TodayCard(t: TodayView) = Card {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun UsagePage(u: UsageView, insets: PaddingValues, onRange: (Range) -> Unit) = Page(insets) {
+fun UsagePage(u: UsageView, insets: PaddingValues, onExport: () -> Unit, onRange: (Range) -> Unit) = Page(insets) {
     PageTitle(say(W.PAGE_USAGE))
     Segments(Range.entries.map { say(it.title) }, u.range.ordinal) { onRange(Range.entries[it]) }
     Spacer(Modifier.height(14.dp))
@@ -253,6 +257,10 @@ fun UsagePage(u: UsageView, insets: PaddingValues, onRange: (Range) -> Unit) = P
         u.busiest?.let { { Entry(say(W.USAGE_BUSIEST), u.busiestNote, end = { T(it, 16.sp, color = tones.text2) }) } },
     ))
     if (u.total != null) GroupNote(say(A.USAGE_FROM))
+    if (u.exports) {
+        Spacer(Modifier.height(12.dp))
+        Group(listOf({ Entry(say(A.EXPORT), say(A.EXPORT_NOTE), onClick = onExport, end = { Next() }) }))
+    }
 }
 
 // ---- 添加账户 ----

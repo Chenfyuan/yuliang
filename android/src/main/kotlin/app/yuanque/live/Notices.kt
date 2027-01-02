@@ -18,6 +18,7 @@ import app.yuanque.MainActivity
 import app.yuanque.R
 import app.yuanque.data.Call
 import app.yuanque.data.Snapshot
+import app.yuanque.data.Urgent
 import app.yuanque.data.accountOf
 import app.yuanque.data.key
 import app.yuanque.view.Telling
@@ -95,7 +96,7 @@ object Notices {
         val name = say.title(account)
         val out = quota.forecast.takeIf { it.outlook == Outlook.RUNS_OUT }?.runsOutAt
         val gone = quota.forecast.outlook == Outlook.EXHAUSTED
-        val next = overview.advice.takeIf { it.current == account }?.next?.let(say::title)
+        val next = Urgent.next(s, overview, account, out ?: now)?.let(say::title)
         val resets = say.resets(w.reset, now)
         val title = when {
             gone -> say[A.LIVE_OUT, "name" to name, "back" to say[W.USABLE_AGAIN, "when" to say.whenAt(w.reset, now)].down()]

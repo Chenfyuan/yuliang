@@ -8,7 +8,9 @@ import app.yuanque.data.Aisle
 import app.yuanque.data.Shelf
 import app.yuanque.data.Settings
 import app.yuanque.data.Snapshot
+import app.yuanque.data.Matter
 import app.yuanque.data.Tier
+import app.yuanque.data.Urgent
 import app.yuanque.data.accountOf
 import app.yuanque.data.Visit
 import app.yuanque.data.key
@@ -131,25 +133,97 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
             val at = s.aliveAt(computer) ?: seen.tools.maxOf { it.observedAt }
             return Head(computer, say[A.QUIET_SECOND, "duration" to say.duration(now - at)], say[A.QUIET_DETAIL, "past" to say.past(at, now, zone)])
         }
-        val verdict = Verdict.of(seen, now)
-        val h = say.headline(verdict, now, zone)
         // 刚连上还没拿到数据，或者只加了查余额的 Key
-        if (seen.tools.isEmpty()) return onlyMoney(s, shown, now) ?: Head(h.title, null, h.detail)
+        if (seen.tools.isEmpty()) return onlyMoney(s, shown, now) ?: say.headline(Verdict.of(seen, now), now, zone).let { Head(it.title, null, it.detail) }
+        val urgent = Urgent.of(s, seen, now)
+        val first = urgent.firstOrNull() ?: return calm(s, seen, now)
+        return if (first.window == null) purse(s, seen, first, urgent, now) else pressing(s, seen, first, first.window, urgent, now)
+    }
+
+    /** 一天以内会用完的额度，或者在用的那个已经用完了：还能用多久，换去哪个。 */
+    private fun pressing(s: Snapshot, seen: Overview, m: Matter, w: WindowState, all: List<Matter>, now: Instant): Head {
+        val next = Urgent.next(s, seen, m.account, m.at)
+        val verdict = Verdict(
+            if (m.gone) VerdictKind.GONE else VerdictKind.RUNS_OUT, m.account, m.at.takeIf { !m.gone }, w.resetsAt?.takeIf { it > now }, next, window = w.kind, left = w.leftPercent?.let(Format::percent),
+        )
+        val instead = if (next != null) null else instead(s, seen, m, now)
+        val also = also(all, next, now)
+        return tell(verdict, now, instead, also, if (also == null && !m.gone) spare(s, m.account, verdict, now) else null)
+    }
+
+    private fun tell(verdict: Verdict, now: Instant, vararg more: String?): Head {
+        val h = say.headline(verdict, now, zone)
         val about = verdict.about
         val (first, second) = split(h.title, about?.let(say::title))
         fun rough(word: Word, at: Instant) = say[word, "name" to say.title(about!!), "duration" to about(at - now)].replace(" 约 ", "约 ")
-        return Head(first, second, say.sentences(h.detail, about?.takeIf { verdict.kind != VerdictKind.GONE }?.let { spare(s, it, verdict, now) }), about?.key, rough = when {
+        return Head(first, second, say.sentences(h.detail, *more), about?.key, rough = when {
             verdict.kind == VerdictKind.RUNS_OUT -> rough(W.HEADLINE_RUNS_OUT_TITLE, verdict.runsOutAt!!)
             verdict.kind == VerdictKind.GONE && verdict.backAt != null -> rough(W.HEADLINE_OUT_TITLE, verdict.backAt!!)
             else -> h.title
         })
     }
 
+    /** 余额一天以内会花完。 */
+    private fun purse(s: Snapshot, seen: Overview, m: Matter, all: List<Matter>, now: Instant): Head {
+        val left = seen.balances.filter { it.owner == m.account }.joinToString(comma) { say.amount(it.amount, it.unit) }
+        val next = Urgent.next(s, seen, m.account, m.at) ?: Urgent.purse(s, seen, m.account, now, m.at)
+        return Head(
+            say.title(m.account), say[A.MONEY_LASTS, "duration" to about(m.at - now)],
+            say.sentences(say[A.HEAD_MONEY, "amount" to left], next?.let { say[A.HEAD_THEN, "name" to say.title(it)] }, also(all, next, now)), m.account.key,
+        )
+    }
+
+    /** 没有别的套餐可换时说的话：还有余额的先用余额；都没有，就说谁最早回来。只有这一家的不用说。 */
+    private fun instead(s: Snapshot, seen: Overview, m: Matter, now: Instant): String? {
+        Urgent.purse(s, seen, m.account, now, m.at)?.let { a ->
+            return say[A.HEAD_PURSE, "name" to say.title(a), "amount" to seen.balances.filter { it.owner == a }.joinToString(comma) { say.amount(it.amount, it.unit) }]
+        }
+        val others = seen.readable.filter { it.owner != m.account }.ifEmpty { return null }
+        val back = others.mapNotNull { t -> t.tightest?.resetsAt?.takeIf { it > now }?.let { t to it } }.minByOrNull { it.second }
+        val own = m.window?.resetsAt
+        return if (back == null || own != null && own <= back.second) say[A.HEAD_NONE] else say[A.HEAD_NONE_UNTIL, "name" to say.title(back.first.owner), "back" to say.resets(back.second, now, zone).down()]
+    }
+
+    /** 除了最急的，一天以内还有谁会用完。刚推荐换过去的不说。 */
+    private fun also(all: List<Matter>, next: Account?, now: Instant): String? {
+        val rest = all.drop(1).filter { it.account != next }
+        val one = rest.singleOrNull() ?: return if (rest.isEmpty()) null else say.count(A.HEAD_MORE, rest.size)
+        val name = "name" to say.title(one.account)
+        return if (one.window == null) say[A.HEAD_ALSO_MONEY, name, "duration" to about(one.at - now)] else say[A.HEAD_ALSO, name, "out" to say.runsOut(one.at, now, zone).down()]
+    }
+
+    /** 一天以内没有会用完的。只有一家时照实说还能用几天；几家时说够用，再说最早用完的是谁。 */
+    private fun calm(s: Snapshot, seen: Overview, now: Instant): Head {
+        val verdict = Verdict.of(seen, now)
+        val away = seen.readable.filter { it.tightest?.forecast?.outlook == Outlook.EXHAUSTED }
+        // 早先用完的那个今天就回来，说一声
+        val back = away.mapNotNull { t -> t.tightest?.resetsAt?.takeIf { it > now && it - now < 1.days }?.let { t.owner to it } }.minByOrNull { it.second }
+            ?.let { (a, at) -> say[A.HEAD_BACK, "name" to say.title(a), "back" to say.resets(at, now, zone).down()] }
+        val later = Urgent.later(seen)
+        val w = later?.window
+        if (w == null || seen.tools.size + seen.balances.size == 1) return tell(verdict, now, back ?: verdict.about?.takeIf { verdict.kind != VerdictKind.INSTEAD }?.let { spare(s, it, verdict, now) })
+        val out = say.runsOut(later.at, now, zone).down()
+        val first = if (w.resetsAt == null) say[A.HEAD_FIRST_OUT, "name" to say.title(later.account), "out" to out]
+        else say[A.HEAD_FIRST, "name" to say.title(later.account), "out" to out, "back" to say.resets(w.resetsAt!!, now, zone).down()]
+        // 有用完的、有问不到的，就不说“都”
+        val best = if (away.isEmpty() && seen.unreadable.isEmpty()) null else seen.readable.filter { it !in away }.maxByOrNull { it.tightest?.leftPercent ?: 0.0 }?.owner
+        val title = if (best == null) say[A.HEAD_CALM] else say[W.HEADLINE_FINE_TITLE_ONE, "name" to say.title(best)]
+        val about = (best ?: seen.advice.current ?: later.account).key
+        // 今天的份额用完了比哪天用完更要紧，今天可以多用还有份额的那个
+        if (s.portion(later.account, now, zone)?.over == true) {
+            val other = Urgent.next(s, seen, later.account, now)?.takeIf { s.portion(it, now, zone)?.over != true }
+            return Head(title, null, say.sentences(say[A.HEAD_OVER_OF, "name" to say.title(later.account)], back ?: other?.let { say[A.HEAD_MORE_OF, "name" to say.title(it)] }), about)
+        }
+        return Head(title, null, say.sentences(first, back ?: spare(s, later.account, verdict.copy(kind = VerdictKind.RUNS_OUT, window = w.kind), now)), about)
+    }
+
     /** 结论后面接的一句：今天还能放开用多少。说的额度和前一句不是同一个，就写出名字。 */
     private fun spare(s: Snapshot, a: Account, verdict: Verdict, now: Instant): String? {
         val p = s.portion(a, now, zone)?.takeIf { !it.rest } ?: return null
-        if (verdict.kind == VerdictKind.RUNS_OUT && verdict.window != p.window) return null
+        if (verdict.kind == VerdictKind.GONE || verdict.kind == VerdictKind.RUNS_OUT && verdict.window != p.window) return null
         if (p.over) return say[A.HEAD_OVER]
+        if (p.near) return say[A.HEAD_NEAR]
+        if (p.thin) return say[A.HEAD_THIN]
         return if (p.window == verdict.window) say[A.HEAD_TODAY, "left" to Shares(p).left] else say[A.HEAD_TODAY_OF, "quota" to say.quota(p.window, a.provider), "left" to Shares(p).left]
     }
 
@@ -161,7 +235,8 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         return when {
             p.rest -> TodayView(say[A.TODAY_SHARE], say[A.TODAY_REST], if (p.spent < 0.05) say[A.TODAY_REST_NOTE] else say[A.TODAY_REST_SPENT, "spent" to n.spent], null, Mood.OK, null, rest)
             p.over -> TodayView(say[A.TODAY_SHARE], say[A.TODAY_OVER], say[A.TODAY_OVER_STORY, "quota" to quota, "share" to n.share, "spent" to n.spent], 0, Mood.LOW, say[A.ROW_OVER], rest)
-            else -> TodayView(say[A.TODAY_LEFT], n.left, say[A.TODAY_STORY, "quota" to quota, "share" to n.share, "spent" to n.spent], (p.left / p.share * 100).roundToInt().coerceIn(1, 100), Mood.OK, say[A.ROW_TODAY, "left" to n.left], rest)
+            p.near -> TodayView(say[A.TODAY_SHARE], say[A.TODAY_NEAR], say[A.TODAY_STORY, "quota" to quota, "share" to n.share, "spent" to n.spent], (p.left / p.share * 100).roundToInt().coerceIn(1, 100), Mood.LOW, say[A.ROW_NEAR], rest)
+            else -> TodayView(say[A.TODAY_LEFT], n.left, say[A.TODAY_STORY, "quota" to quota, "share" to n.share, "spent" to n.spent], (p.left / p.share * 100).roundToInt().coerceIn(1, 100), Mood.OK, if (p.thin) say[A.ROW_THIN] else say[A.ROW_TODAY, "left" to n.left], rest)
         }
     }
 
@@ -300,7 +375,7 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         val low = !faded && !out && (state.forecast.outlook == Outlook.RUNS_OUT || (left != null && left <= 5))
         val resets = if (past) say[A.WAS_LEFT] else state.resetsAt?.let { say.resets(it, now, zone) }.orEmpty()
         val title = say.quota(state.kind, tool.owner.provider)
-        val (lead, hero, tail) = hero(tool, state, all, faded, left, resets, now)
+        val (lead, hero, tail) = hero(s, tool, state, all, faded, left, resets, now)
         return QuotaView(
             title = title, left = left, percent = left?.let { "$it%" } ?: say[W.QUOTA_UNKNOWN],
             mood = if (out) Mood.OUT else if (low) Mood.LOW else Mood.OK,
@@ -311,11 +386,12 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
     }
 
     /** 小组件的三行字。后台一刻钟才更新一次，所以大字写个约数，准的时刻写在下面。 */
-    private fun hero(tool: ToolState, q: WindowState, all: Overview, faded: Boolean, left: Int?, resets: String, now: Instant): Triple<String, String, String> {
+    private fun hero(s: Snapshot, tool: ToolState, q: WindowState, all: Overview, faded: Boolean, left: Int?, resets: String, now: Instant): Triple<String, String, String> {
         val title = say.quota(q.kind, tool.owner.provider)
         val percent = left?.let { "$it%" } ?: say[W.QUOTA_UNKNOWN]
-        val next = all.advice.takeIf { it.current == tool.owner }?.next?.let(say::shortTitle)
         val f = q.forecast
+        // 好几天以后才用完的，不急着说换谁
+        val next = (f.runsOutAt ?: now).takeIf { it - now < 1.days }?.let { Urgent.next(s, all, tool.owner, it) }?.let(say::shortTitle)
         return when {
             faded -> Triple(title, percent, say.lastRead(tool.observedAt, now, zone))
             f.outlook == Outlook.EXHAUSTED || left == 0 -> Triple(
@@ -358,44 +434,59 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
 
     // ---- 账户页 ----
 
-    fun detail(s: Snapshot, id: String, now: Instant): AccountDetail = shape(s, id, now).copy(host = accountOf(id)?.let(s::keyed)?.let { Shelf.host(it.tracked.provider, it.region, it.site) })
+    /** [span] 是走势看哪一段，[past] 是连存档在内的全部走势，看 30 天时才要。 */
+    fun detail(s: Snapshot, id: String, now: Instant, span: Int = 0, past: List<Reading> = emptyList()): AccountDetail = shape(s, id, now, span, past).copy(host = accountOf(id)?.let(s::keyed)?.let { Shelf.host(it.tracked.provider, it.region, it.site) })
 
-    private fun shape(s: Snapshot, id: String, now: Instant): AccountDetail {
+    private fun shape(s: Snapshot, id: String, now: Instant, span: Int, past: List<Reading>): AccountDetail {
         val all = s.overview(now)
         val line = s.ledger.lines.firstOrNull { it.account.key == id } ?: return AccountDetail()
         val tool = all.tool(line.account)
-        if (!line.account.provider.metered) return purse(s, line.account, now)
-        val kind = if (tool == null) null else if (tool.windows.any { it.kind == WindowKind.FIVE_HOUR }) WindowKind.FIVE_HOUR else tool.tightest?.kind
-        val short = kind == WindowKind.FIVE_HOUR
-        val from = now - if (short) 12.hours else 7.days
-        val points = if (kind == null) emptyList() else Trend.of(s.ledger.readings(line.account, kind), from, now)
-        val title = if (kind == null) "" else say[if (short) W.TREND_LAST12 else W.TREND_LAST7, "quota" to say.quota(kind, line.account.provider)]
+        if (!line.account.provider.metered) return purse(s, line.account, now, span, past)
+        val hasShort = tool?.windows?.any { it.kind == WindowKind.FIVE_HOUR } == true
+        val spans = if (hasShort) listOf(SHORT, WEEK, MONTH) else listOf(WEEK, MONTH)
+        val length = spans.getOrElse(span) { spans.first() }
+        // 一天会重置好几次的，拉长了看是一片锯齿，所以长的一段看每周或每月的额度；只有 5 小时额度的照画
+        val kind = if (tool == null) null else if (length == SHORT) WindowKind.FIVE_HOUR else long(tool) ?: WindowKind.FIVE_HOUR
+        val from = now - length
+        val points = if (kind == null) emptyList() else Trend.of(history(s, line.account, kind, length, past), from, now)
+        val title = if (kind == null) "" else say.quota(kind, line.account.provider)
         return AccountDetail(
-            trendTitle = title,
+            trendTitle = title, spans = spans.map(::spanName), span = spans.indexOf(length),
             trend = if (points.size > 2) TrendLine(say.title(line.account), points.map { it.x.toFloat() to it.left.toFloat() }, 0) else null,
-            marks = Trend.ticks(from, now, zone).map { Mark(it.at.toFloat(), say.tick(it)) },
+            marks = marks(from, now),
             spoken = if (points.isEmpty()) "" else say[W.TREND_SAID, "title" to title, "from" to Format.percent(points.first().left), "to" to Format.percent(points.last().left)],
             alerts = id !in s.settings.muted, shown = id !in s.settings.hidden, alertsAllowed = s.settings.alerts,
             watch = watchable(s, line, tool, now),
         )
     }
 
-    /** 查余额的账户：余额最近 7 天怎么变的，花了多少。 */
-    private fun purse(s: Snapshot, a: Account, now: Instant): AccountDetail {
+    /** 5 小时以外的额度里最先卡住的那个。 */
+    private fun long(tool: ToolState): WindowKind? = tool.windows.map { it.kind }.filter { it != WindowKind.FIVE_HOUR }.let { some -> tool.tightest?.kind?.takeIf { it in some } ?: some.firstOrNull() }
+
+    private fun history(s: Snapshot, a: Account, kind: WindowKind, length: Duration, past: List<Reading>) = if (length == MONTH && past.isNotEmpty()) past.filter { it.owner == a && it.window == kind } else s.ledger.readings(a, kind)
+
+    private fun spanName(length: Duration): String = if (length == SHORT) say[A.SPAN_HOURS, "n" to 12] else say[A.SPAN_DAYS, "n" to length.inWholeDays]
+
+    /** 30 天的刻度太密，每 7 天写一个。 */
+    private fun marks(from: Instant, now: Instant): List<Mark> = Trend.ticks(from, now, zone).let { all -> if (now - from > 14.days) all.filterIndexed { i, _ -> i % 7 == 1 } else all }.map { Mark(it.at.toFloat(), say.tick(it)) }
+
+    /** 查余额的账户：余额怎么变的，最近 7 天花了多少。 */
+    private fun purse(s: Snapshot, a: Account, now: Instant, span: Int, past: List<Reading>): AccountDetail {
         val id = a.key
-        val from = now - 7.days
-        val same = s.ledger.readings(a, WindowKind.BALANCE).groupBy { it.unit }.entries.singleOrNull()
+        val length = if (span == 1) MONTH else WEEK
+        val from = now - length
+        val same = history(s, a, WindowKind.BALANCE, length, past).groupBy { it.unit }.entries.singleOrNull()
         val readings = same?.value.orEmpty().filter { it.balance != null && it.observedAt <= now }.sortedBy { it.observedAt }
         val recent = listOfNotNull(readings.lastOrNull { it.observedAt < from }?.copy(observedAt = from)) + readings.filter { it.observedAt >= from }
         val top = recent.maxOfOrNull { it.balance!! } ?: 0.0
         val burn = s.burn(a, now)
-        val title = say[W.TREND_LAST7, "quota" to say.quota(WindowKind.BALANCE)]
+        val title = say.quota(WindowKind.BALANCE)
         fun money(r: Reading) = say.amount(r.balance!!, r.unit ?: "USD")
         return AccountDetail(
-            trendTitle = title,
+            trendTitle = title, spans = listOf(WEEK, MONTH).map(::spanName), span = if (length == MONTH) 1 else 0,
             trend = if (burn == null || top <= 0 || recent.size < 3) null
-            else TrendLine(say.title(a), recent.map { ((it.observedAt - from) / 7.days).toFloat() to (it.balance!! / top * 100).toFloat().coerceAtLeast(0f) } + (1f to (recent.last().balance!! / top * 100).toFloat().coerceAtLeast(0f)), 0),
-            marks = Trend.ticks(from, now, zone).map { Mark(it.at.toFloat(), say.tick(it)) },
+            else TrendLine(say.title(a), recent.map { ((it.observedAt - from) / length).toFloat() to (it.balance!! / top * 100).toFloat().coerceAtLeast(0f) } + (1f to (recent.last().balance!! / top * 100).toFloat().coerceAtLeast(0f)), 0),
+            marks = marks(from, now),
             spoken = if (recent.isEmpty()) "" else say[A.MONEY_TREND, "title" to title, "from" to money(recent.first()), "to" to money(recent.last())],
             shown = id !in s.settings.hidden, alertsAllowed = s.settings.money,
             spent = burn?.let { say.amount(it.spent, same?.key ?: "USD") }, alerts = id !in s.settings.muted,
@@ -414,16 +505,23 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
 
     // ---- 用量 ----
 
-    fun usage(s: Snapshot, range: Range, now: Instant): UsageView {
+    /** [past] 是连存档在内的全部走势，看 30 天时才要。 */
+    fun usage(s: Snapshot, range: Range, now: Instant, past: List<Reading> = emptyList()): UsageView {
         val which = when (range) { Range.TODAY -> UsageRange.TODAY; Range.WEEK -> UsageRange.WEEK; Range.MONTH -> UsageRange.MONTH }
         val report = UsageReport.of(s.ledger.usage, which, now, zone, s.ledger.order)
         val known = s.ledger.usage.isNotEmpty()
         val top = nice(report.bars.maxOfOrNull { it.total } ?: 0)
-        val from = now - 12.hours
-        val lines = s.ledger.lines.filter { it.account.key !in s.settings.hidden }.mapNotNull { line ->
-            val points = Trend.of(s.ledger.readings(line.account, WindowKind.FIVE_HOUR), from, now)
-            if (points.size < 3) null else line.account to points
+        // 看今天的画 5 小时额度，看 7 天、30 天的画每周和每月的额度；没有这种额度的，还是画最近 12 小时
+        val seen = s.ledger.lines.map { it.account }.filter { it.key !in s.settings.hidden && it.provider.metered }
+        val long = if (range == Range.TODAY) emptyMap() else s.overview(now).tools.mapNotNull { tool -> long(tool)?.let { tool.owner to it } }.toMap()
+        val length = if (long.isEmpty()) SHORT else if (range == Range.MONTH) MONTH else WEEK
+        val from = now - length
+        val lines = seen.mapNotNull { a ->
+            val kind = if (long.isEmpty()) WindowKind.FIVE_HOUR else long[a] ?: return@mapNotNull null
+            val points = Trend.of(history(s, a, kind, length, past), from, now)
+            if (points.size < 3) null else a to points
         }.take(4)
+        val kinds = lines.map { (a, _) -> long[a] }.distinct()
         fun color(a: Account) = report.accounts.indexOf(a).let { if (it >= 0) it else report.accounts.size + lines.map { l -> l.first }.filter { l -> l !in report.accounts }.indexOf(a) }
         val quota = say.quota(WindowKind.FIVE_HOUR)
         val day = now.toLocalDateTime(zone).date
@@ -448,9 +546,11 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
             bars = if (!known || report.total == 0L) emptyList() else report.bars.map { Bar(say.barLabel(it, which), it.parts, if (range == Range.TODAY) false else it.daysAgo == 0) },
             top = top, topText = say.tokens(top), names = report.accounts.map(say::title),
             barsSpoken = report.bars.filter { it.total > 0 }.joinToString(if (zh) "。" else ". ") { say[A.USAGE_BAR_SPOKEN, "when" to say.barTitle(it), "tokens" to say.tokens(it.total)] },
-            trendTitle = say[W.TREND_LAST12, "quota" to quota],
+            trendTitle = if (long.isEmpty()) say[W.TREND_LAST12, "quota" to quota]
+            else say[A.TREND_DAYS, "quota" to (kinds.singleOrNull()?.let { say.quota(it) } ?: say[A.TREND_LONG]), "n" to length.inWholeDays],
+            exports = !s.sample && s.ledger.readings.isNotEmpty(),
             trends = lines.map { (a, points) -> TrendLine(say.title(a), points.map { it.x.toFloat() to it.left.toFloat() }, color(a)) },
-            marks = Trend.ticks(from, now, zone).map { Mark(it.at.toFloat(), say.tick(it)) },
+            marks = marks(from, now),
             trendSpoken = lines.joinToString { (a, points) -> say[W.TREND_SAID, "title" to say.title(a), "from" to Format.percent(points.first().left), "to" to Format.percent(points.last().left)] },
             ranOut = "", ranOutNote = null,
             busiest = report.busiest?.let { say.hours(it.from, it.to) },
@@ -609,6 +709,10 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         val TO = listOf(6, 7, 8, 9, 10, 11)
         /** Poe 是点数，档位大一些。 */
         fun floors(provider: Provider) = listOf(1, 2, 5, 10, 20, 50, 100).map { (if (provider == Provider.POE) it * 100 else it).toDouble() }
+
+        private val SHORT = 12.hours
+        private val WEEK = 7.days
+        private val MONTH = 30.days
 
         /** 时间线最多画几条，再多就要滚半屏才看得到账户。 */
         private const val LANES = 5

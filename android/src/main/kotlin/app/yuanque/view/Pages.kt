@@ -13,6 +13,8 @@ import app.yuliang.words.Word
 @Immutable
 data class AccountDetail(
     val trendTitle: String = "",
+    /** 走势能看的几段：12 小时、7 天、30 天，和现在看的是第几段。 */
+    val spans: List<String> = emptyList(), val span: Int = 0,
     val trend: TrendLine? = null,
     val marks: List<Mark> = emptyList(),
     val spoken: String = "",
@@ -61,6 +63,8 @@ data class UsageView(
     val spentNote: String? = null,
     /** 没有额度窗口的账户不说用完过几次。 */
     val metered: Boolean = true,
+    /** 有走势可以导出。 */
+    val exports: Boolean = false,
 )
 
 /** “添加账户”里手机能直接查的服务。 */
