@@ -8,6 +8,7 @@ import app.yuanque.data.KeyResult
 import app.yuanque.data.Newer
 import app.yuanque.data.Parcel
 import app.yuanque.data.Phone
+import app.yuanque.data.Renewal
 import app.yuanque.data.Restored
 import app.yuanque.data.Sealed
 import app.yuanque.data.SealedException
@@ -35,6 +36,7 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import kotlinx.datetime.LocalDate
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -117,7 +119,8 @@ class MoveTest {
         old.add("公司", "sk-second-secret")
         repeat(30) { now += 8.hours; balance -= 0.5; old.sync(all = true) }
         val a = Account(Provider.DEEPSEEK); val b = Account(Provider.DEEPSEEK, "公司")
-        old.edit(true) { it.copy(order = listOf(b.key, a.key), floors = mapOf(b.key to 10.0), veil = true, lock = true, line = 20) }
+        val due = Renewal(LocalDate(2027, 1, 31), Renewal.Every.MONTH, 7)
+        old.edit(true) { it.copy(order = listOf(b.key, a.key), floors = mapOf(b.key to 10.0), veil = true, lock = true, line = 20, renewals = mapOf(a.key to due, b.key to due)) }
         assertTrue("有更早的存档", old.past().any { it.observedAt < now - 9.days })
 
         val text = Backup.seal(old.pack(), "k7mq-2xwd-9rtp", rounds = 1000)
@@ -135,6 +138,7 @@ class MoveTest {
         assertEquals(listOf(b.key, a.key) to 20, s.settings.order to s.settings.line)
         assertEquals(listOf(true, false), listOf(s.settings.veil, s.settings.lock))
         assertEquals(10.0, s.settings.floors[b.key])
+        assertEquals(mapOf(a.key to due, b.key to due), s.settings.renewals)
         assertEquals(old.past().filter { it.observedAt < now - 9.days }.size, fresh.past().filter { it.observedAt < now - 9.days }.size)
         assertEquals(old.state.value!!.spent(a, "CNY"), s.spent(a, "CNY"))
         // 新的安全存储里重新加密过，不是把旧手机的密文搬过来
@@ -152,6 +156,9 @@ class MoveTest {
         assertEquals("sk-newer", Store(File(dir, "third"), Mine("third")).key(mine.keys.first { it.tracked.account == a }.tracked.id))
         assertEquals("用着的手机，喜好不跟着改", 5 to false, mine.line to mine.veil)
         assertEquals(mapOf(b.key to 10.0), mine.floors)
+        assertEquals(mapOf(b.key to due), mine.renewals)
+        // 移除账户，填过的到期日也一起删
+        assertEquals(emptyMap<String, Renewal>(), third.removeKey(b).settings.renewals)
     }
 
     /** 网页登录的和连着的电脑不带：同一份登录在两台手机上用，会被当成被盗。 */

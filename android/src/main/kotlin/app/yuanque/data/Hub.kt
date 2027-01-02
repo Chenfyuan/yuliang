@@ -377,7 +377,7 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
             settings = if (fresh) old.portable().copy(keys = settings.keys + added, askedBackground = settings.askedBackground)
             else settings.copy(
                 keys = settings.keys + added, muted = settings.muted + old.muted.filter { it in ids }, hidden = settings.hidden + old.hidden.filter { it in ids },
-                floors = settings.floors + old.floors.filterKeys { it in ids }, order = settings.order.ifEmpty { old.order },
+                floors = settings.floors + old.floors.filterKeys { it in ids }, renewals = settings.renewals + old.renewals.filterKeys { it in ids }, order = settings.order.ifEmpty { old.order },
             )
         }
         return Restored(added.size, parcel.accounts.size - added.size)
@@ -396,7 +396,7 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
 
     suspend fun removeKey(account: Account): Snapshot = change {
         val gone = settings.keys.filter { it.tracked.account == account }.map { it.tracked.id }
-        settings = settings.copy(keys = settings.keys.filter { it.tracked.id !in gone })
+        settings = settings.copy(keys = settings.keys.filter { it.tracked.id !in gone }, renewals = settings.renewals - account.key)
         gone.forEach { store.dropKey(it); books[Snapshot.PHONE]?.remove(it); purse = purse.without(it) }
         store.save(purse)
         store.past.drop(account)

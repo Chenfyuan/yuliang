@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="page">#111418</color>
+    <color name="shortcut_back">#272A2F</color>
+    <color name="shortcut_front">#A0CAFD</color>
     <style name="Theme.Yuanque" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/page</item>
         <item name="android:statusBarColor">@android:color/transparent</item>

@@ -36,7 +36,8 @@ import app.yuanque.view.Maker
 import app.yuanque.view.WidgetFace
 import app.yuanque.widget.AheadWidget
 import app.yuanque.widget.AllWidget
-import app.yuanque.widget.Frame
+import app.yuanque.widget.CardsWidget
+import app.yuanque.widget.Wait
 import app.yuanque.widget.Glimpse
 import app.yuanque.widget.OneWidget
 import app.yuanque.widget.Widget
@@ -46,7 +47,7 @@ import app.yuliang.model.WindowKind
 import app.yuliang.words.Wording
 import kotlinx.coroutines.runBlocking
 
-/** 不用真的放到桌面，就把三种小组件按各个大小画在一页上。--es shot many --ei face 1 --ez small true */
+/** 不用真的放到桌面，就把几种小组件按各个大小画在一页上。--es shot many --ei face 1 --ez small true */
 @Composable
 fun WidgetPreviews(intent: Intent, dark: Boolean, say: Wording) = key(intent) {
     val context = LocalContext.current.inLight(dark)
@@ -57,7 +58,11 @@ fun WidgetPreviews(intent: Intent, dark: Boolean, say: Wording) = key(intent) {
 
     @Composable fun Shown(widget: Widget, shot: Snapshot, width: Int, height: Int) = Show(widget, context, width, height) { Glimpse(Maker(say, Fakes.zone).board(shot, Fakes.now), face, wall, shot.fresh, say) }
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(wallpaper)).systemBarsPadding().padding(16.dp), Arrangement.spacedBy(16.dp)) {
-        if (intent.getBooleanExtra("small", false)) {
+        if (intent.getBooleanExtra("cards", false)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { Shown(CardsWidget(), shot, 180, 120); Shown(CardsWidget(), shot, 180, 180) }
+            Shown(CardsWidget(), shot, 350, 200)
+            Shown(CardsWidget(), shot, 370, 330)
+        } else if (intent.getBooleanExtra("small", false)) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { Shown(OneWidget(), shot, 130, 120); Shown(AheadWidget(), shot, 200, 120) }
             Shown(AheadWidget(), shot, 260, 130)
             Shown(AllWidget(), shot, 260, 190)
@@ -99,7 +104,7 @@ private fun Show(widget: Widget, context: Context, width: Int, height: Int, glim
     // 当场画完，预览工具不等后台的活
     val views = remember {
         val g = glimpse()
-        runBlocking { GlanceRemoteViews().compose(context, DpSize(width.dp, height.dp)) { Frame(g) { widget.Example(g) } }.remoteViews }
+        runBlocking { GlanceRemoteViews().compose(context, DpSize(width.dp, height.dp)) { if (g.empty) Wait(g) else widget.Example(g) }.remoteViews }
     }
     AndroidView({ FrameLayout(context).apply { addView(views.apply(context, this)) } }, Modifier.size(width.dp, height.dp))
 }

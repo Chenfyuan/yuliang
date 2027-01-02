@@ -9,8 +9,6 @@ data class Board(
     val head: Head,
     val lanes: List<Lane> = emptyList(),
     val ticks: List<Mark> = emptyList(),
-    /** 时间线放不下所有账户时，下面补的一句。 */
-    val more: String? = null,
     /** 概览里列的账户，已经排好先后。 */
     val accounts: List<AccountView> = emptyList(),
     /** 概览里藏起来的账户，在“添加账户”里还能找到。 */
@@ -23,6 +21,9 @@ data class Board(
     val all: List<AccountView> get() = accounts + hidden
     val quotas: List<AccountView> get() = accounts.filter { it.quotas.isNotEmpty() }
     val money: List<AccountView> get() = accounts.filter { it.money != null }
+
+    /** 单独占一张大卡片的那家：快用完、用完了的，或者只有这一家。都够用时是空的，大卡片上写一句总的。 */
+    val star: AccountView? get() = head.account?.let { id -> accounts.firstOrNull { it.id == id } }?.takeIf { it.mood != Mood.OK && !it.faded || accounts.size == 1 }
 
     fun account(id: String): AccountView? = all.firstOrNull { it.id == id }
 }
@@ -92,9 +93,17 @@ data class AccountView(
     val why: String? = null,
     /** 余额最近 7 天怎么变的，画在卡片里。记得还不够的是空的。 */
     val spark: List<Pair<Float, Float>> = emptyList(),
+    /** 套餐快到期了：3 天后续费。还早的、没填的是空的。 */
+    val due: String? = null,
 ) {
     val title: String get() = if (label == null) name else "$name · $label"
     val main: QuotaView? get() = quotas.firstOrNull()
+
+    /** 整张卡片的颜色：快用完、用完了、Key 不能用了才变。 */
+    val mood: Mood get() = if (dead) Mood.OUT else if (faded) Mood.OK else if (money != null) moneyMood else main?.mood ?: Mood.OK
+
+    /** 卡片最下面那行：几点用完、几点重置；读不到的写原因，或者上次是几点读的。 */
+    val foot: String get() = why ?: if (faded) note else if (money != null) moneyFate ?: note else main?.fate ?: note
 }
 
 @Immutable

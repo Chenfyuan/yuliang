@@ -18,10 +18,15 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.yuanque.App
 import app.yuanque.Model
+import app.yuanque.data.Renewal
 import app.yuanque.data.Snapshot
 import app.yuliang.forecast.Outlook
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -67,7 +72,7 @@ object Bells {
         val windows = if (s.sample) emptyList() else s.overview(now).tools.flatMap { it.windows }
         val moments = windows.flatMap { w ->
             when (w.forecast.outlook) { Outlook.RUNS_OUT -> listOfNotNull(w.forecast.runsOutAt); Outlook.EXHAUSTED -> listOfNotNull(w.resetsAt); else -> emptyList() }
-        } + listOfNotNull(s.settings.watching?.reset)
+        } + listOfNotNull(s.settings.watching?.reset) + renewals(s, now)
         // 晚几秒再算，免得正好卡在那一刻上
         val next = moments.filter { it > now }.minOrNull()?.plus(5.seconds)?.takeIf { it - now < 24.hours }
         if (next == null) { alarms.cancel(bell); return }
@@ -77,6 +82,10 @@ object Bells {
         else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toEpochMilliseconds(), bell)
     }
 }
+
+/** 套餐到期提醒该响的那几个早上。后台任务被系统推迟时，靠它准时醒来。 */
+private fun renewals(s: Snapshot, now: Instant, zone: TimeZone = TimeZone.currentSystemDefault()): List<Instant> = if (s.sample) emptyList() else
+    now.toLocalDateTime(zone).date.let { today -> s.settings.renewals.values.mapNotNull { it.call(today)?.atTime(Renewal.HOUR, 0)?.toInstant(zone) } }
 
 /** 通知上的按钮和定好的时间。 */
 class Actions : BroadcastReceiver() {

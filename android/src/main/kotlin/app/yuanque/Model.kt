@@ -11,6 +11,7 @@ import app.yuanque.data.Fault
 import app.yuanque.data.KeyResult
 import app.yuanque.data.Lan
 import app.yuanque.data.Newer
+import app.yuanque.data.Renewal
 import app.yuanque.data.Settings as Saved
 import app.yuanque.data.Shelf
 import app.yuanque.data.Tier
@@ -54,6 +55,10 @@ class Model(private val page: MainActivity, private val say: Wording) : Deeds {
     // 刚定好线就已经过线的，不马上弹
     override fun line(at: Int) = edit(true) { it.copy(line = Maker.LINES[at]) }
     override fun floor(id: String, at: Int) = edit(true) { it.copy(floors = if (at == 0) it.floors - id else it.floors + (id to Maker.floors(Provider.valueOf(id.substringBefore('/')))[at - 1])) }
+    override fun renewal(id: String, renewal: Renewal?) {
+        edit { it.copy(renewals = if (renewal == null) it.renewals - id else it.renewals + (id to renewal)) }
+        if (renewal?.ahead != null) page.askNotifications()
+    }
     override fun workdays(on: Boolean) = edit(true) { it.copy(workdays = on) }
     override fun spare(on: Boolean) = edit { it.copy(spare = on) }
     override fun today(on: Boolean) = edit { it.copy(today = on) }

@@ -68,9 +68,9 @@ class MakerTest {
     @Test fun manyAccounts() {
         val b = zh.board(Fakes.many)
         assertEquals(listOf("Claude Code", "Claude Code · 公司"), b.accounts.take(2).map { it.title })
-        // 时间线放不下的，用一句话补上；会断的那条一定在
-        assertEquals(5, b.lanes.size)
-        assertTrue(b.lanes.first().name == "Claude Code" && b.more != null)
+        // 有额度的都有一条时间线，画几条由小组件看着办
+        assertEquals(b.quotas.count { !it.faded }, b.lanes.size)
+        assertEquals("Claude Code", b.lanes.first().name)
         assertTrue(b.lanes.any { it.name == "Claude · 公司" })
         // 两台电脑里只有一台出问题，说的是那一台
         assertEquals("Codex · 开源项目维护用的 要在“公司笔记本”上重新登录", b.notice!!.title)

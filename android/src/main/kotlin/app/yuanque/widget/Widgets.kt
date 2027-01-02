@@ -25,18 +25,17 @@ import androidx.glance.appwidget.PreviewSizeMode
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
-import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
 import androidx.glance.action.clickable
 import androidx.glance.LocalContext
-import androidx.glance.background
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
@@ -57,7 +56,6 @@ import app.yuanque.view.AccountView
 import app.yuanque.view.Board
 import app.yuanque.view.Maker
 import app.yuanque.view.Mood
-import app.yuanque.view.QuotaView
 import app.yuanque.view.TodayView
 import app.yuanque.view.WidgetFace
 import app.yuanque.words.A
@@ -88,7 +86,7 @@ abstract class Widget(preview: DpSize) : GlanceAppWidget(R.layout.widget_error) 
             // 算出来和上次一样，就还用上次那份，不用重画：小组件是在主线程上画的
             val last = remember { arrayOfNulls<Glimpse>(1) }
             val g = remember(at) { glimpse(app.hub.state.value!!, Clock.System.now(), app.maker(), wordingOf(app)).let { new -> last[0].takeIf { it == new } ?: new.also { last[0] = it } } }
-            Frame(g) { Body(g) }
+            if (g.empty) Wait(g) else Body(g)
         }
     }
 
@@ -103,13 +101,15 @@ abstract class Widget(preview: DpSize) : GlanceAppWidget(R.layout.widget_error) 
     override suspend fun providePreview(context: Context, widgetCategory: Int) {
         val now = Clock.System.now()
         val g = glimpse(Snapshot.sample(Settings(), now), now, App.of(context).maker(), wordingOf(context)).let { Glimpse(it.board, it.face, it.wall, false, it.say) }
-        provideContent { Frame(g) { Example(g) } }
+        provideContent { Example(g) }
     }
 
     @Composable open fun Example(g: Glimpse) = Body(g)
 
     companion object {
         val ACCOUNT = stringPreferencesKey("account")
+        /** 小组件的样子改过几回。改了就加一，系统手里的那张才会换。 */
+        private const val LOOK = 2
         /** 每刷新一次加一。 */
         private val turn = MutableStateFlow(0)
 
@@ -117,14 +117,14 @@ abstract class Widget(preview: DpSize) : GlanceAppWidget(R.layout.widget_error) 
         suspend fun publish(context: Context) {
             if (Build.VERSION.SDK_INT < 35) return
             val saved = context.getSharedPreferences("previews", Context.MODE_PRIVATE)
-            val mark = "${context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode} ${Tongue.tag(context)}"
+            val mark = "${context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode} $LOOK ${Tongue.tag(context)}"
             if (saved.getString("done", null) == mark) return
             val manager = GlanceAppWidgetManager(context)
-            val done = listOf(OneReceiver::class, AheadReceiver::class, AllReceiver::class).all { manager.setWidgetPreviews(it) == GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS }
+            val done = listOf(CardsReceiver::class, OneReceiver::class, AheadReceiver::class, AllReceiver::class).all { manager.setWidgetPreviews(it) == GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS }
             if (done) saved.edit().putString("done", mark).apply()
         }
 
-        suspend fun refresh(context: Context) { turn.value++; OneWidget().updateAll(context); AheadWidget().updateAll(context); AllWidget().updateAll(context) }
+        suspend fun refresh(context: Context) { turn.value++; CardsWidget().updateAll(context); OneWidget().updateAll(context); AheadWidget().updateAll(context); AllWidget().updateAll(context) }
     }
 }
 
@@ -136,12 +136,13 @@ internal fun GlanceModifier.opens(account: String? = null): GlanceModifier {
     return clickable(actionStartActivity(intent))
 }
 
+/** 整个小组件的底。点没写别的去处的地方，就打开圆缺。 */
 @Composable
-internal fun Frame(g: Glimpse, content: @Composable () -> Unit) = Box(
-    GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(26.dp).background(paint(g.wall).card).opens(),
-) {
-    if (g.empty) Box(GlanceModifier.fillMaxSize().padding(16.dp), Alignment.Center) { Say(g.say[A.WIDGET_WAIT], 14, paint(g.wall).text2, lines = 3, center = true) } else content()
-}
+internal fun Frame(color: ColorProvider, content: @Composable () -> Unit) = Box(GlanceModifier.fillMaxSize().appWidgetBackground().plate(color).opens()) { content() }
+
+/** 还没加账户。 */
+@Composable
+internal fun Wait(g: Glimpse) = paint(g.wall).let { p -> Frame(p.card) { Box(GlanceModifier.fillMaxSize().padding(16.dp), Alignment.Center) { Say(g.say[A.WIDGET_WAIT], 14, p.text2, lines = 3, center = true) } } }
 
 /** 小：一个账户。没指定就是最近在用、最要紧的那个。 */
 class OneWidget : Widget(DpSize(165.dp, 165.dp)) {
@@ -163,102 +164,100 @@ private fun Glimpse.day(a: AccountView): TodayView? = a.today?.takeIf { face == 
 /** 有数字的里面排最前的那个。 */
 private fun telling(board: Board): AccountView? = board.accounts.firstOrNull { it.main != null || it.money != null } ?: board.accounts.firstOrNull()
 
+/** 和首页的小卡片一个样子：左上角圆环，下面大字、名字、几点用完。大字写什么，看设置里“小组件先显示”。 */
 @Composable
 internal fun One(g: Glimpse, a: AccountView?) {
     val p = paint(g.wall)
-    val q = a?.main
-    if (a == null) { Box(GlanceModifier.fillMaxSize().padding(16.dp), Alignment.Center) { Say(g.board.head.first, 14, p.text2, lines = 3, center = true) }; return }
+    if (a == null) { Frame(p.card) { Box(GlanceModifier.fillMaxSize().padding(16.dp), Alignment.Center) { Say(g.board.head.first, 14, p.text2, lines = 3, center = true) } }; return }
     val size = LocalSize.current
     val low = size.height < 140.dp
     val room = size.width.value - 32
-    val box = GlanceModifier.fillMaxSize().opens(a.id).padding(horizontal = 16.dp, vertical = if (low) 11.dp else 15.dp)
-    // 放得下才写几点读的；读不到时一定写
-    val tall = size.height >= 150.dp
-    if (q == null) Column(box) {
-        Header(a, p, room)
-        Spacer(GlanceModifier.defaultWeight())
-        Say(a.note, 13, p.text2)
-        a.money?.let { Say(it, fit(it, 25, room, 15), p.text, FontWeight.Medium) }
-        a.moneyFate?.let { Say(it, 13, p.worth(a)) }
-        if (a.why != null) Say(a.why, 13, p.caution)
-        if (a.why != null) Read(a.read, p) else if (tall) Late(a.read, p)
-    } else if (a.why != null) Column(box) {
-        // 读不到：先说原因，再写最后一次的数和它是几点的
-        Header(a, p, room)
-        Spacer(GlanceModifier.defaultWeight())
-        Say(a.why, 13, p.caution, lines = if (tall) 2 else 1)
-        Say(q.percent, if (low) 22 else 25, p.text2, FontWeight.Medium)
-        Say(a.read, 13, p.text2)
-    } else if (g.face == WidgetFace.LEFT) Column(box, Alignment.Vertical.CenterVertically, Alignment.Horizontal.CenterHorizontally) {
-        val read = size.height >= 160.dp
-        val ring = minOf(size.width.value - 48, size.height.value - if (read) 84 else 68).coerceIn(48f, 120f).toInt()
-        Ring(q.left, ring, ring / 13f, p, p.of(q.mood, a.faded)) { Say(q.percent, ring / 4, p.text, FontWeight.Medium, center = true) }
-        Spacer(GlanceModifier.height(9.dp))
-        Say(a.title, 14, p.text, FontWeight.Medium, center = true)
-        if (read) Read(a.read, p, center = true)
-    } else if (g.day(a) != null) Column(box) {
-        val t = g.day(a)!!
-        Header(a, p, room)
-        Spacer(GlanceModifier.defaultWeight())
-        Say(t.title, 13, p.text2)
-        Say(t.value, fit(t.value, if (low) 22 else 27, room, 15), p.text, FontWeight.Medium)
-        Say(t.tail, 13, if (t.mood == Mood.OK) p.text2 else p.of(t.mood, false))
-        if (tall) Late(a.read, p)
-    } else Column(box) {
-        Header(a, p, room)
-        Spacer(GlanceModifier.defaultWeight())
-        Say(q.lead, 13, p.text2)
-        Say(q.hero, fit(q.hero, if (low) 22 else 25, room, 15), p.text, FontWeight.Medium)
-        // 只有一行又写不下，就只写前半句，几点用完比换谁要紧
-        val one = size.height <= 150.dp
-        val late = tall && (size.height >= 164.dp || wide(q.tail, 13) <= room)
-        val tail = if (one && wide(q.tail, 13) > room) q.tail.substringBefore('，').substringBefore(", ") else q.tail
-        Say(tail, 13, if (q.mood == Mood.OK || a.faded) p.text2 else p.of(q.mood, false), lines = if (one) 1 else 2)
-        if (late) Late(a.read, p)
+    val f = g.face(a)
+    val ink = if (a.faded || a.dead) p.text2 else p.text
+    Frame(p.ground(a.mood)) {
+        Column(GlanceModifier.fillMaxSize().opens(a.id).padding(horizontal = 16.dp, vertical = if (low) 11.dp else 14.dp)) {
+            // 矮的那种写不下四行，名字放到圆环旁边
+            if (low) Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                val name = if (a.label != null && wide(a.title, 14) > room - 38) a.label else a.title
+                if (wide(name, 14) <= room - 38) { Round(a, 30, 2.8f, p); Spacer(GlanceModifier.width(8.dp)) }
+                Say(name, 14, ink, FontWeight.Medium, GlanceModifier.defaultWeight())
+            } else Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Round(a, 42, 3.8f, p)
+                Spacer(GlanceModifier.width(8.dp))
+                Column(GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.End) {
+                    if (wide(f.lead, 12) <= room - 50) Say(f.lead, 12, p.text2)
+                    if (wide(a.read, 11) <= room - 50) Read(a.read, p)
+                }
+            }
+            Spacer(GlanceModifier.defaultWeight())
+            Say(f.big, fit(f.big, if (low) 22 else 28, room, 15), ink, FontWeight.Medium)
+            if (!low) Say(if (wide(a.title, 14) > room) a.short ?: a.title else a.title, 14, ink, FontWeight.Medium)
+            val two = size.height >= 172.dp
+            val foot = if (!two && wide(f.foot, 12) > room) f.foot.substringBefore('，').substringBefore(", ") else f.foot
+            if (foot.isNotEmpty()) Say(foot, 12, if (a.mood == Mood.OK) p.text2 else p.of(a.mood, false), lines = if (two) 2 else 1)
+        }
     }
 }
+
+/** 一张卡片上的几句话：[lead] 是说的哪个额度，[big] 是大字，[foot] 是最下面那行。 */
+private class Face(val lead: String, val big: String, val foot: String)
+
+/** 照设置里“小组件先显示”挑大字。读不到的、只有余额的没得挑。 */
+private fun Glimpse.face(a: AccountView): Face {
+    val q = a.main
+    val day = day(a)
+    return when {
+        q == null -> Face(if (a.money == null) "" else a.note.takeIf { !a.faded && a.why == null }.orEmpty(), a.money ?: a.note, if (a.money == null) a.why.orEmpty() else a.foot)
+        a.faded || a.why != null -> Face(q.title, q.percent, a.foot)
+        day != null -> Face(say[A.TODAY_SHORT], day.value, day.tail)
+        face == WidgetFace.TIME -> Face(q.lead, q.hero, q.tail)
+        else -> Face(q.title, q.percent, q.fate)
+    }
+}
+
+/** 圆环，中间是服务的图标。只有余额的没有圆环，是一块圆的底色。 */
+@Composable
+private fun Round(a: AccountView, size: Int, stroke: Float, p: Paint) = Ring(a.main?.left, size, stroke, p, p.of(a.mood, a.faded)) { Glyph(a.glyph, (size * .42f).toInt(), if (a.faded || a.dead) p.text3 else p.text) }
 
 /** 几点读的，最小的一行字。 */
 @Composable
 private fun Read(text: String, p: Paint, center: Boolean = false) = Say(text, 11, p.text3, center = center)
-
-/** 最小号里几点读的，和上面那句隔开一点，免得两个时刻连着看。 */
-@Composable
-private fun Late(text: String, p: Paint) { Spacer(GlanceModifier.height(5.dp)); Read(text, p) }
-
-@Composable
-private fun Header(a: AccountView, p: Paint, room: Float) = Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    val q = a.main
-    // 名字比圆环要紧：挤不下时先写短名，再不行就不画圆环
-    val name = if (a.label != null && wide(a.title, 14) > room - 30) a.label else a.title
-    if (q != null && wide(name, 14) <= room - 30) { Ring(q.left, 22, 2.4f, p, p.of(q.mood, a.faded)); Spacer(GlanceModifier.width(8.dp)) }
-    Say(name, 14, p.text, FontWeight.Medium, GlanceModifier.defaultWeight())
-}
 
 /** 中：一句结论，下面是接下来 6 小时。 */
 class AheadWidget : Widget(DpSize(350.dp, 165.dp)) {
     @Composable override fun Body(g: Glimpse) = Ahead(g)
 }
 
+/** 和首页最急的那张大卡片一个样子，下面的时间线多几条，写得下几个写几个。 */
 @Composable
 internal fun Ahead(g: Glimpse) {
     val p = paint(g.wall)
     val size = LocalSize.current
     val about = g.board.accounts.firstOrNull { it.id == g.board.head.account } ?: g.board.quotas.firstOrNull()
-    if (g.board.lanes.isEmpty() || about?.main == null) { Short(g); return }
-    if (g.face == WidgetFace.LEFT) { Rings(g); return }
+    if (g.board.lanes.isEmpty() || about?.main == null) { Frame(p.star(about?.takeIf { g.board.accounts.size == 1 })) { Short(g) }; return }
+    if (g.face == WidgetFace.LEFT) { Frame(p.page) { Cells(g, g.board.quotas, size.width.value, size.height.value) }; return }
     val day = (listOf(about) + g.board.quotas).firstOrNull { g.day(it) != null }
     val q = about.main!!
+    val who = day ?: about
     val lead = if (day != null) g.say[A.WIDGET_LEAD, "name" to day.title, "lead" to (if (size.width < 300.dp) g.say[A.TODAY_SHORT] else day.today!!.title).down()] else g.say[A.WIDGET_LEAD, "name" to about.title, "lead" to q.lead.down()]
     val hero = day?.today?.value ?: q.hero
-    Column(GlanceModifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 15.dp)) {
-        Top(lead, 13, p.text2, size.width.value - 36, g.board.read, p)
-        Say(hero, fit(hero, 26, size.width.value - 36, 18), p.text, FontWeight.Medium)
-        Spacer(GlanceModifier.defaultWeight())
-        // 一行 21，标题占去 52；放不下的不画半截
-        val spare = size.height.value - 30 - 54
-        val rows = (spare / 21).toInt().coerceIn(1, g.board.lanes.size)
-        Axis(g, rows, hours = spare - rows * 21 > 30)
+    val across = size.width.value - 36
+    Frame(p.star(who)) {
+        Column(GlanceModifier.fillMaxSize().opens(who.id).padding(horizontal = 18.dp, vertical = 14.dp)) {
+            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(GlanceModifier.defaultWeight()) {
+                    Top(lead, 13, p.text, across - 52, g.board.read, p, FontWeight.Medium)
+                    Say(hero, fit(hero, 26, across - 52, 18), p.text, FontWeight.Medium)
+                }
+                Spacer(GlanceModifier.width(8.dp))
+                Round(who, 44, 4f, p)
+            }
+            Spacer(GlanceModifier.defaultWeight())
+            // 一行 21，标题占去 54；放不下的不画半截
+            val spare = size.height.value - 28 - 56
+            val rows = (spare / 21).toInt().coerceIn(1, g.board.lanes.size)
+            Axis(g, rows, across, hours = spare - rows * 21 > 18)
+        }
     }
 }
 
@@ -271,9 +270,9 @@ private fun Top(text: String, size: Int, color: ColorProvider, across: Float, re
 
 /** 接下来 6 小时，一个账户一条线。放不下时先写中间会断的。 */
 @Composable
-private fun Axis(g: Glimpse, rows: Int, hours: Boolean) {
+private fun Axis(g: Glimpse, rows: Int, wide: Float, hours: Boolean) {
     val p = paint(g.wall)
-    val across = LocalSize.current.width.value.toInt() - 36
+    val across = wide.toInt()
     val label = if (across < 224) 76 else 92
     val busy = g.board.lanes.filter { it.stretches.size > 1 }
     val lanes = g.board.lanes.filter { it in busy.take(rows) || it in (g.board.lanes - busy.toSet()).take((rows - busy.size).coerceAtLeast(0)) }
@@ -298,29 +297,137 @@ private fun Short(g: Glimpse) = paint(g.wall).let { p ->
     }
 }
 
-/** 中，“还剩多少”：几个圆环排一排。 */
+/** 几张小卡片排一排，外面留一圈底。 */
 @Composable
-private fun Rings(g: Glimpse) {
+private fun Cells(g: Glimpse, some: List<AccountView>, width: Float, height: Float) {
+    val n = ((width - 2 * EDGE + CRACK) / 100).toInt().coerceIn(1, 4).coerceAtMost(some.size)
+    Row(GlanceModifier.fillMaxSize().padding(EDGE.dp)) {
+        pressing(some, n).forEachIndexed { i, a ->
+            if (i > 0) Spacer(GlanceModifier.width(CRACK.dp))
+            Cell(g, a, (width - 2 * EDGE + CRACK) / n - CRACK, height - 2 * EDGE, GlanceModifier.defaultWeight().fillMaxHeight())
+        }
+    }
+}
+
+/** 卡片离边多远，卡片之间隔多远。 */
+private const val EDGE = 8
+private const val CRACK = 7
+
+/** 放不下时先放快用完的，先后还是用户排的那个先后。 */
+private fun pressing(some: List<AccountView>, n: Int): List<AccountView> {
+    if (some.size <= n) return some
+    val first = some.filter { it.mood != Mood.OK }.take(n)
+    return some.filter { it in first || it in (some - first.toSet()).take(n - first.size) }
+}
+
+/** 一张小卡片。够高的照首页竖着排，矮的圆环在左、字在右。 */
+@Composable
+private fun Cell(g: Glimpse, a: AccountView, width: Float, height: Float, modifier: GlanceModifier) {
     val p = paint(g.wall)
+    val day = g.day(a)
+    val big = day?.value ?: a.money ?: a.main?.percent
+    val ink = if (a.faded || a.dead) p.text2 else p.text
+    val foot = if (day != null) g.say[A.TODAY_SHORT] else a.foot
+    val color = if (a.mood == Mood.OK || day != null) p.text2 else p.of(a.mood, false)
+    val tall = height >= 122
+    val room = width - 24 - if (tall) 0 else 42
+    val name = if (wide(a.title, 13) > room) a.label ?: a.short ?: a.title else a.title
+    if (tall) Column(modifier.plate(p.ground(a.mood), 18).opens(a.id).padding(12.dp)) {
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Round(a, 40, 3.6f, p)
+            val title = if (day == null) a.main?.title.orEmpty() else ""
+            Spacer(GlanceModifier.width(6.dp))
+            if (title.isNotEmpty() && wide(title, 11) <= width - 24 - 46) Box(GlanceModifier.defaultWeight(), Alignment.CenterEnd) { Say(title, 11, p.text2) }
+        }
+        Spacer(GlanceModifier.defaultWeight())
+        if (big != null) Say(big, fit(big, 25, room, 14), ink, FontWeight.Medium)
+        Say(name, 13, ink, FontWeight.Medium)
+        if (foot.isNotEmpty()) Say(foot, 12, color, lines = if (height >= 150 && wide(foot, 12) > room) 2 else 1)
+    } else Row(modifier.plate(p.ground(a.mood), 18).opens(a.id).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Round(a, 34, 3f, p)
+        Spacer(GlanceModifier.width(8.dp))
+        Column(GlanceModifier.defaultWeight()) {
+            if (big != null) Say(big, fit(big, 19, room, 13), ink, FontWeight.Medium)
+            Say(name, 12, ink, FontWeight.Medium)
+            if (foot.isNotEmpty() && height >= 66) Say(foot, 11, color)
+        }
+    }
+}
+
+/** 最上面那张大卡片：首页那句话，说的是谁就带上谁的圆环。[lane] 是下面再画它接下来 6 小时。 */
+@Composable
+private fun Star(g: Glimpse, width: Float, lane: Boolean, modifier: GlanceModifier) {
+    val p = paint(g.wall)
+    val about = g.board.star
+    val q = about?.main
+    val across = width - 28
+    Column(modifier.plate(p.star(about), 18).opens(about?.id).padding(horizontal = 14.dp), Alignment.Vertical.CenterVertically) {
+        if (about != null && (q != null || about.money != null)) {
+            val f = g.face(about)
+            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(GlanceModifier.defaultWeight()) {
+                    val lead = g.say[A.WIDGET_LEAD, "name" to about.title, "lead" to f.lead.down()]
+                    Say(if (f.lead.isEmpty() || wide(lead, 13) > across - 50) about.title else lead, 13, p.text, FontWeight.Medium)
+                    Say(f.big, fit(f.big, 23, across - 50, 15), p.text, FontWeight.Medium)
+                }
+                Spacer(GlanceModifier.width(8.dp))
+                Round(about, 42, 3.8f, p)
+            }
+            Top(f.foot, 12, if (about.mood == Mood.OK) p.text2 else p.of(about.mood, false), across, g.board.read, p)
+            val at = g.board.lanes.filter { it.id == about.id }
+            if (lane && at.isNotEmpty()) {
+                Spacer(GlanceModifier.height(4.dp))
+                Lanes(at, g.board.ticks, across.toInt(), 14, p)
+                Hours(g.say[A.NOW], g.board.ticks, across.toInt(), p)
+            }
+        } else {
+            val title = g.board.head.rough
+            Say(title, fit(title, 20, across, 15), p.text, FontWeight.Medium)
+            val two = wide(g.board.head.detail, 12) > across
+            if (two) { Say(g.board.head.detail, 12, p.text2, lines = 2); if (lane) Read(g.board.read, p) } else Top(g.board.head.detail, 12, p.text2, across, g.board.read, p)
+        }
+    }
+}
+
+/** 卡片：和首页一样，最急的占一整行，其余一家一张小的。 */
+class CardsWidget : Widget(DpSize(350.dp, 330.dp)) {
+    @Composable override fun Body(g: Glimpse) = Cards(g)
+}
+
+@Composable
+internal fun Cards(g: Glimpse) {
     val size = LocalSize.current
-    val n = ((size.width.value - 20) / 92).toInt().coerceIn(1, 4)
-    val ring = (size.height.value - if (size.height >= 160.dp) 92 else 78).coerceIn(44f, 76f).toInt()
-    Row(GlanceModifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        g.board.quotas.take(n).forEach { a ->
-            val q = a.main!!
-            Column(GlanceModifier.defaultWeight().opens(a.id), horizontalAlignment = Alignment.CenterHorizontally) {
-                Ring(q.left, ring, ring / 14f, p, p.of(q.mood, a.faded)) { Say(q.percent, ring / 4, p.text, FontWeight.Medium, center = true) }
-                Spacer(GlanceModifier.height(8.dp))
-                Say(a.label ?: a.name, 13, p.text, FontWeight.Medium, center = true)
-                if (a.why != null) Say(a.why, 12, p.caution, center = true)
-                else Say(if (q.mood == Mood.OK || a.faded) q.title else q.fate, 12, if (q.mood == Mood.OK || a.faded) p.text2 else p.of(q.mood, false), center = true)
-                if (size.height >= 160.dp) Read(a.read, p, center = true)
+    val width = size.width.value - 2 * EDGE
+    val height = size.height.value - 2 * EDGE
+    val rest = g.board.accounts.filter { it !== g.board.star }
+    val columns = ((width + CRACK) / 142).toInt().coerceIn(1, 4)
+    val need = (rest.size + columns - 1) / columns
+    // 一张小卡片至少 62 高，大卡片 84；Glance 一列最多放 10 样，所以小卡片最多 4 排
+    val rows = ((height - 84) / (62 + CRACK)).toInt().coerceIn(0, 4).coerceAtMost(need)
+    val spare = height - 84 - rows * (62 + CRACK)
+    val lane = spare >= 34 && g.board.star?.main != null
+    val head = if (lane) 118 else if (spare >= 16) 92 else 84
+    Frame(paint(g.wall).page) {
+        Column(GlanceModifier.fillMaxSize().padding(EDGE.dp)) {
+            Star(g, width, lane || spare >= 16, if (rows == 0) GlanceModifier.fillMaxWidth().defaultWeight() else GlanceModifier.fillMaxWidth().height(head.dp))
+            val each = if (rows == 0) 0f else (height - head) / rows - CRACK
+            val shown = pressing(rest, rows * columns)
+            repeat(rows) { r ->
+                Spacer(GlanceModifier.height(CRACK.dp))
+                Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
+                    repeat(columns) { c ->
+                        if (c > 0) Spacer(GlanceModifier.width(CRACK.dp))
+                        val a = shown.getOrNull(r * columns + c)
+                        // 最后一排不满的空着，不把剩下的那张拉宽
+                        if (a == null) Spacer(GlanceModifier.defaultWeight()) else Cell(g, a, (width + CRACK) / columns - CRACK, each, GlanceModifier.defaultWeight().fillMaxHeight())
+                    }
+                }
             }
         }
     }
 }
 
-/** 大：结论、每个账户一行、余额。 */
+/** 大：结论一张，每个账户一行。 */
 class AllWidget : Widget(DpSize(350.dp, 290.dp)) {
     @Composable override fun Body(g: Glimpse) = All(g)
 }
@@ -329,76 +436,80 @@ class AllWidget : Widget(DpSize(350.dp, 290.dp)) {
 internal fun All(g: Glimpse) {
     val p = paint(g.wall)
     val size: DpSize = LocalSize.current
-    val across = size.width.value - 36
+    val width = size.width.value - 2 * EDGE
+    val across = width - 24
+    val room = size.height.value - 2 * EDGE - 64 - CRACK
+    val some = g.board.quotas + g.board.money
+    // 一行 50。写不下时余额挤到最下面一行，再写不下就先写快用完的
+    val all = (room / 50).toInt().coerceAtLeast(0)
+    val squeeze = some.size > all && g.board.money.isNotEmpty() && g.board.quotas.isNotEmpty()
+    // Glance 一个格子里最多放 10 样，多了会被悄悄丢掉
+    val rows = (if (squeeze) ((room - 20) / 50).toInt() else all).coerceIn(0, 10)
+    val lines = pressing(if (squeeze) g.board.quotas else some, rows)
     // 余额一行放得下几个就写几个，不写半个
     var left = across
-    val money = if (g.board.quotas.isEmpty()) emptyList() else g.board.money.take(3).filter { a -> left -= wide(a.label ?: a.name, 13) + wide(a.why ?: a.money!!, 13) + 24; left > -18 }
-    val two = wide(g.board.head.detail, 13) > across
-    val room = size.height.value - 32 - (if (two) 68 else 50) - (if (money.isEmpty()) 0 else 24)
-    // Glance 一个格子里最多放 10 样，多了会被悄悄丢掉
-    val rows = (room / 50).toInt().coerceIn(0, 10)
+    val money = if (!squeeze) emptyList() else g.board.money.take(3).filter { a -> left -= wide(a.label ?: a.name, 12) + wide(a.why ?: a.money!!, 12) + 22; left > -16 }
     // 窄的时候右边只留百分比，什么时候用完写到名字下面
     val narrow = size.width < 300.dp
-    Column(GlanceModifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)) {
-        val title = fit(g.board.head.rough, 17, across, 13)
-        Top(g.board.head.rough, title, p.text, across, g.board.read, p, FontWeight.Medium)
-        Say(g.board.head.detail, 13, p.text2, lines = if (two) 2 else 1)
-        // 拉得够高就把时间线也画上，不留一大块空白
-        val lanes = g.board.lanes.size
-        if (lanes > 0 && room - minOf(rows, g.board.quotas.size) * 50 > lanes * 21 + 18 + 24) { Spacer(GlanceModifier.height(14.dp)); Axis(g, lanes, hours = true) }
-        Spacer(GlanceModifier.defaultWeight())
-        Column {
-            g.board.quotas.take(rows).forEach { a ->
-                val q = a.main!!
-                val day = g.day(a)
-                val under = g.say[A.TODAY_SHORT]
-                val big = day?.value ?: q.percent
-                val right = maxOf(wide(big, 19), if (narrow) 0f else if (day != null) wide(under, 13) else wide(if (a.faded) a.read else q.fate, 13))
-                Row(GlanceModifier.fillMaxWidth().height(50.dp).opens(a.id), verticalAlignment = Alignment.CenterVertically) {
-                    Ring(if (day != null) day.left else q.left, 32, 2.6f, p, p.of(day?.mood ?: q.mood, a.faded)) { Glyph(a.glyph, 14, if (a.faded) p.text3 else p.text) }
-                    Spacer(GlanceModifier.width(13.dp))
-                    Column(GlanceModifier.defaultWeight()) {
-                        Say(if (wide(a.title, 15) > across - 32 - 13 - 8 - right) a.short ?: a.title else a.title, 15, if (a.faded) p.text2 else p.text, FontWeight.Medium)
-                        if (a.why != null) Say(a.why, 13, p.caution)
-                        else if (day != null) Say(if (narrow) under else day.tail, 13, p.text2)
-                        else if (narrow) Fate(a, q, p) else Say(if (wide(a.note, 13) > across - 32 - 13 - 8 - right) a.note.substringBefore('，').substringBefore(", ") else a.note, 13, p.text2)
-                    }
-                    Spacer(GlanceModifier.width(8.dp))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Say(big, 19, if (a.faded) p.text2 else p.text, FontWeight.Medium)
-                        if (!narrow) { if (day != null) Say(under, 13, p.text2) else Fate(a, q, p) }
+    Frame(p.page) {
+        Column(GlanceModifier.fillMaxSize().padding(EDGE.dp)) {
+            val spare = room - lines.size * 50 - if (money.isEmpty()) 0 else 20
+            // 拉得够高就把时间线也画上，不留一大块空白
+            val lanes = minOf(g.board.lanes.size, MANY)
+            val axis = lanes > 0 && spare > lanes * 21 + 18 + 12
+            Column(GlanceModifier.fillMaxWidth().height((64 + if (axis) lanes * 21 + 18 + 12 else 0).dp).plate(p.star(g.board.star), 18).opens(g.board.star?.id).padding(horizontal = 14.dp), Alignment.Vertical.CenterVertically) {
+                val title = fit(g.board.head.rough, 17, across - 4, 13)
+                Top(g.board.head.rough, title, p.text, across - 4, g.board.read, p, FontWeight.Medium)
+                Say(g.board.head.detail, 12, p.text2, lines = if (wide(g.board.head.detail, 12) > across - 4 && title < 16) 1 else 2)
+                if (axis) { Spacer(GlanceModifier.height(8.dp)); Axis(g, lanes, across - 4, hours = true) }
+            }
+            Spacer(GlanceModifier.height(CRACK.dp))
+            Column(GlanceModifier.fillMaxWidth()) { lines.forEach { a -> Strip(g, a, across, narrow) } }
+            if (money.isNotEmpty()) {
+                Spacer(GlanceModifier.defaultWeight())
+                Row(GlanceModifier.fillMaxWidth().height(20.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    money.forEachIndexed { i, a ->
+                        if (i > 0) Spacer(GlanceModifier.width(16.dp))
+                        Say(a.label ?: a.name, 12, p.text2)
+                        Spacer(GlanceModifier.width(6.dp))
+                        Say(a.why ?: a.money!!, 12, if (a.why != null) p.caution else if (a.moneyMood == Mood.OK) p.text else p.worth(a), FontWeight.Medium)
                     }
                 }
             }
         }
-        // 只查余额的，余额自己占一行
-        if (g.board.quotas.isEmpty()) Column {
-            g.board.money.take(rows).forEach { a ->
-                Row(GlanceModifier.fillMaxWidth().height(50.dp).opens(a.id), verticalAlignment = Alignment.CenterVertically) {
-                    Ring(null, 32, 2.6f, p, p.accent) { Glyph(a.glyph, 14, if (a.faded) p.text3 else p.text) }
-                    Spacer(GlanceModifier.width(13.dp))
-                    Column(GlanceModifier.defaultWeight()) {
-                        Say(a.title, 15, if (a.faded) p.text2 else p.text, FontWeight.Medium)
-                        a.why?.let { Say(it, 13, p.caution) }
-                    }
-                    Spacer(GlanceModifier.width(8.dp))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Say(a.money!!, 19, if (a.faded) p.text2 else p.text, FontWeight.Medium)
-                        a.moneyFate?.let { Say(it, 13, p.worth(a)) }
-                    }
-                }
+    }
+}
+
+/** 大号里时间线最多画几条。 */
+private const val MANY = 5
+
+/** 大号里的一行，也是一张矮的卡片。 */
+@Composable
+private fun Strip(g: Glimpse, a: AccountView, across: Float, narrow: Boolean) {
+    val p = paint(g.wall)
+    val q = a.main
+    val day = g.day(a)
+    val under = g.say[A.TODAY_SHORT]
+    val big = day?.value ?: a.money ?: q?.percent.orEmpty()
+    val fate = if (day != null) under else a.foot
+    val color = if (a.mood == Mood.OK || day != null) p.text2 else p.of(a.mood, false)
+    val right = maxOf(wide(big, 18), if (narrow) 0f else wide(fate, 12))
+    val room = across - 30 - 11 - 8 - right
+    val ink = if (a.faded || a.dead) p.text2 else p.text
+    // 右边写了几点用完、读不到的原因，左边就写说的是哪个额度
+    val note = if (narrow) fate else if (day != null) day.tail else if (a.why != null || a.faded) q?.title.orEmpty() else a.note
+    Box(GlanceModifier.fillMaxWidth().height(50.dp).padding(bottom = 5.dp)) {
+        Row(GlanceModifier.fillMaxSize().plate(p.ground(a.mood), 18).opens(a.id).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Round(a, 30, 2.7f, p)
+            Spacer(GlanceModifier.width(11.dp))
+            Column(GlanceModifier.defaultWeight()) {
+                Say(if (wide(a.title, 14) > room) a.short ?: a.title else a.title, 14, ink, FontWeight.Medium)
+                if (note.isNotEmpty()) Say(if (wide(note, 12) > room) note.substringBefore('，').substringBefore(", ") else note, 12, if (narrow) color else p.text2)
             }
-        }
-        if (money.isNotEmpty()) {
-            Spacer(GlanceModifier.defaultWeight())
-            Row(GlanceModifier.fillMaxWidth().height(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                money.forEachIndexed { i, a ->
-                    if (i > 0) Spacer(GlanceModifier.width(18.dp))
-                    Say(a.label ?: a.name, 13, p.text2)
-                    Spacer(GlanceModifier.width(6.dp))
-                    if (a.why != null) Say(a.why, 13, p.caution)
-                    else Say(a.money!!, 13, if (a.moneyMood == Mood.OK) p.text else p.worth(a), FontWeight.Medium)
-                }
+            Spacer(GlanceModifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Say(big, 18, ink, FontWeight.Medium)
+                if (!narrow && fate.isNotEmpty()) Say(fate, 12, color)
             }
         }
     }
@@ -406,9 +517,6 @@ internal fun All(g: Glimpse) {
 
 /** 余额下面那句的颜色：快花完了才变。 */
 private fun Paint.worth(a: AccountView) = if (a.moneyMood == Mood.OK || a.faded) text2 else of(a.moneyMood, false)
-
-@Composable
-private fun Fate(a: AccountView, q: QuotaView, p: Paint) = Say(if (a.faded) a.read else q.fate, 13, if (q.mood == Mood.OK || a.faded) p.text2 else p.of(q.mood, false))
 
 /** 系统每半小时、重启以后、刚放上去时都会来一次。有的手机会关掉后台任务，所以顺便看看该不该去查新的。 */
 abstract class Receiver(override val glanceAppWidget: Widget) : GlanceAppWidgetReceiver() {
@@ -419,6 +527,7 @@ abstract class Receiver(override val glanceAppWidget: Widget) : GlanceAppWidgetR
     }
 }
 
+class CardsReceiver : Receiver(CardsWidget())
 class OneReceiver : Receiver(OneWidget())
 class AheadReceiver : Receiver(AheadWidget())
 class AllReceiver : Receiver(AllWidget())

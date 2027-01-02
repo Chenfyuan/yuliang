@@ -54,6 +54,12 @@
         <receiver android:name=".live.Actions" android:exported="false" />
         <service android:name=".live.LoginKeeper" android:exported="false" android:foregroundServiceType="shortService" />
 
+        <receiver android:name=".widget.CardsReceiver" android:exported="true" android:label="@string/widget_cards">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_cards" />
+        </receiver>
         <receiver android:name=".widget.OneReceiver" android:exported="true" android:label="@string/widget_one">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

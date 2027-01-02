@@ -40,6 +40,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.runtime.CompositionLocalProvider
 import app.yuanque.R
 import app.yuanque.data.Guess
 import app.yuanque.view.AccountDetail
@@ -52,7 +57,6 @@ import app.yuanque.view.Official
 import app.yuanque.view.Range
 import app.yuanque.view.Service
 import app.yuanque.view.SettingsView
-import app.yuanque.view.TodayView
 import app.yuanque.view.UsageView
 import app.yuanque.words.A
 import app.yuanque.words.LocalWording
@@ -60,11 +64,18 @@ import app.yuanque.words.say
 import app.yuliang.words.W
 import kotlinx.coroutines.launch
 
-/** 所有页面共用的版心：左右留 16，平板和横屏上不拉得太宽。 */
+/** 所有页面共用的版心：左右留 16，平板和横屏上不拉得太宽。[wide] 的能排好几列卡片，放得宽一点。 */
 @Composable
-fun Page(insets: PaddingValues, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Box(modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(insets), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = if (LocalFront.current > 0) 1000.dp else 600.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp), content = content)
+fun Page(insets: PaddingValues, wide: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    val roll = remember(scroll) { Roll(scroll) }
+    CompositionLocalProvider(LocalRoll provides roll) { PageBody(insets, if (wide) 1000.dp else 600.dp, roll, content) }
+}
+
+@Composable
+private fun PageBody(insets: PaddingValues, widest: Dp, roll: Roll, content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize().onGloballyPositioned { val at = it.boundsInRoot(); roll.top = at.top; roll.bottom = at.bottom }) {
+    Column(Modifier.fillMaxSize().verticalScroll(roll.scroll).padding(insets), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.widthIn(max = widest).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp), content = content)
     }
     // 往上滚的时候，字不和状态栏的时间、三个导航按钮叠在一起。手势导航没有按钮，不用挡
     val bar = Modifier.fillMaxWidth().background(tones.page.copy(alpha = .94f))
@@ -76,38 +87,12 @@ fun Page(insets: PaddingValues, modifier: Modifier = Modifier, content: @Composa
 // ---- 概览 ----
 
 @Composable
-fun OverviewPage(board: Board, insets: PaddingValues, onAccount: (String) -> Unit, onAdd: () -> Unit, onLeaveSample: () -> Unit, onBackground: (() -> Unit)? = null, onNoBackground: () -> Unit = {}, onRefresh: () -> Unit = {}, onOrder: () -> Unit = {}, newer: Newest? = null, onDesk: () -> Unit) = Page(insets) {
+fun OverviewPage(board: Board, insets: PaddingValues, onAccount: (String) -> Unit, onAdd: () -> Unit, onLeaveSample: () -> Unit, onBackground: (() -> Unit)? = null, onNoBackground: () -> Unit = {}, onRefresh: () -> Unit = {}, onSort: () -> Unit = {}, onOrder: (List<String>) -> Unit = {}, newer: Newest? = null, onDesk: () -> Unit) = Page(insets, wide = true) {
     Spacer(Modifier.height(14.dp))
     if (board.sample) SampleBar(onLeaveSample)
-    val front = LocalFront.current
-    if (front == 1) GridFront(board, onAccount, onAdd, onRefresh, onOrder, onDesk)
-    else if (front == 2) StackFront(board, onAccount, onAdd, onRefresh, onOrder, onDesk)
-    else {
-        Box {
-            // 标题让出右上角的按钮
-            Hero(board.head.first, board.head.second, board.head.detail, aside = 48.dp)
-            if (board.accounts.any { it.main != null || it.money != null }) Box(Modifier.align(Alignment.TopEnd).size(44.dp).clickNamed(say(A.DESK_OPEN), onDesk), Alignment.Center) { Glyph(R.drawable.g_desk, tones.text2, 22.dp) }
-        }
-        if (board.notice != null) { NoticeCard(board.notice); Spacer(Modifier.height(12.dp)) }
-        if (board.lanes.isNotEmpty()) {
-            Card {
-                Ahead(board.lanes, board.ticks)
-                if (board.more != null) T(board.more, 13.sp, Modifier.padding(top = 8.dp), tones.text2)
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-        Group(
-            board.accounts.map { a -> @Composable { AccountRow(a) { onAccount(a.id) } } } +
-                @Composable { Entry(say(W.PAGE_ADD_ACCOUNT), lead = { Glyph(R.drawable.g_plus, tones.accent, 20.dp) }, onClick = onAdd) },
-        )
-        if (board.read.isNotEmpty() && !board.sample) Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.Center, Alignment.CenterVertically) {
-            T(board.read, 13.sp, color = tones.text2)
-            TextAct(say(W.BUTTON_REFRESH), onRefresh, size = 13.sp)
-            if (board.accounts.size > 1) TextAct(say(A.ORDER), onOrder, size = 13.sp)
-        }
-    }
+    CardFront(board, onAccount, onAdd, onRefresh, onSort, onDesk, onOrder)
     if (newer != null) {
-        Spacer(Modifier.height(if (front == 0) 4.dp else 10.dp))
+        Spacer(Modifier.height(Gap))
         Card {
             T(say(A.NEWS_TITLE, "version" to newer.version), 16.sp, weight = 600)
             T(say(A.NEWS_MINE, "mine" to newer.mine), 14.sp, Modifier.padding(top = 4.dp), tones.text2)
@@ -116,7 +101,7 @@ fun OverviewPage(board: Board, insets: PaddingValues, onAccount: (String) -> Uni
     }
     // 不急的事放在最下面，答应不答应都只问这一次
     if (onBackground != null) {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(Gap))
         Card {
             T(say(A.NAP_TITLE), 16.sp, weight = 600)
             T(say(A.NAP_NOTE), 14.sp, Modifier.padding(top = 4.dp), tones.text2)
@@ -134,32 +119,12 @@ private fun SampleBar(onLeave: () -> Unit) = Row(Modifier.fillMaxWidth().padding
     TextAct(say(W.BUTTON_LEAVE_SAMPLE), onLeave, size = 14.sp)
 }
 
-@Composable
-fun AccountRow(a: AccountView, onClick: () -> Unit) {
-    val q = a.main
-    Entry(
-        a.title, a.note, a.faded,
-        lead = { Gauge(q?.left, q?.mood ?: Mood.OK, a.glyph, faded = a.faded) },
-        onClick = onClick, clickLabel = say(A.OPEN_ACCOUNT, "name" to a.title), below = Alignment.End,
-    ) {
-        if (a.money != null) Column(horizontalAlignment = Alignment.End) {
-            T(a.money, 20.sp, Modifier.covered(a.veiled), if (a.faded) tones.text2 else tones.text, 600, maxLines = 1)
-            if (a.moneyFate != null) T(a.moneyFate, 13.sp, color = if (a.moneyMood == Mood.OK) tones.text2 else a.moneyMood.color(), maxLines = 1)
-        }
-        else if (q != null) Column(horizontalAlignment = Alignment.End) {
-            val calm = q.mood == Mood.OK || a.faded
-            T(q.percent, 22.sp, color = if (a.faded) tones.text2 else tones.text, weight = 600, line = 1.2f, maxLines = 1)
-            T(if (a.faded) q.resets else q.fate, 13.sp, color = if (calm) tones.text2 else q.mood.color(), maxLines = 1)
-        }
-    }
-}
-
 // ---- 账户 ----
 
 @Composable
 fun AccountPage(
     a: AccountView, d: AccountDetail, insets: PaddingValues, onSpan: (Int) -> Unit, loading: Boolean,
-    onWatch: (Boolean) -> Unit, onAlerts: (Boolean) -> Unit, onShown: (Boolean) -> Unit, onKey: () -> Unit, onRemove: () -> Unit, onFloor: (Int) -> Unit = {},
+    onWatch: (Boolean) -> Unit, onAlerts: (Boolean) -> Unit, onShown: (Boolean) -> Unit, onKey: () -> Unit, onRemove: () -> Unit, onFloor: (Int) -> Unit = {}, onRenewal: () -> Unit = {},
     /** 在看真的金额；没开“遮住余额”的是空的。 */
     peeking: Boolean = false, onPeek: () -> Unit = {},
 ) = Page(insets) {
@@ -168,66 +133,33 @@ fun AccountPage(
     val floors = d.floors.isNotEmpty() && d.alerts && d.alertsAllowed
     if (a.trouble != null) {
         NoticeCard(a.trouble, action = if (a.dead) ({ Act(say(if (a.login) A.LOGIN_AGAIN else A.CHANGE_KEY), onKey, Modifier.padding(top = 12.dp)) }) else null)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(Gap))
     } else if (a.ending != null) {
         NoticeCard(a.ending) { Act(say(A.LOGIN_AGAIN), onKey, Modifier.padding(top = 12.dp)) }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(Gap))
     }
-    val q = a.main
-    if (q != null) Card {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Gauge(q.left, q.mood, a.glyph, 92.dp, 6.dp, a.faded)
-            Column(Modifier.padding(start = 22.dp)) {
-                T(q.title, 15.sp, color = tones.text2)
-                T(q.percent, 44.sp, color = if (a.faded) tones.text2 else tones.text, weight = 600, line = 1.12f, maxLines = 1)
-                T(q.story.byClause(), 15.sp, color = if (q.mood == Mood.OK || a.faded) tones.text2 else q.mood.color(), weight = if (q.mood == Mood.OK || a.faded) 400 else 500)
-            }
-        }
-        if (d.watch != null) {
-            Spacer(Modifier.height(16.dp))
-            Act(say(if (d.watch.on) A.WATCH_STOP else A.WATCH_START), { onWatch(!d.watch.on) }, main = !d.watch.on, wide = true, glyph = R.drawable.g_bell)
-            T(d.watch.note, 13.sp, Modifier.fillMaxWidth().padding(top = 9.dp), tones.text2, align = TextAlign.Center)
-        }
-    }
-    if (a.money != null) Card {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Gauge(null, Mood.OK, a.glyph, 92.dp, 6.dp, a.faded)
-            Column(Modifier.padding(start = 22.dp)) {
-                T(say(A.SERVICE_BALANCE), 15.sp, color = tones.text2)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    T(a.money, 40.sp, Modifier.covered(a.veiled).weight(1f, false), if (a.faded) tones.text2 else tones.text, 600, line = 1.15f)
-                    if (a.veiled || peeking) Eye(peeking, onPeek)
-                }
-                if (a.moneyStory.isNotEmpty()) T(a.moneyStory.byClause(), 15.sp, color = if (a.moneyMood == Mood.OK) tones.text2 else a.moneyMood.color(), weight = if (a.moneyMood == Mood.OK) 400 else 500)
-            }
-        }
-    }
-    a.today?.let { Spacer(Modifier.height(12.dp)); TodayCard(it) }
-    a.quotas.drop(1).forEach { w ->
-        Spacer(Modifier.height(12.dp))
-        Card {
-            Sides(left = { T(w.title, 15.sp, color = tones.text2) }) { T(w.fate, 13.sp, color = if (w.mood == Mood.OK || a.faded) tones.text2 else w.mood.color()) }
-            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                T(w.percent, 24.sp, color = if (a.faded) tones.text2 else tones.text, weight = 600, maxLines = 1)
-                Level(w.left ?: 0, if (a.faded) tones.text3 else w.mood.color(), Modifier.padding(start = 16.dp))
-            }
-        }
+    Top(a, d, onWatch, peeking, onPeek)
+    val small = listOfNotNull(a.today?.let { t -> Piece("today") { m -> Facet(t.left, t.mood, a, t.value, t.title, t.story, m) } }) + a.quotas.drop(1).map { q -> Piece(q.title) { m -> Facet(q, a, m) } }
+    if (small.isNotEmpty()) {
+        Spacer(Modifier.height(Gap))
+        Mosaic(small, if (LocalDensity.current.fontScale > LARGE || small.size == 1) 1 else 2)
     }
     // 刚加的账户还没有走势，整块先不放；换到更长的一段才说明为什么是空的
     if (d.trend != null || d.span > 0) {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(Gap))
         Card {
             T(d.trendTitle, 15.sp, weight = 600)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Gap))
             if (d.trend != null) Curve(listOf(d.trend), d.marks, 92.dp, d.spoken)
             else Box(Modifier.fillMaxWidth().heightIn(min = 110.dp), Alignment.Center) { if (!loading) T(say(A.TREND_EARLY), 14.sp, color = tones.text2, align = TextAlign.Center) }
             Segments(d.spans, d.span, Modifier.padding(top = 14.dp), onSpan)
         }
     }
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(Gap))
     Group(listOfNotNull(
         d.spent?.let { { Entry(say(A.MONEY_SPENT), end = { T(it, 15.sp, color = tones.text2) }) } },
         a.plan?.let { { Entry(say(A.PLAN), end = { T(it, 15.sp, color = tones.text2) }) } },
+        { Entry(say(A.RENEW), onClick = onRenewal, end = { T(d.renewal.line, 15.sp, color = if (d.renewal.set == null) tones.accent else if (d.renewal.pressing) tones.caution else tones.text2, weight = if (d.renewal.set == null || d.renewal.pressing) 600 else 400) }) },
         { Entry(say(A.DATA_FROM), end = { T(a.from, 15.sp, color = tones.text2) }) },
         d.host?.let { { Entry(say(if (a.token || a.login) A.TOKEN_GOES else A.KEY_GOES), end = { T(it, 15.sp, color = tones.text2) }) } },
         if (a.quotas.isEmpty() && a.money == null) null else ({ SwitchEntry(say(if (a.quotas.isEmpty()) A.ACCOUNT_ALERT_MONEY else A.ACCOUNT_ALERT), d.alerts && d.alertsAllowed, onAlerts, if (d.alertsAllowed) null else say(A.ACCOUNT_ALERT_OFF), d.alertsAllowed) }),
@@ -241,15 +173,33 @@ fun AccountPage(
     if (floor) Choose(say(A.FLOOR), d.floors, d.floor, { floor = false }) { floor = false; onFloor(it) }
 }
 
-/** 今天的份额：大字是还能放开用多少，横条是今天这一份还剩多少。 */
+/** 最上面那张大卡片，和首页最急的那张一个样子：最先卡住你的额度，或者余额。 */
 @Composable
-private fun TodayCard(t: TodayView) = Card {
-    T(t.title, 15.sp, color = tones.text2)
-    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        T(t.value, 24.sp, color = if (t.mood == Mood.OK) tones.text else t.mood.color(), weight = 600, maxLines = 1)
-        if (t.left != null) Level(t.left, t.mood.color(), Modifier.padding(start = 16.dp))
+private fun Top(a: AccountView, d: AccountDetail, onWatch: (Boolean) -> Unit, peeking: Boolean, onPeek: () -> Unit) {
+    val q = a.main
+    if (q == null && a.money == null) return
+    val calm = a.mood == Mood.OK
+    val ink = if (a.faded) tones.text2 else tones.text
+    Plate(a.star(), Modifier.fillMaxWidth(), pad = 20.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                T(q?.title ?: say(A.SERVICE_BALANCE), 15.sp, color = tones.text2)
+                if (q != null) T(q.percent, 48.sp, color = ink, weight = 600, line = 1.12f, maxLines = 1)
+                else Row(verticalAlignment = Alignment.CenterVertically) {
+                    T(a.money!!, 40.sp, Modifier.covered(a.veiled).weight(1f, false), ink, 600, line = 1.15f)
+                    if (a.veiled || peeking) Eye(peeking, onPeek)
+                }
+            }
+            if (q != null) Gauge(q.left, q.mood, a.glyph, 80.dp, 7.dp, a.faded) else Badge(a.glyph, a.mood, a.faded, 64.dp)
+        }
+        val story = q?.story ?: a.moneyStory
+        if (story.isNotEmpty()) T(story.byClause(), 16.sp, Modifier.padding(top = 4.dp), if (calm) tones.text2 else a.mood.color(), if (calm) 400 else 500)
+        if (d.watch != null) {
+            Spacer(Modifier.height(16.dp))
+            Act(say(if (d.watch.on) A.WATCH_STOP else A.WATCH_START), { onWatch(!d.watch.on) }, main = !d.watch.on, wide = true, glyph = R.drawable.g_bell)
+            T(d.watch.note, 13.sp, Modifier.fillMaxWidth().padding(top = 9.dp), tones.text2, align = TextAlign.Center)
+        }
     }
-    T(t.story, 14.sp, Modifier.padding(top = 4.dp), tones.text2)
 }
 
 // ---- 用量 ----
@@ -285,23 +235,23 @@ fun UsagePage(u: UsageView, insets: PaddingValues, onExport: () -> Unit, veiled:
         u.spentNote?.let { GroupNote(it) }
     }
     if (u.trends.isNotEmpty()) {
-        if (u.total != null || u.spent.isNotEmpty()) Spacer(Modifier.height(12.dp))
+        if (u.total != null || u.spent.isNotEmpty()) Spacer(Modifier.height(Gap))
         Card {
             T(u.trendTitle, 15.sp, weight = 600)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Gap))
             Curve(u.trends, u.marks, 84.dp, u.trendSpoken)
             if (u.trends.size > 1 && (u.total == null || u.trends.any { it.name !in u.names }))
                 FlowRow(Modifier.padding(top = 12.dp), Arrangement.spacedBy(18.dp), Arrangement.spacedBy(4.dp)) { u.trends.forEach { KeyDot(tones.series[it.color % tones.series.size], it.name) } }
         }
     }
-    if (u.metered) Spacer(Modifier.height(12.dp))
+    if (u.metered) Spacer(Modifier.height(Gap))
     if (u.metered) Group(listOfNotNull(
         { Entry(say(W.USAGE_RAN_OUT), u.ranOutNote, end = { T(u.ranOut, 16.sp, color = tones.text2) }) },
         u.busiest?.let { { Entry(say(W.USAGE_BUSIEST), u.busiestNote, end = { T(it, 16.sp, color = tones.text2) }) } },
     ))
     if (u.total != null) GroupNote(say(A.USAGE_FROM))
     if (u.exports) {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(Gap))
         Group(listOf({ Entry(say(A.EXPORT), say(A.EXPORT_NOTE), onClick = onExport, end = { Next() }) }))
     }
 }

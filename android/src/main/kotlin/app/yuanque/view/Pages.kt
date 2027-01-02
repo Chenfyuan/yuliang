@@ -3,11 +3,13 @@ package app.yuanque.view
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Immutable
 import app.yuanque.words.A
+import app.yuanque.data.Renewal
 import app.yuanque.ui.Bar
 import app.yuanque.ui.TrendLine
 import app.yuanque.words.Tongue
 import app.yuliang.words.W
 import app.yuliang.words.Word
+import kotlinx.datetime.LocalDate
 
 /** 账户页多出来的东西。 */
 @Immutable
@@ -32,7 +34,12 @@ data class AccountDetail(
     val until: String? = null,
     /** 余额低于多少提醒：能选的几档，第一个是不设，和现在选的第几个。 */
     val floors: List<String> = emptyList(), val floor: Int = 0,
+    val renewal: RenewalView = RenewalView(),
 )
+
+/** 套餐到期。[line] 写在账户页，[date] 和 [note] 写在填的那一页；没填的都是空的。 */
+@Immutable
+data class RenewalView(val set: Renewal? = null, val line: String = "", /** 已经过了，或者快到了。 */ val pressing: Boolean = false, /** 下一次是哪天。 */ val next: LocalDate? = null, val date: String = "", val note: String = "")
 
 /** “盯到重置”按钮。 */
 @Immutable

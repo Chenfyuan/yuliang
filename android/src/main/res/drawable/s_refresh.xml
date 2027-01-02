@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 长按桌面图标时，这一项前面的小图标 -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/shortcut_back" />
+    <foreground android:drawable="@drawable/s_refresh_front" />
+    <monochrome android:drawable="@drawable/s_refresh_front" />
+</adaptive-icon>

@@ -6,12 +6,15 @@ import app.yuanque.data.Shelf
 import app.yuanque.data.Snapshot
 import app.yuanque.words.A
 import app.yuanque.words.amount
+import app.yuanque.words.inDays
 import app.yuanque.words.tight
 import app.yuliang.forecast.Alert
 import app.yuliang.forecast.AlertEngine
 import app.yuliang.model.Format
 import app.yuliang.words.Wording
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.daysUntil
+import kotlinx.datetime.toLocalDateTime
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
@@ -33,6 +36,7 @@ class Telling(private val say: Wording, private val zone: TimeZone = TimeZone.cu
                 else -> say[A.CALL_MONEY_FLOOR, "floor" to say.amount(c.floor ?: 0.0, c.unit)]
             }
             is Call.Dead -> if (Shelf.login(c.account.provider)) say[A.LOGIN_DEAD, name] to say[A.LOGIN_DEAD_TEXT] else say[if (Shelf.of(c.account.provider).token) A.DEAD_TOKEN else A.DEAD_KEY, name] to say[A.DEAD_TEXT]
+            is Call.Plan -> ("when" to say.inDays(now.toLocalDateTime(zone).date.daysUntil(c.day).coerceAtLeast(0))).let { at -> say[if (c.auto) A.CALL_PLAN_AUTO else A.CALL_PLAN_ONCE, name, at] to say[if (c.auto) A.CALL_PLAN_AUTO_TEXT else A.CALL_PLAN_ONCE_TEXT, "date" to say.day(c.day)] }
             is Call.Renew -> say[A.LOGIN_SOON, name] to say[A.LOGIN_SOON_NOTE, "when" to say.whenAt(c.at, now, zone)]
         }.let { (title, text) -> title.tight() to text.tight() }
     }

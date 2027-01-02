@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 小组件的颜色。plain 是圆缺自己的，wall 在安卓 12 以后跟着壁纸走。圆环的底色不能半透明，染色时会发白 -->
+    <color name="plain_page">#111418</color>
+    <color name="plain_calm">#1B3B58</color>
+    <color name="plain_notice">#382A14</color>
+    <color name="plain_alarm">#3B2220</color>
     <color name="plain_card">#1F2328</color>
     <color name="plain_text">#E1E2E8</color>
     <color name="plain_text2">#C3C7CF</color>
@@ -9,6 +13,10 @@
     <color name="plain_track">#464A50</color>
     <color name="plain_caution">#FFB86E</color>
     <color name="plain_critical">#FFB4AB</color>
+    <color name="wall_page">#111418</color>
+    <color name="wall_calm">#1B3B58</color>
+    <color name="wall_notice">#382A14</color>
+    <color name="wall_alarm">#3B2220</color>
     <color name="wall_card">#1F2328</color>
     <color name="wall_text">#E1E2E8</color>
     <color name="wall_text2">#C3C7CF</color>

@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -64,6 +65,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import app.yuanque.R
 import app.yuanque.data.Haul
+import app.yuanque.data.Renewal
 import app.yuanque.data.Snapshot
 import app.yuanque.data.Stage
 import app.yuanque.data.Visit
@@ -91,7 +93,9 @@ import kotlin.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 
 @Serializable data object Home : NavKey
@@ -106,6 +110,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object Network : NavKey
 @Serializable data object DeskPlace : NavKey
 @Serializable data object Sorting : NavKey
+@Serializable data class Renewing(val id: String) : NavKey
 @Serializable data object BackingUp : NavKey
 @Serializable data object Restoring : NavKey
 
@@ -126,6 +131,7 @@ class Scene(val shot: Snapshot, private val maker: Maker, val now: Instant, priv
     val nap: Boolean by lazy { maker.nap(shot, napping) }
     val desk: DeskView by lazy { maker.desk(shot, board, now) }
     val zone: TimeZone get() = maker.zone
+    val today: LocalDate get() = now.toLocalDateTime(zone).date
     val log: LogView by lazy { maker.log(shot, visits(), now) }
     /** 换 Key 时，原来选的国内版还是国际版、哪一档套餐。 */
     fun choice(account: String?): Int = account?.let { maker.choice(shot, it) } ?: 0
@@ -168,6 +174,8 @@ interface Deeds {
     fun quietFrom(at: Int) {}
     fun quietTo(at: Int) {}
     fun floor(id: String, at: Int) {}
+    /** 套餐哪天到期，空的是删掉。 */
+    fun renewal(id: String, renewal: Renewal?) {}
     fun workdays(on: Boolean) {}
     fun clearLog() {}
     fun look(look: Look) {}
@@ -223,7 +231,7 @@ private val still = MutableStateFlow<Haul>(Haul.Idle)
 private val tabs = listOf(Triple(W.PAGE_OVERVIEW, R.drawable.g_home, 0), Triple(W.PAGE_USAGE, R.drawable.g_chart, 1), Triple(W.PAGE_SETTINGS, R.drawable.g_gear, 2))
 
 @Composable
-fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNavBackStack(Home), start: Int = 0) {
+fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNavBackStack(Home), start: Int = 0, /** 每变大一次，就像用户自己拉了一下刷新。 */ nudge: Long = 0) {
     val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     fun go(key: NavKey) { if (stack.lastOrNull() != key) stack.add(key) }
     fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
@@ -236,7 +244,7 @@ fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNav
 
     Box(Modifier.fillMaxSize().background(tones.page)) {
         NavDisplay(stack, onBack = back, entryProvider = entryProvider {
-            entry<Home> { Front(source, deeds, start, ::go) { carried = it } }
+            entry<Home> { Front(source, deeds, start, nudge, ::go) { carried = it } }
             entry<OneAccount> { key ->
                 val account = source.board.account(key.id)
                 var span by rememberSaveable { mutableStateOf(source.segment) }
@@ -248,12 +256,13 @@ fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNav
                     if (account != null) Pull(deeds) { AccountPage(
                         seen.board.account(key.id) ?: account, seen.detail(key.id, span, past ?: emptyList()), insets, { span = it }, past == null,
                         onWatch = { deeds.watch(key.id, it) }, onAlerts = { deeds.mute(key.id, !it) }, onShown = { deeds.hide(key.id, !it) },
-                        onKey = { go(FillKey(key.id.substringBefore('/'), key.id)) }, onRemove = { sure = true }, onFloor = { deeds.floor(key.id, it) },
+                        onKey = { go(FillKey(key.id.substringBefore('/'), key.id)) }, onRemove = { sure = true }, onFloor = { deeds.floor(key.id, it) }, onRenewal = { go(Renewing(key.id)) },
                         peeking = source.veiled && peek, onPeek = { peek = !peek },
                     ) }
                 }
                 if (sure) Sure(say(W.ACCOUNT_REMOVE_TITLE, "name" to account?.title.orEmpty()).tight(), say(if (account?.login == true) A.LOGIN_REMOVE else W.ACCOUNT_REMOVE_KEY), say(W.BUTTON_REMOVE), { sure = false }) { sure = false; back(); deeds.remove(key.id) }
             }
+            entry<Renewing> { key -> Sub(say(A.RENEW), back) { RenewalPage(source.detail(key.id).renewal, source.today, source.board.account(key.id)?.quotas?.isNotEmpty() == true, source.settings.blocked, it, deeds::unblock) { r -> deeds.renewal(key.id, r) } } }
             entry<Add> { Sub(say(W.PAGE_ADD_ACCOUNT), back) { AddPage(source.services, source.official, it, { s -> go(FillKey(s)) }, { s -> go(ToOfficial(s)) }) { carried = it } } }
             entry<ToOfficial> { key -> source.official.find { it.id == key.service }?.let { o -> Sub(o.name, back) { OfficialPage(o, source.settings.endpoints, it, deeds::open, { go(Scan) }, { id -> go(Endpoint(id)) }) } } }
             entry<Scan> { Sub(say(A.SCAN), back) { ScanPage(it) { link -> swap(Linking(link.code, link.name, link.at, false, link.print)) } } }
@@ -300,19 +309,20 @@ fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNav
 }
 
 @Composable
-private fun Front(source: Scene, deeds: Deeds, start: Int, go: (NavKey) -> Unit, onPaste: (String) -> Unit) {
+private fun Front(source: Scene, deeds: Deeds, start: Int, nudge: Long, go: (NavKey) -> Unit, onPaste: (String) -> Unit) {
     if (source.fresh) {
         FirstPage(source.services, source.official, WindowInsets.safeDrawing.asPaddingValues(), { go(FillKey(it)) }, { go(ToOfficial(it)) }, onPaste, { go(Restoring) }, { deeds.sample(true) })
         return
     }
     var tab by rememberSaveable { mutableStateOf(start) }
+    LaunchedEffect(nudge) { if (nudge > 0) tab = 0 }
     var range by rememberSaveable { mutableStateOf(if (source.segment > 0) Range.entries[source.segment] else Range.WEEK) }
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     var peek by rememberSaveable { mutableStateOf(false) }
     val body: @Composable (PaddingValues) -> Unit = { insets ->
         AnimatedContent(tab, transitionSpec = { fadeIn(tween(180, 60)) togetherWith fadeOut(tween(60)) }, label = "tab") { at ->
             when (at) {
-                0 -> Pull(deeds) { again -> OverviewPage(source.board, insets, { go(OneAccount(it)) }, { go(Add) }, { deeds.sample(false) }, if (source.nap) deeds::background else null, deeds::noBackground, again, { go(Sorting) },
+                0 -> Pull(deeds, nudge) { again -> OverviewPage(source.board, insets, { go(OneAccount(it)) }, { go(Add) }, { deeds.sample(false) }, if (source.nap) deeds::background else null, deeds::noBackground, again, { go(Sorting) }, deeds::order,
                     source.newer?.takeIf { !source.nap }?.let { v -> Newest(v, source.mine, deeds::getNews) { deeds.passNews(v) } }) { go(DeskPlace) } }
                 1 -> UsagePage((if (peek) source.bare else source).usage(range, pastOf(source, deeds, range == Range.MONTH) ?: emptyList()), insets, deeds::export, source.veiled, peek, { peek = !peek }) { range = it }
                 else -> SettingsPage(
@@ -352,10 +362,13 @@ private fun pastOf(source: Scene, deeds: Deeds, want: Boolean): List<Reading>? =
 /** 往下拉就再查一次。页面里的“刷新”用的是同一个动作。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Pull(deeds: Deeds, content: @Composable (() -> Unit) -> Unit) {
+private fun Pull(deeds: Deeds, nudge: Long = 0, content: @Composable (() -> Unit) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val again: () -> Unit = { if (!busy) scope.launch { busy = true; try { deeds.refresh() } finally { busy = false } } }
+    // 转了屏不再刷一遍
+    var done by rememberSaveable { mutableLongStateOf(0) }
+    LaunchedEffect(nudge) { if (nudge > done) { done = nudge; again() } }
     PullToRefreshBox(busy, again) { content(again) }
 }
 

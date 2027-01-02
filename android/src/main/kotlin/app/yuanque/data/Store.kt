@@ -94,6 +94,8 @@ data class Settings(
     val pastAt: Instant? = null,
     /** 用户自己排的账户顺序，写的是 [key]。空的就照原来的顺序。 */
     val order: List<String> = emptyList(),
+    /** 套餐哪天到期，用户自己填的。写的是 [key]。 */
+    val renewals: Map<String, Renewal> = emptyMap(),
     /** 打开要验指纹或锁屏密码。开着时，圆缺外面的金额也一起遮住。 */
     val lock: Boolean = false,
     /** 余额写成 ••••，里外都遮。 */

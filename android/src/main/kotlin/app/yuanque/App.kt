@@ -25,6 +25,7 @@ import app.yuanque.live.Bells
 import app.yuanque.live.LoginKeeper
 import app.yuanque.live.Notices
 import app.yuanque.live.QuotaTile
+import app.yuanque.live.Shortcuts
 import app.yuanque.live.SyncWorker
 import app.yuanque.view.Maker
 import app.yuanque.widget.Widget
@@ -146,6 +147,7 @@ open class App : Application() {
         Notices.live(this, s, now)
         Widget.refresh(this)
         QuotaTile.refresh(this)
+        Shortcuts.set(this, s)
         Bells.set(this, s, now)
     }
 

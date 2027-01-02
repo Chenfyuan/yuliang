@@ -2,6 +2,8 @@
 <resources>
     <!-- 繁体中文的系统也显示简体中文。App 里面的语言由代码指定，这里只管系统直接拿去显示的 -->
     <string name="app_name">圆缺</string>
+    <string name="widget_cards">额度卡片</string>
+    <string name="widget_cards_note">和首页一样的卡片，最急的那家放在最上面</string>
     <string name="widget_one">一个账户</string>
     <string name="widget_one_note">还能用多久，到点该换谁</string>
     <string name="widget_ahead">接下来 6 小时</string>

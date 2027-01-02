@@ -30,6 +30,9 @@ fun String.down(): String = replaceFirstChar { it.lowercaseChar() }
 /** 句子里给英文名留的空格，碰上“智谱”“小米”这样的中文名就不要了：打开智谱 GLM。 */
 fun String.tight(): String = replace(Regex("(?<=\\p{IsHan}) (?=\\p{IsHan})"), "")
 
+/** 还有几天：今天、明天、3 天后。 */
+fun Wording.inDays(n: Int): String = when (n) { 0 -> mid(A.DAY_TODAY); 1 -> mid(A.DAY_TOMORROW); else -> count(A.DAY_LATER, n).down() }
+
 /** 余额怎么写。Poe 给的是点数；阶跃星辰没说是什么钱，只写数字。 */
 fun Wording.amount(amount: Double, unit: String): String = when (unit) {
     "" -> Format.money(amount, "").trim()

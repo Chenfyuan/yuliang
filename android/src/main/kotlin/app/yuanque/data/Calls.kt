@@ -6,6 +6,7 @@ import app.yuliang.forecast.Overview
 import app.yuliang.model.Account
 import app.yuliang.model.Format
 import app.yuliang.model.WindowKind
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.toLocalDateTime
@@ -33,6 +34,8 @@ sealed interface Call {
     data class Dead(override val account: Account) : Call
     /** 网页登录快到期了，[at] 是哪天。 */
     data class Renew(override val account: Account, val at: Instant) : Call
+    /** 用户自己填的到期日快到了，[day] 是哪天，[auto] 是到了就自动续费。 */
+    data class Plan(override val account: Account, val day: LocalDate, val auto: Boolean) : Call
 }
 
 /** 圆缺安卓版自己多出来的几种提醒。[told] 记住哪件事说过了，同一件事只说一次。 */
@@ -75,6 +78,10 @@ object Calls {
             if (!key.dead) marks -= dead else if (dead !in marks) { marks[dead] = now; calls += Call.Dead(a) }
             key.ending(now)?.let { at -> once("renew ${a.key}", at) { Call.Renew(a, at) } }
         }
+        val day = now.toLocalDateTime(zone).date
+        if (hour >= Renewal.HOUR) for (line in s.ledger.lines) s.settings.renewals[line.account.key]?.let { r ->
+            if (r.call(day)?.let { it <= day } == true) once("plan ${line.account.key}", r.next(day).atStartOfDayIn(zone)) { Call.Plan(line.account, r.next(day), r.every != Renewal.Every.ONCE) }
+        }
         for (one in overview.balances.groupBy { it.owner }.values.mapNotNull { it.singleOrNull() }) {
             val mark = "money ${one.owner.key}"
             val floor = s.settings.floors[one.owner.key]
@@ -89,12 +96,14 @@ object Calls {
     }
 
     /** 用户自己关掉的几种不说。 */
-    fun wanted(call: Call, settings: Settings): Boolean = call.account.key.let { it !in settings.muted && it !in settings.hidden } && when (call) {
+    fun wanted(call: Call, settings: Settings): Boolean = call is Call.Plan || call.account.key.let { it !in settings.muted && it !in settings.hidden } && when (call) {
         is Call.Near -> if (call.alert.level == AlertEngine.BACK) settings.back else settings.alerts
         is Call.Line, is Call.Dead, is Call.Renew -> settings.alerts
         is Call.Spare -> settings.spare
         is Call.Today -> settings.today
         is Call.Money -> settings.money
+        // 不看账户藏没藏、关没关提醒：不用了的套餐，更该记得去退
+        is Call.Plan -> true
     }
 }
 

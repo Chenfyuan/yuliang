@@ -3,6 +3,7 @@ package app.yuanque
 import app.yuanque.data.Call
 import app.yuanque.data.End
 import app.yuanque.data.KeyAccount
+import app.yuanque.data.Renewal
 import app.yuanque.data.Purse
 import app.yuanque.data.Settings
 import app.yuanque.data.Snapshot
@@ -21,6 +22,10 @@ import app.yuliang.model.Trouble
 import app.yuliang.model.WindowKind
 import app.yuliang.net.DeviceInfo
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.datetime.plus
+import kotlinx.datetime.minus
+import kotlinx.datetime.DateTimeUnit
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
@@ -175,6 +180,15 @@ object Fakes {
         bad = mapOf(Provider.SILICONFLOW to Trouble.BAD_KEY, Provider.COPILOT to Trouble.FAILED),
     )
     val frontVeil: Snapshot = front5.with(front5.settings.copy(veil = true))
+    /** 填过到期日的：Copilot 3 天后自动续，MiniMax 明天到，GLM 已经过了，DeepSeek 还早。 */
+    val frontDue: Snapshot = now.toLocalDateTime(zone).date.let { today ->
+        front5.with(front5.settings.copy(renewals = mapOf(
+            "COPILOT/" to Renewal(today.plus(3, DateTimeUnit.DAY).minus(2, DateTimeUnit.MONTH), Renewal.Every.MONTH, 3, today.minus(60, DateTimeUnit.DAY)),
+            "MINIMAX/" to Renewal(today.plus(1, DateTimeUnit.DAY), Renewal.Every.ONCE, 1, today.minus(9, DateTimeUnit.DAY)),
+            "GLM/" to Renewal(today.minus(2, DateTimeUnit.DAY), Renewal.Every.ONCE, 3, today.minus(9, DateTimeUnit.DAY)),
+            "DEEPSEEK/" to Renewal(today.plus(200, DateTimeUnit.DAY), Renewal.Every.YEAR, 7, today),
+        )))
+    }
 
     val calls: List<Pair<Snapshot, Call>> = listOf(
         home to Call.Line(Account(Provider.CLAUDE_CODE), WindowKind.FIVE_HOUR, now + 85.minutes),
@@ -183,6 +197,8 @@ object Fakes {
         solo to Call.Money(Account(Provider.OPENROUTER), 3.1, "USD", 5.0, 17.hours),
         solo to Call.Money(Account(Provider.DEEPSEEK), 8.4, "CNY", 10.0, null),
         plans to Call.Dead(Account(Provider.DEEPSEEK)),
+        frontDue to Call.Plan(Account(Provider.COPILOT), now.toLocalDateTime(zone).date.plus(3, DateTimeUnit.DAY), true),
+        frontDue to Call.Plan(Account(Provider.MINIMAX), now.toLocalDateTime(zone).date.plus(1, DateTimeUnit.DAY), false),
     )
 
     /** 网页登录的 Kilo：还有几天到期的，和已经到期的。 */

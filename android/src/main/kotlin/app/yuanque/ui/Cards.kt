@@ -64,52 +64,28 @@ import app.yuanque.words.say
 import app.yuliang.words.Language
 import app.yuliang.words.W
 
-/** 首页的两种卡片排法，选定一种以后另一种删掉。0 是现在的列表。 */
-val LocalFront = staticCompositionLocalOf { 1 }
-
-/** 首页卡片的圆角和间距，照桌面小组件来。 */
-private val Big = 26.dp
-private val Gap = 10.dp
-
 /** 一张能点的卡片。 */
 @Composable
-private fun Plate(color: Color, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, label: String? = null, pad: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) =
-    Column(modifier.clip(RoundedCornerShape(Big)).background(color).then(if (onClick == null) Modifier else Modifier.clickable(onClickLabel = label, role = Role.Button, onClick = onClick)).padding(pad), content = content)
-
-private fun AccountView.mood(): Mood = if (dead) Mood.OUT else if (faded) Mood.OK else if (money != null) moneyMood else main?.mood ?: Mood.OK
+fun Plate(color: Color, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, label: String? = null, pad: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier.clip(RoundedCornerShape(Round)).background(color).then(if (onClick == null) Modifier else Modifier.clickable(onClickLabel = label, role = Role.Button, onClick = onClick)).padding(pad), content = content)
 
 @Composable
-private fun AccountView.ground(): Color = when (mood()) { Mood.OK -> tones.card; Mood.LOW -> tones.notice; Mood.OUT -> tones.alarm }
+private fun Mood.ground(): Color = when (this) { Mood.OK -> tones.card; Mood.LOW -> tones.notice; Mood.OUT -> tones.alarm }
+
+@Composable
+private fun AccountView.ground(): Color = mood.ground()
+
+/** 最上面那张大卡片的底色：都好好的时候是淡蓝的，快用完、用完了才变。首页和账户页一样。 */
+@Composable
+fun AccountView?.star(): Color = if (this == null || mood == Mood.OK) tones.calm else ground()
 
 /** 圆底的小按钮：刷新、排序、桌边画面。 */
 @Composable
 private fun Dot(glyph: Int, name: String, onClick: () -> Unit) = Box(Modifier.size(44.dp).clickNamed(name, onClick), Alignment.Center) { Glyph(glyph, tones.text2, 21.dp) }
 
-/** 一排几张卡片，同一排的一样高。[span] 是占几格。 */
-private class Cell(val span: Int = 1, val body: @Composable (Modifier) -> Unit)
-
+/** 首页的卡片网格：最急的那件事占一整行，其余一家一张小的，按住就能拖着换位置。 */
 @Composable
-private fun Grid(cells: List<Cell>, columns: Int) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(Gap)) {
-    val rows = mutableListOf<MutableList<Cell>>()
-    var used = columns
-    cells.forEach { c ->
-        val n = minOf(c.span, columns)
-        if (used + n > columns) { rows += mutableListOf<Cell>(); used = 0 }
-        rows.last() += c; used += n
-    }
-    rows.forEach { row ->
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), Arrangement.spacedBy(Gap)) {
-            row.forEach { c -> val n = minOf(c.span, columns); c.body(Modifier.weight(n.toFloat() + (n - 1) * .04f).fillMaxHeight()) }
-            val left = columns - row.sumOf { minOf(it.span, columns) }
-            if (left > 0) Spacer(Modifier.weight(left.toFloat() + (left - 1) * .04f))
-        }
-    }
-}
-
-// ---- 方案一：小卡片网格 ----
-
-@Composable
-fun GridFront(board: Board, onAccount: (String) -> Unit, onAdd: () -> Unit, onRefresh: () -> Unit, onOrder: () -> Unit, onDesk: () -> Unit) {
+fun CardFront(board: Board, onAccount: (String) -> Unit, onAdd: () -> Unit, onRefresh: () -> Unit, onSort: () -> Unit, onDesk: () -> Unit, onOrder: (List<String>) -> Unit) {
     val numbered = board.accounts.any { it.main != null || it.money != null }
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -117,44 +93,51 @@ fun GridFront(board: Board, onAccount: (String) -> Unit, onAdd: () -> Unit, onRe
             if (board.read.isNotEmpty() && !board.sample) T(board.read, 13.sp, color = tones.text2)
         }
         if (!board.sample) Dot(R.drawable.g_refresh, say(W.BUTTON_REFRESH), onRefresh)
-        if (board.accounts.size > 1 && !board.sample) Dot(R.drawable.g_sort, say(A.ORDER), onOrder)
+        if (board.accounts.size > 1 && !board.sample) Dot(R.drawable.g_sort, say(A.ORDER), onSort)
         if (numbered) Dot(R.drawable.g_desk, say(A.DESK_OPEN), onDesk)
     }
     val big = LocalDensity.current.fontScale
     BoxWithConstraints {
-        val columns = if (maxWidth < 500.dp) (if (big > 1.35f) 1 else 2) else (maxWidth / (176.dp * big)).toInt().coerceIn(2, 5)
-        val star = board.head.account?.let(board::account)?.takeIf { it in board.accounts && (it.mood() != Mood.OK && !it.faded || board.accounts.size == 1) }
+        val columns = if (maxWidth < 500.dp) (if (big > LARGE) 1 else 2) else (maxWidth / (184.dp * big)).toInt().coerceIn(2, 5)
+        val star = board.star
         val rest = board.accounts.filter { it !== star }
-        val cells = buildList {
+        val pieces = buildList {
             // 宽屏上最急的那张旁边还能放别的，提示就放到它上面去
-            val word = board.notice?.let { n -> Cell(columns) { m -> Word(n, m) } }
+            val word = board.notice?.let { n -> Piece(WORD, columns) { m -> Word(n, m) } }
             if (word != null && columns > 2) add(word)
-            add(Cell(2) { m -> Star(board, star, m, if (star == null) null else ({ onAccount(star.id) })) })
+            add(Piece(STAR, 2) { m -> Star(board, star, m, if (star == null) null else ({ onAccount(star.id) })) })
             if (word != null && columns <= 2) add(word)
-            val tiles = rest.map { a -> Cell { m -> Tile(a, m) { onAccount(a.id) } } } +
+            val tiles = rest.map { a -> Piece(a.id, moves = true) { m -> Tile(a, m) { onAccount(a.id) } } } +
                 // 只有一家时，把它的另外几个额度也摆出来
-                if (board.accounts.size > 1 || star == null) emptyList() else star.quotas.drop(1).map { q -> Cell { m -> Small(q, m) { onAccount(star.id) } } }
+                if (board.accounts.size > 1 || star == null) emptyList() else star.quotas.drop(1).mapIndexed { i, q -> Piece("$STAR$i") { m -> Facet(q, star, m) { onAccount(star.id) } } }
             addAll(tiles)
             // 最后一排空着半格，正好放“添加”；排满了就单独占一排矮的
             val whole = columns == 1 || (if (columns == 2) tiles.size else tiles.size + 2) % columns == 0
-            add(Cell(if (whole) columns else 1) { m -> Plus(m, whole, onAdd) })
+            add(Piece(PLUS, if (whole) columns else 1) { m -> Plus(m, whole, onAdd) })
         }
-        Grid(cells, columns)
+        // 最急的那张不在网格里，松手后把它放回原来的先后里
+        Mosaic(pieces, columns, onOrder = if (board.sample) null else ({ ids -> ids.iterator().let { next -> onOrder(board.accounts.map { if (it === star) it.id else next.next() }) } }))
     }
 }
+
+private const val STAR = "\u0000star"
+private const val WORD = "\u0000word"
+private const val PLUS = "\u0000plus"
+/** 字放到这么大，手机上一排就只放一张。 */
+internal const val LARGE = 1.35f
 
 /** 最上面那张大的：最急的那件事，连着它接下来 6 小时。 */
 @Composable
 private fun Star(board: Board, a: AccountView?, modifier: Modifier, onClick: (() -> Unit)?) {
     val h = board.head
-    Plate(if (a == null || a.mood() == Mood.OK) tones.calm else a.ground(), modifier, onClick, a?.let { say(A.OPEN_ACCOUNT, "name" to it.title) }, 20.dp) {
+    Plate(a.star(), modifier, onClick, a?.let { say(A.OPEN_ACCOUNT, "name" to it.title) }, 20.dp) {
         if (a != null) {
             Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     T(a.title, 17.sp, weight = 600, line = 1.3f, maxLines = 2)
                     T(if (a.money != null) "${a.note} ${a.money}" else a.quotas.joinToString(if (LocalWording.current.language == Language.ZH) "，" else ", ") { "${it.title} ${it.percent}" }, 14.sp, color = tones.text2)
                 }
-                Gauge(a.main?.left, a.mood(), a.glyph, 58.dp, 5.dp)
+                Gauge(a.main?.left, a.mood, a.glyph, 58.dp, 5.dp)
             }
             T(h.second ?: h.first, 30.sp, Modifier.semantics { heading() }, weight = 600, line = 1.2f)
         } else {
@@ -162,15 +145,16 @@ private fun Star(board: Board, a: AccountView?, modifier: Modifier, onClick: (()
             if (h.second != null) T(h.second, 30.sp, weight = 600, line = 1.2f)
         }
         T(h.detail, 15.sp, Modifier.padding(top = 6.dp), tones.text2, line = 1.45f)
+        if (a?.due != null) T(a.due, 15.sp, Modifier.padding(top = 2.dp), tones.caution, 500)
         val lane = a?.let { board.lanes.firstOrNull { l -> l.id == it.id } }
         if (lane != null) Strip(lane, board.ticks, Modifier.padding(top = 16.dp))
-        else if (a != null && a.spark.isNotEmpty()) Spark(a.spark, a.mood().color(), Modifier.padding(top = 14.dp).fillMaxWidth().height(48.dp))
+        else if (a != null && a.spark.isNotEmpty()) Spark(a.spark, a.mood.color(), Modifier.padding(top = 14.dp).fillMaxWidth().height(48.dp))
     }
 }
 
 /** 要说一声的事：哪家的 Key 不能用了、电脑没动静了。底色和别的卡片一样，不和最急的那张抢。 */
 @Composable
-private fun Word(n: Notice, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth().clip(RoundedCornerShape(Big)).background(tones.card).padding(16.dp)) {
+private fun Word(n: Notice, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth().clip(RoundedCornerShape(Round)).background(tones.card).padding(16.dp)) {
     Glyph(R.drawable.g_warn, tones.caution, 20.dp)
     Column(Modifier.padding(start = 12.dp)) { T(n.title, 15.sp, weight = 600, line = 1.3f); if (n.body.isNotEmpty()) T(n.body, 13.sp, Modifier.padding(top = 3.dp), tones.text2, line = 1.45f) }
 }
@@ -202,57 +186,48 @@ private fun Tile(a: AccountView, modifier: Modifier, onClick: () -> Unit) {
     val ink = if (dim) tones.text2 else tones.text
     Plate(a.ground(), modifier, onClick, say(A.OPEN_ACCOUNT, "name" to a.title)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (a.money != null) Badge(a.glyph, a.mood(), dim) else Gauge(q?.left, a.mood(), a.glyph, 50.dp, 4.5.dp, dim)
-            if (a.spark.isNotEmpty() && !dim) Spark(a.spark, a.mood().color(), Modifier.padding(start = 14.dp).weight(1f).height(38.dp))
+            if (a.money != null) Badge(a.glyph, a.mood, dim) else Gauge(q?.left, a.mood, a.glyph, 50.dp, 4.5.dp, dim)
+            if (a.spark.isNotEmpty() && !dim) Spark(a.spark, a.mood.color(), Modifier.padding(start = 14.dp).weight(1f).height(38.dp))
             else Column(Modifier.padding(start = 8.dp).weight(1f), horizontalAlignment = Alignment.End) {
                 T(if (a.money != null) a.note.takeIf { !dim }.orEmpty() else q?.title.orEmpty(), 13.sp, color = tones.text2, align = TextAlign.End, line = 1.3f, maxLines = 2)
-                val day = a.today?.takeIf { !dim && a.mood() != Mood.OUT }
-                if (day?.brief != null) T(day.brief, 13.sp, color = if (day.mood == Mood.OK) tones.text2 else day.mood.color(), align = TextAlign.End, line = 1.3f, maxLines = 2)
+                val day = a.today?.takeIf { !dim && a.mood != Mood.OUT }
+                if (day?.brief != null) T(day.brief.byClause(), 13.sp, color = if (day.mood == Mood.OK) tones.text2 else day.mood.color(), align = TextAlign.End, line = 1.3f, maxLines = 2)
             }
         }
         Spacer(Modifier.height(12.dp).weight(1f, true))
         val number = a.money ?: q?.percent
         if (number != null) T(number, if (number.length > 7) 26.sp else 32.sp, Modifier.covered(a.veiled), ink, 600, line = 1.2f, maxLines = 1)
         T(a.title, 15.sp, color = ink, weight = 500, line = 1.35f, maxLines = 2)
-        val (foot, color) = a.foot()
-        if (foot.isNotEmpty()) T(foot, 13.sp, Modifier.padding(top = 1.dp), color, line = 1.35f, maxLines = 2)
+        if (a.foot.isNotEmpty()) T(a.foot, 13.sp, Modifier.padding(top = 1.dp), if (a.mood == Mood.OK) tones.text2 else a.mood.color(), line = 1.35f, maxLines = 2)
+        if (a.due != null) T(a.due, 13.sp, Modifier.padding(top = 1.dp), tones.caution, 500, line = 1.35f)
     }
 }
 
-/** 卡片最下面那行：几点用完、几点重置；读不到的写原因或者上次是几点读的。 */
+/** 一个额度占一张：首页只有一家时，和账户页里。 */
 @Composable
-private fun AccountView.foot(): Pair<String, Color> {
-    val m = mood()
-    return when {
-        why != null -> why to (if (dead) tones.critical else tones.text2)
-        faded -> note to tones.text2
-        money != null -> (moneyFate?.let { it } ?: note) to if (m == Mood.OK) tones.text2 else m.color()
-        main != null -> main!!.fate to if (m == Mood.OK) tones.text2 else m.color()
-        else -> note to tones.text2
-    }
-}
+fun Facet(q: QuotaView, a: AccountView, modifier: Modifier, onClick: (() -> Unit)? = null) =
+    Facet(q.left, if (a.faded) Mood.OK else q.mood, a, q.percent, q.title, q.fate, modifier, onClick)
 
-/** 只有一家时，它的另外几个额度也各占一张。 */
 @Composable
-private fun Small(q: QuotaView, modifier: Modifier, onClick: () -> Unit) = Plate(tones.card, modifier, onClick) {
-    Ring(q.left, q.mood.color(), 50.dp, 4.5.dp)
+fun Facet(left: Int?, mood: Mood, a: AccountView, number: String, title: String, foot: String, modifier: Modifier, onClick: (() -> Unit)? = null) = Plate(mood.ground(), modifier, onClick, onClick?.let { say(A.OPEN_ACCOUNT, "name" to a.title) }) {
+    Gauge(left, mood, a.glyph, 50.dp, 4.5.dp, a.faded)
     Spacer(Modifier.height(12.dp).weight(1f, true))
-    T(q.percent, 32.sp, weight = 600, line = 1.2f, maxLines = 1)
-    T(q.title, 15.sp, weight = 500, line = 1.35f)
-    T(q.fate, 13.sp, Modifier.padding(top = 1.dp), if (q.mood == Mood.OK) tones.text2 else q.mood.color(), line = 1.35f)
+    T(number, if (number.length > 5) 26.sp else 32.sp, color = if (a.faded) tones.text2 else tones.text, weight = 600, line = 1.2f, maxLines = 1)
+    T(title, 15.sp, color = if (a.faded) tones.text2 else tones.text, weight = 500, line = 1.35f)
+    T(foot.byClause(), 13.sp, Modifier.padding(top = 1.dp), if (mood == Mood.OK) tones.text2 else mood.color(), line = 1.4f)
 }
 
 @Composable
-private fun Badge(glyph: Int, mood: Mood, dim: Boolean, size: Dp = 50.dp) = Box(Modifier.size(size).clip(CircleShape).background(if (dim || mood != Mood.OK) tones.track else tones.tonal), Alignment.Center) {
+fun Badge(glyph: Int, mood: Mood, dim: Boolean, size: Dp = 50.dp) = Box(Modifier.size(size).clip(CircleShape).background(if (dim || mood != Mood.OK) tones.track else tones.tonal), Alignment.Center) {
     Glyph(glyph, if (dim) tones.text3 else if (mood == Mood.OK) tones.onTonal else tones.text, size * .42f)
 }
 
 @Composable
 private fun Plus(modifier: Modifier, whole: Boolean, onAdd: () -> Unit) {
     val line = tones.text3.copy(alpha = .55f)
-    val edge = Modifier.fillMaxWidth().clip(RoundedCornerShape(Big)).clickable(role = Role.Button, onClick = onAdd)
+    val edge = Modifier.fillMaxWidth().clip(RoundedCornerShape(Round)).clickable(role = Role.Button, onClick = onAdd)
     Box(modifier.then(edge), Alignment.Center) {
-        Canvas(Modifier.matchParentSize()) { val d = 1.dp.toPx(); drawRoundRect(line, Offset(d, d), Size(size.width - 2 * d, size.height - 2 * d), CornerRadius(Big.toPx() - d), style = Stroke(1.3f * d, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5 * d, 5 * d)))) }
+        Canvas(Modifier.matchParentSize()) { val d = 1.dp.toPx(); drawRoundRect(line, Offset(d, d), Size(size.width - 2 * d, size.height - 2 * d), CornerRadius(Round.toPx() - d), style = Stroke(1.3f * d, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5 * d, 5 * d)))) }
         if (whole) Row(Modifier.heightIn(min = 60.dp).padding(16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Glyph(R.drawable.g_plus, tones.accent, 20.dp); T(say(W.PAGE_ADD_ACCOUNT), 15.sp, color = tones.accent, weight = 600) }
         else Column(Modifier.heightIn(min = 140.dp).padding(16.dp), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Glyph(R.drawable.g_plus, tones.accent, 26.dp); T(say(W.PAGE_ADD_ACCOUNT), 15.sp, color = tones.accent, weight = 600, align = TextAlign.Center) }
     }
@@ -268,78 +243,4 @@ private fun Spark(points: List<Pair<Float, Float>>, color: Color, modifier: Modi
     drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = .22f), color.copy(alpha = 0f))))
     drawPath(line, color, style = Stroke(2 * d, cap = StrokeCap.Round, join = StrokeJoin.Round))
     drawCircle(color, 3 * d, at(points.last()))
-}
-
-// ---- 方案二：一家一张大卡片 ----
-
-@Composable
-fun StackFront(board: Board, onAccount: (String) -> Unit, onAdd: () -> Unit, onRefresh: () -> Unit, onOrder: () -> Unit, onDesk: () -> Unit) {
-    Box(Modifier.fillMaxWidth()) {
-        Hero(board.head.first, board.head.second, board.head.detail, aside = 48.dp)
-        if (board.accounts.any { it.main != null || it.money != null }) Box(Modifier.align(Alignment.TopEnd)) { Dot(R.drawable.g_desk, say(A.DESK_OPEN), onDesk) }
-    }
-    if (board.read.isNotEmpty() && !board.sample) Row(Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        T(board.read, 13.sp, Modifier.weight(1f), tones.text2)
-        Dot(R.drawable.g_refresh, say(W.BUTTON_REFRESH), onRefresh)
-        if (board.accounts.size > 1) Dot(R.drawable.g_sort, say(A.ORDER), onOrder)
-    }
-    if (board.notice != null) { Word(board.notice); Spacer(Modifier.height(Gap)) }
-    BoxWithConstraints {
-        val columns = (maxWidth / (340.dp * LocalDensity.current.fontScale.coerceAtLeast(1f))).toInt().coerceIn(1, 3)
-        // 卡片有高有矮，一列一列往下排
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Gap)) {
-            repeat(columns) { c ->
-                Column(Modifier.weight(1f), Arrangement.spacedBy(Gap)) {
-                    board.accounts.filterIndexed { i, _ -> i % columns == c }.forEach { a -> Slab(a) { onAccount(a.id) } }
-                    if (board.accounts.size % columns == c) Plus(Modifier.fillMaxWidth(), true, onAdd)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Slab(a: AccountView, onClick: () -> Unit) {
-    val q = a.main
-    val dim = a.faded || a.dead
-    val ink = if (dim) tones.text2 else tones.text
-    val m = a.mood()
-    Plate(if (a.dead) tones.alarm else tones.card, Modifier.fillMaxWidth(), onClick, say(A.OPEN_ACCOUNT, "name" to a.title), 18.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Badge(a.glyph, Mood.OK, dim, 38.dp)
-            T(a.title, 17.sp, Modifier.padding(start = 12.dp).weight(1f), ink, 600, line = 1.3f, maxLines = 2)
-            if (a.plan != null) T(a.plan, 13.sp, Modifier.padding(start = 8.dp).clip(CircleShape).background(tones.control).padding(horizontal = 10.dp, vertical = 3.dp), tones.text2, 500, maxLines = 1)
-        }
-        val (foot, color) = a.foot()
-        val number = a.money ?: q?.percent
-        if (number != null) Sides(Modifier.padding(top = 12.dp), left = {
-            Row { T(number, 38.sp, Modifier.covered(a.veiled).alignByBaseline(), ink, 600, line = 1.15f, maxLines = 1); T(q?.title ?: a.note.takeIf { !dim } ?: "", 14.sp, Modifier.padding(start = 8.dp).alignByBaseline(), tones.text2) }
-        }) { if (foot != a.note || dim) T(foot, 14.sp, color = color, weight = if (m == Mood.OK) 400 else 600) }
-        else T(foot, 14.sp, Modifier.padding(top = 12.dp), color)
-        if (q != null) Thick(q.left ?: 0, if (dim) tones.text3 else m.color(), Modifier.padding(top = 8.dp))
-        else if (a.spark.isNotEmpty() && !dim) Spark(a.spark, m.color(), Modifier.padding(top = 10.dp).fillMaxWidth().height(44.dp))
-        a.quotas.drop(1).forEach { w -> Line(w, dim) }
-        if (a.today?.brief != null && !dim) Sides(Modifier.padding(top = 14.dp), left = { T(a.today.title, 14.sp, color = tones.text2) }) { T(a.today.value, 14.sp, color = if (a.today.mood == Mood.OK) tones.text else a.today.mood.color(), weight = 600) }
-    }
-}
-
-/** 大卡片里的另一个额度：名字、还剩多少、几点重置，下面一条细一点的。 */
-@Composable
-private fun Line(w: QuotaView, dim: Boolean) = Column(Modifier.padding(top = 16.dp)) {
-    Sides(left = { Row { T(w.title, 14.sp, Modifier.alignByBaseline(), tones.text2); T(w.percent, 14.sp, Modifier.padding(start = 8.dp).alignByBaseline(), if (dim) tones.text2 else tones.text, 600) } }) { T(w.fate, 13.sp, color = if (w.mood == Mood.OK || dim) tones.text2 else w.mood.color()) }
-    Thick(w.left ?: 0, if (dim) tones.text3 else w.mood.color(), Modifier.padding(top = 7.dp), 6.dp)
-}
-
-/** 粗的额度条：剩多少画多少，没剩的是浅色的底。 */
-@Composable
-private fun Thick(left: Int, color: Color, modifier: Modifier = Modifier, high: Dp = 12.dp) {
-    val track = tones.track
-    val share by animateFloatAsState(left / 100f, spring(dampingRatio = .9f, stiffness = 90f), label = "bar")
-    Canvas(modifier.fillMaxWidth().height(high)) {
-        val r = CornerRadius(size.height / 2); val gap = size.height * .4f
-        val on = if (left <= 0) 0f else maxOf(size.height, size.width * share)
-        val from = if (on == 0f) 0f else on + gap
-        if (size.width - from > size.height * .5f) drawRoundRect(track, Offset(from, 0f), Size(size.width - from, size.height), r)
-        if (on > 0) drawRoundRect(color, Offset.Zero, Size(on, size.height), r)
-    }
 }

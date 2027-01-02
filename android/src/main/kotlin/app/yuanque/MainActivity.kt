@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -43,6 +44,8 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import app.yuanque.data.Snapshot
 import app.yuanque.data.Table
 import app.yuanque.pair.PairLink
+import app.yuanque.ui.Add
+import app.yuanque.ui.DeskPlace
 import app.yuanque.ui.Home
 import app.yuanque.ui.Linking
 import app.yuanque.ui.LockPage
@@ -69,6 +72,8 @@ import kotlinx.datetime.toLocalDateTime
 
 class MainActivity : ComponentActivity() {
     private val asked = mutableStateOf<NavKey?>(null)
+    /** 长按图标点了“刷新”的时刻。 */
+    private val nudged = mutableLongStateOf(0)
     private val blocked = mutableStateOf(false)
     /** 系统会为了省电推迟后台的事。 */
     private val napping = mutableStateOf(false)
@@ -124,7 +129,7 @@ class MainActivity : ComponentActivity() {
                         // 从二维码、通知或小组件点进来的，一打开就在那一页，不先闪一下首页
                         val first = remember { asked.value.also { asked.value = null } }
                         val stack = rememberNavBackStack(*listOfNotNull(Home, first.takeIf { it != Home }).toTypedArray())
-                        Shell(remember(s, now, blocked.value, napping.value, secure.value) { Scene(s, maker, now, version, blocked.value, tongue, napping.value, app.visits::all, secure = secure.value) }, model, stack)
+                        Shell(remember(s, now, blocked.value, napping.value, secure.value) { Scene(s, maker, now, version, blocked.value, tongue, napping.value, app.visits::all, secure = secure.value) }, model, stack, nudge = nudged.longValue)
                         LaunchedEffect(asked.value) {
                             val key = asked.value ?: return@LaunchedEffect
                             asked.value = null
@@ -222,11 +227,22 @@ class MainActivity : ComponentActivity() {
     private fun open(intent: Intent) {
         val link = intent.dataString?.let(PairLink::parse)
         val account = intent.getStringExtra(ACCOUNT)
-        asked.value = if (link != null) Linking(link.code, link.name, link.at, true, link.print) else if (account != null) OneAccount(account) else return
+        asked.value = when {
+            link != null -> Linking(link.code, link.name, link.at, true, link.print)
+            account != null -> OneAccount(account)
+            intent.action == REFRESH -> Home.also { nudged.longValue = Clock.System.now().toEpochMilliseconds() }
+            intent.action == ADD -> Add
+            intent.action == DESK -> DeskPlace
+            else -> return
+        }
     }
 
     companion object {
         const val ACCOUNT = "account"
+        /** 长按图标出来的几样。 */
+        const val REFRESH = "app.yuanque.REFRESH"
+        const val ADD = "app.yuanque.ADD"
+        const val DESK = "app.yuanque.DESK"
 
         fun intent(context: Context, account: String? = null): Intent =
             Intent(context, MainActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK).also { if (account != null) it.putExtra(ACCOUNT, account) }

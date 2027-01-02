@@ -1,27 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 添加小组件时看到的样子。安卓 15 起用真的排版代替，见 Widgets.kt 的 providePreview；这里只画形状，不写数字 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="330dp" android:height="330dp" android:viewportWidth="330" android:viewportHeight="330">
-    <path android:fillColor="@color/wall_card" android:pathData="M26,0h278a26,26 0 0 1 26,26v278a26,26 0 0 1 -26,26h-278a26,26 0 0 1 -26,-26v-278a26,26 0 0 1 26,-26z" />
-    <path android:fillColor="@color/wall_track" android:pathData="M20,22h88a4,4 0 0 1 4,4v0a4,4 0 0 1 -4,4h-88a4,4 0 0 1 -4,-4v-0a4,4 0 0 1 4,-4z" />
-    <path android:fillColor="@color/wall_text" android:pathData="M23,40h128a7,7 0 0 1 7,7v0a7,7 0 0 1 -7,7h-128a7,7 0 0 1 -7,-7v-0a7,7 0 0 1 7,-7z" />
-    <path android:strokeColor="@color/wall_track" android:strokeWidth="4" android:pathData="M36,93a15,15 0 1 1 -0.01,0z" />
-    <path android:strokeColor="@color/wall_caution" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M36,93A15,15 0 0 1 49.57,101.61" />
-    <path android:fillColor="@color/wall_text" android:pathData="M70,98h84a4,4 0 0 1 4,4v0a4,4 0 0 1 -4,4h-84a4,4 0 0 1 -4,-4v-0a4,4 0 0 1 4,-4z" />
-    <path android:fillColor="@color/wall_track" android:pathData="M69,113h58.39999999999999a3,3 0 0 1 3,3v0a3,3 0 0 1 -3,3h-58.39999999999999a3,3 0 0 1 -3,-3v-0a3,3 0 0 1 3,-3z" />
-    <path android:fillColor="@color/wall_text" android:pathData="M281,103h28a5,5 0 0 1 5,5v0a5,5 0 0 1 -5,5h-28a5,5 0 0 1 -5,-5v-0a5,5 0 0 1 5,-5z" />
-    <path android:strokeColor="@color/wall_track" android:strokeWidth="4" android:pathData="M36,149a15,15 0 1 1 -0.01,0z" />
-    <path android:strokeColor="@color/wall_accent" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M36,149A15,15 0 1 1 24.44,173.56" />
-    <path android:fillColor="@color/wall_text" android:pathData="M70,154h56a4,4 0 0 1 4,4v0a4,4 0 0 1 -4,4h-56a4,4 0 0 1 -4,-4v-0a4,4 0 0 1 4,-4z" />
-    <path android:fillColor="@color/wall_track" android:pathData="M69,169h38.8a3,3 0 0 1 3,3v0a3,3 0 0 1 -3,3h-38.8a3,3 0 0 1 -3,-3v-0a3,3 0 0 1 3,-3z" />
-    <path android:fillColor="@color/wall_text" android:pathData="M281,159h28a5,5 0 0 1 5,5v0a5,5 0 0 1 -5,5h-28a5,5 0 0 1 -5,-5v-0a5,5 0 0 1 5,-5z" />
-    <path android:strokeColor="@color/wall_track" android:strokeWidth="4" android:pathData="M36,205a15,15 0 1 1 -0.01,0z" />
-    <path android:strokeColor="@color/wall_accent" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M36,205A15,15 0 0 1 44.04,232.66" />
-    <path android:fillColor="@color/wall_text" android:pathData="M70,210h40a4,4 0 0 1 4,4v0a4,4 0 0 1 -4,4h-40a4,4 0 0 1 -4,-4v-0a4,4 0 0 1 4,-4z" />
-    <path android:fillColor="@color/wall_track" android:pathData="M69,225h27.599999999999994a3,3 0 0 1 3,3v0a3,3 0 0 1 -3,3h-27.599999999999994a3,3 0 0 1 -3,-3v-0a3,3 0 0 1 3,-3z" />
-    <path android:fillColor="@color/wall_text" android:pathData="M281,215h28a5,5 0 0 1 5,5v0a5,5 0 0 1 -5,5h-28a5,5 0 0 1 -5,-5v-0a5,5 0 0 1 5,-5z" />
-    <path android:strokeColor="@color/wall_track" android:strokeWidth="4" android:pathData="M36,261a15,15 0 1 1 -0.01,0z" />
-    <path android:strokeColor="@color/wall_accent" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M36,261A15,15 0 1 1 24.44,266.44" />
-    <path android:fillColor="@color/wall_text" android:pathData="M70,266h68a4,4 0 0 1 4,4v0a4,4 0 0 1 -4,4h-68a4,4 0 0 1 -4,-4v-0a4,4 0 0 1 4,-4z" />
-    <path android:fillColor="@color/wall_track" android:pathData="M69,281h47.199999999999996a3,3 0 0 1 3,3v0a3,3 0 0 1 -3,3h-47.199999999999996a3,3 0 0 1 -3,-3v-0a3,3 0 0 1 3,-3z" />
-    <path android:fillColor="@color/wall_text" android:pathData="M281,271h28a5,5 0 0 1 5,5v0a5,5 0 0 1 -5,5h-28a5,5 0 0 1 -5,-5v-0a5,5 0 0 1 5,-5z" />
+    <path android:fillColor="@color/wall_page" android:pathData="M26,0h278a26,26 0 0 1 26,26v278a26,26 0 0 1 -26,26h-278a26,26 0 0 1 -26,-26v-278a26,26 0 0 1 26,-26z" />
+    <path android:fillColor="@color/wall_notice" android:pathData="M26,8h278a18,18 0 0 1 18,18v30a18,18 0 0 1 -18,18h-278a18,18 0 0 1 -18,-18v-30a18,18 0 0 1 18,-18z" />
+    <path android:fillColor="@color/wall_text" android:pathData="M30,24h138a6,6 0 0 1 6,6v0a6,6 0 0 1 -6,6h-138a6,6 0 0 1 -6,-6v-0a6,6 0 0 1 6,-6z" />
+    <path android:fillColor="@color/wall_track" android:pathData="M27.5,48h193a3.5,3.5 0 0 1 3.5,3.5v0a3.5,3.5 0 0 1 -3.5,3.5h-193a3.5,3.5 0 0 1 -3.5,-3.5v-0a3.5,3.5 0 0 1 3.5,-3.5z" />
+    <path android:fillColor="@color/wall_notice" android:pathData="M26,82h278a18,18 0 0 1 18,18v10a18,18 0 0 1 -18,18h-278a18,18 0 0 1 -18,-18v-10a18,18 0 0 1 18,-18z" />
+    <path android:strokeColor="@color/wall_track" android:strokeWidth="3.5" android:pathData="M36,92a13,13 0 1 1 -0.01,0z" />
+    <path android:strokeColor="@color/wall_caution" android:strokeWidth="3.5" android:strokeLineCap="round" android:pathData="M36,92A13,13 0 0 1 44.29,115.02" />
+    <path android:fillColor="@color/wall_text" android:pathData="M66,95h80a4,4 0 0 1 4,4v0a4,4 0 0 1 -4,4h-80a4,4 0 0 1 -4,-4v-0a4,4 0 0 1 4,-4z" />
+    <path android:fillColor="@color/wall_track" android:pathData="M65,110h55.6a3,3 0 0 1 3,3v0a3,3 0 0 1 -3,3h-55.6a3,3 0 0 1 -3,-3v-0a3,3 0 0 1 3,-3z" />
+    <path android:fillColor="@color/wall_text" android:pathData="M281.5,99h23a5.5,5.5 0 0 1 5.5,5.5v0a5.5,5.5 0 0 1 -5.5,5.5h-23a5.5,5.5 0 0 1 -5.5,-5.5v-0a5.5,5.5 0 0 1 5.5,-5.5z" />
+    <path android:fillColor="@color/wall_card" android:pathData="M26,133h278a18,18 0 0 1 18,18v10a18,18 0 0 1 -18,18h-278a18,18 0 0 1 -18,-18v-10a18,18 0 0 1 18,-18z" />
+    <path android:strokeColor="@color/wall_track" android:strokeWidth="3.5" android:pathData="M36,143a13,13 0 1 1 -0.01,0z" />
+    <path android:strokeColor="@color/wall_accent" android:strokeWidth="3.5" android:strokeLineCap="round" android:pathData="M36,143A13,13 0 1 1 24.24,161.54" />
+    <path android:fillColor="@color/wall_text" android:pathData="M66,146h52a4,4 0 0 1 4,4v0a4,4 0 0 1 -4,4h-52a4,4 0 0 1 -4,-4v-0a4,4 0 0 1 4,-4z" />
+    <path android:fillColor="@color/wall_track" android:pathData="M65,161h36a3,3 0 0 1 3,3v0a3,3 0 0 1 -3,3h-36a3,3 0 0 1 -3,-3v-0a3,3 0 0 1 3,-3z" />
+    <path android:fillColor="@color/wall_text" android:pathData="M281.5,150h23a5.5,5.5 0 0 1 5.5,5.5v0a5.5,5.5 0 0 1 -5.5,5.5h-23a5.5,5.5 0 0 1 -5.5,-5.5v-0a5.5,5.5 0 0 1 5.5,-5.5z" />
+    <path android:fillColor="@color/wall_card" android:pathData="M26,184h278a18,18 0 0 1 18,18v10a18,18 0 0 1 -18,18h-278a18,18 0 0 1 -18,-18v-10a18,18 0 0 1 18,-18z" />
+    <path android:strokeColor="@color/wall_track" android:strokeWidth="3.5" android:pathData="M36,194a13,13 0 1 1 -0.01,0z" />
+    <path android:strokeColor="@color/wall_accent" android:strokeWidth="3.5" android:strokeLineCap="round" android:pathData="M36,194A13,13 0 1 1 23.23,209.44" />
+    <path android:fillColor="@color/wall_text" android:pathData="M66,197h68a4,4 0 0 1 4,4v0a4,4 0 0 1 -4,4h-68a4,4 0 0 1 -4,-4v-0a4,4 0 0 1 4,-4z" />
+    <path android:fillColor="@color/wall_track" android:pathData="M65,212h47.2a3,3 0 0 1 3,3v0a3,3 0 0 1 -3,3h-47.2a3,3 0 0 1 -3,-3v-0a3,3 0 0 1 3,-3z" />
+    <path android:fillColor="@color/wall_text" android:pathData="M281.5,201h23a5.5,5.5 0 0 1 5.5,5.5v0a5.5,5.5 0 0 1 -5.5,5.5h-23a5.5,5.5 0 0 1 -5.5,-5.5v-0a5.5,5.5 0 0 1 5.5,-5.5z" />
+    <path android:fillColor="@color/wall_card" android:pathData="M26,235h278a18,18 0 0 1 18,18v10a18,18 0 0 1 -18,18h-278a18,18 0 0 1 -18,-18v-10a18,18 0 0 1 18,-18z" />
+    <path android:strokeColor="@color/wall_track" android:strokeWidth="3.5" android:pathData="M36,245a13,13 0 1 1 -0.01,0z" />
+    <path android:strokeColor="@color/wall_accent" android:strokeWidth="3.5" android:strokeLineCap="round" android:pathData="M36,245A13,13 0 0 1 36.00,271.00" />
+    <path android:fillColor="@color/wall_text" android:pathData="M66,248h42a4,4 0 0 1 4,4v0a4,4 0 0 1 -4,4h-42a4,4 0 0 1 -4,-4v-0a4,4 0 0 1 4,-4z" />
+    <path android:fillColor="@color/wall_track" android:pathData="M65,263h29a3,3 0 0 1 3,3v0a3,3 0 0 1 -3,3h-29a3,3 0 0 1 -3,-3v-0a3,3 0 0 1 3,-3z" />
+    <path android:fillColor="@color/wall_text" android:pathData="M281.5,252h23a5.5,5.5 0 0 1 5.5,5.5v0a5.5,5.5 0 0 1 -5.5,5.5h-23a5.5,5.5 0 0 1 -5.5,-5.5v-0a5.5,5.5 0 0 1 5.5,-5.5z" />
 </vector>

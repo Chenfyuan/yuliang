@@ -12,6 +12,7 @@ import app.yuanque.data.Snapshot
 import app.yuanque.data.Matter
 import app.yuanque.data.Newer
 import app.yuanque.data.Order
+import app.yuanque.data.Renewal
 import app.yuanque.data.Tier
 import app.yuanque.data.Urgent
 import app.yuanque.data.accountOf
@@ -23,6 +24,7 @@ import app.yuanque.ui.TrendLine
 import app.yuanque.words.A
 import app.yuanque.words.amount
 import app.yuanque.words.down
+import app.yuanque.words.inDays
 import app.yuanque.words.tight
 import app.yuanque.words.up
 import app.yuliang.words.Language
@@ -50,8 +52,10 @@ import app.yuliang.model.Trouble
 import app.yuliang.model.WindowKind
 import app.yuliang.parse.Region
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.daysUntil
 import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
 import kotlin.math.roundToInt
@@ -118,14 +122,11 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
         }.map { it.second }.let { all -> Order.of(all, s.settings.order) { it.id } }
         val (hidden, shown) = views.partition { it.id in s.settings.hidden }
         val line = Timeline.of(seen, now, zone)
-        // 手机屏幕窄，账户多时先画会断的那几条
         val lanes = Order.of(line.lanes, s.settings.order) { it.owner.key }
-        val picked = if (lanes.size <= LANES) lanes else lanes.filter { it.gaps.isNotEmpty() }.let { busy -> busy + lanes.filter { it !in busy }.take((LANES - busy.size).coerceAtLeast(0)) }.sortedBy { lanes.indexOf(it) }
         return Board(
             head = head(s, seen, shown, now).let { it.copy(first = it.first.tight(), second = it.second?.tight(), detail = it.detail.tight(), brief = it.brief.tight(), rough = it.rough.tight()) },
-            lanes = picked.map { lane(it, now) },
+            lanes = lanes.map { lane(it, now) },
             ticks = line.ticks.map { Mark(it.at.toFloat(), say.tick(it)) },
-            more = (lanes.size - picked.size).takeIf { it > 0 }?.let { say.count(A.LANES_MORE, it) },
             accounts = shown, hidden = hidden, notice = notice(s, seen, shown, now), sample = s.sample, read = read(s, seen, now),
         )
     }
@@ -364,7 +365,7 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
             origin = origin ?: say[A.FROM_PHONE_SHORT],
             trouble = trouble, keyed = s.keyed(a) != null, dead = s.keyed(a)?.dead == true, token = s.keyed(a) != null && Shelf.token(a.provider), login = s.keyed(a)?.signedAt != null, today = today,
             ending = s.keyed(a)?.ending(now)?.let { Notice(say[A.LOGIN_SOON, "name" to say.title(a)].tight(), say[A.LOGIN_SOON_NOTE, "when" to say.whenAt(it, now, zone)].tight()) },
-            read = seenAt?.let { say[A.READ_AT, "past" to clock(it, now)] }.orEmpty(),
+            read = seenAt?.let { say[A.READ_AT, "past" to clock(it, now)] }.orEmpty(), due = due(s, a, now),
             why = when (line.trouble) {
                 // 只是这一次没读到，数字还当真的，不吓人
                 null, Trouble.FAILED -> if (!faded) null else say[if (s.quiet(a, now) != null) A.WHY_QUIET else A.WHY_FAILED]
@@ -392,8 +393,8 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
         // 手机自己查的没有电脑名
         val title = line.troubleAt?.let { say.troubleThere(trouble, a, it) }
             // 以前查得到、现在说不对，就是不能用了
-            ?: (if (trouble == Trouble.BAD_KEY && seenAt != null) say[if (Shelf.login(a.provider)) A.LOGIN_DEAD else if (Shelf.token(a.provider)) A.DEAD_TOKEN else A.DEAD_KEY, "name" to say.title(a)] else say.troubleHere(trouble, a).tight())
-        return Notice(title, if (trouble == Trouble.OTHER_PROVIDER) say[W.TROUBLE_SWITCHED_DETAIL] else if (trouble == Trouble.BAD_KEY && line.troubleAt == null) say[if (Shelf.login(a.provider)) A.LOGIN_DEAD_NOTE else A.DEAD_NOTE] else seenAt?.let { say[W.TROUBLE_STALE_THERE, "past" to say.past(it, now, zone)] }.orEmpty())
+            ?: (if (trouble == Trouble.BAD_KEY && seenAt != null) say[if (Shelf.login(a.provider)) A.LOGIN_DEAD else if (Shelf.token(a.provider)) A.DEAD_TOKEN else A.DEAD_KEY, "name" to say.title(a)] else say.troubleHere(trouble, a)).tight()
+        return Notice(title, if (trouble == Trouble.OTHER_PROVIDER) say[W.TROUBLE_SWITCHED_DETAIL] else if (trouble == Trouble.BAD_KEY && line.troubleAt == null) say[if (Shelf.login(a.provider)) A.LOGIN_DEAD_NOTE else A.DEAD_NOTE] else seenAt?.let { say[if (line.troubleAt == null) W.TROUBLE_STALE_HERE else W.TROUBLE_STALE_THERE, "past" to say.past(it, now, zone)] }.orEmpty())
     }
 
     /** 名字下面那行，补充右边大数字没说的：另一个窗口还剩多少，今天还能用多少。 */
@@ -498,7 +499,7 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
     // ---- 账户页 ----
 
     /** [span] 是走势看哪一段，[past] 是连存档在内的全部走势，看 30 天时才要。 */
-    fun detail(s: Snapshot, id: String, now: Instant, span: Int = 0, past: List<Reading> = emptyList()): AccountDetail = shape(s, id, now, span, past).let { d -> accountOf(id)?.let(s::keyed)?.let { k -> d.copy(host = Shelf.host(k.tracked.provider, k.region, k.site), until = k.until?.let { say.day(it.toLocalDateTime(zone).date) }) } ?: d }
+    fun detail(s: Snapshot, id: String, now: Instant, span: Int = 0, past: List<Reading> = emptyList()): AccountDetail = shape(s, id, now, span, past).copy(renewal = renewal(s, id, now)).let { d -> accountOf(id)?.let(s::keyed)?.let { k -> d.copy(host = Shelf.host(k.tracked.provider, k.region, k.site), until = k.until?.let { say.day(it.toLocalDateTime(zone).date) }) } ?: d }
 
     private fun shape(s: Snapshot, id: String, now: Instant, span: Int, past: List<Reading>): AccountDetail {
         val all = s.overview(now)
@@ -520,6 +521,39 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
             spoken = if (points.isEmpty()) "" else say[W.TREND_SAID, "title" to title, "from" to Format.percent(points.first().left), "to" to Format.percent(points.last().left)],
             alerts = id !in s.settings.muted, shown = id !in s.settings.hidden, alertsAllowed = s.settings.alerts,
             watch = watchable(s, line, tool, now),
+        )
+    }
+
+    // ---- 套餐到期 ----
+
+    /** 1 月 28 日；不是今年的写上年份。 */
+    private fun date(day: LocalDate, today: LocalDate): String = if (day.year == today.year) say.day(day) else say.mid(A.DATE_YEAR, "year" to day.year, "day" to say.day(day))
+
+    /** 快到了才在卡片上写一句。 */
+    private fun due(s: Snapshot, a: Account, now: Instant): String? {
+        val r = s.settings.renewals[a.key]?.takeIf { !s.sample } ?: return null
+        val today = now.toLocalDateTime(zone).date
+        if (!r.near(today)) return null
+        return say[if (r.every == Renewal.Every.ONCE) A.RENEW_SOON_ONCE else A.RENEW_SOON_AUTO, "when" to say.inDays(today.daysUntil(r.next(today)))]
+    }
+
+    private fun renewal(s: Snapshot, id: String, now: Instant): RenewalView {
+        val r = s.settings.renewals[id] ?: return RenewalView(line = say[A.RENEW_NONE])
+        val today = now.toLocalDateTime(zone).date
+        val next = r.next(today)
+        val over = next < today
+        val call = r.call(today)
+        val day = date(next, today)
+        return RenewalView(
+            r, when { over -> say[A.RENEW_LINE_OVER, "date" to day]; r.every == Renewal.Every.MONTH -> say[A.RENEW_LINE_MONTH, "date" to day]; r.every == Renewal.Every.YEAR -> say[A.RENEW_LINE_YEAR, "date" to day]; else -> day },
+            over || r.near(today), next, day,
+            when {
+                over -> say[A.RENEW_NOTE_OVER]
+                r.ahead == null -> say[A.RENEW_NOTE_SILENT]
+                call == null -> if (next == today) say[A.RENEW_NOTE_TODAY] else say[A.RENEW_NOTE_NEXT, "date" to day]
+                call < today -> say[A.RENEW_NOTE_NEXT, "date" to day]
+                else -> say[A.RENEW_NOTE_CALL, "date" to day, "call" to date(call, today)]
+            },
         )
     }
 
@@ -791,8 +825,6 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
 
         /** 桌边画面下面最多排几个账户。 */
         private const val DESK = 4
-        /** 时间线最多画几条，再多就要滚半屏才看得到账户。 */
-        private const val LANES = 5
         /** 联网记录最多列几条。 */
         private const val RECENT = 60
     }

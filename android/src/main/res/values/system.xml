@@ -2,6 +2,8 @@
 <resources>
     <!-- 桌面图标、小组件列表和快捷设置，由系统直接拿去显示 -->
     <string name="app_name">Yuanque</string>
+    <string name="widget_cards">Quota cards</string>
+    <string name="widget_cards_note">The cards from the home page, with the most urgent one on top</string>
     <string name="widget_one">One account</string>
     <string name="widget_one_note">How long it lasts, and what to use next</string>
     <string name="widget_ahead">Next 6 hours</string>

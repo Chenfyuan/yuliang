@@ -15,6 +15,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import app.yuanque.data.Slip
 import app.yuanque.data.Snapshot
+import app.yuanque.ui.Renewing
 import app.yuanque.ui.Restoring
 import app.yuanque.ui.BackingUp
 import app.yuanque.ui.Sorting
@@ -149,6 +150,14 @@ object Previews {
             "front5" -> Triple(Fakes.front5, 0, emptyList())
             "front10" -> Triple(Fakes.front10, 0, emptyList())
             "frontHard" -> Triple(Fakes.frontHard, 0, emptyList())
+            "frontDue" -> Triple(Fakes.frontDue, 0, emptyList())
+            "renew" -> Triple(Fakes.frontDue, 0, listOf(Renewing("COPILOT/")))
+            "renewOver" -> Triple(Fakes.frontDue, 0, listOf(Renewing("GLM/")))
+            "renewFar" -> Triple(Fakes.frontDue, 0, listOf(Renewing("DEEPSEEK/")))
+            "renewNone" -> Triple(Fakes.frontDue, 0, listOf(Renewing("OPENROUTER/")))
+            "dueAccount" -> Triple(Fakes.frontDue, 0, listOf(OneAccount("COPILOT/")))
+            "maxAccount" -> Triple(Fakes.frontDue, 0, listOf(OneAccount("MINIMAX/")))
+            "glmAccount" -> Triple(Fakes.front10, 0, listOf(OneAccount("GLM/")))
             "frontVeil" -> Triple(Fakes.frontVeil, 0, emptyList())
             else -> at()
         }

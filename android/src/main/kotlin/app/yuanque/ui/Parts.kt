@@ -63,7 +63,7 @@ import app.yuanque.words.say
 import app.yuliang.words.W
 
 /** 卡片圆角。分组列表里相邻的角小，两头的角大。 */
-private val Round = 20.dp
+internal val Round = 26.dp
 private val Tight = 5.dp
 
 fun styleOf(size: TextUnit, color: Color, weight: Int = 400, align: TextAlign = TextAlign.Start, line: Float = 1.4f) =
@@ -188,9 +188,9 @@ fun GroupTitle(text: String, top: Dp = 18.dp) = T(text, 14.sp, Modifier.padding(
 fun GroupNote(text: String) = T(text, 13.sp, Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp), tones.text2, line = 1.45f)
 
 @Composable
-fun Hero(first: String, second: String?, detail: String, modifier: Modifier = Modifier, aside: Dp = 0.dp) = Column(modifier.padding(start = 4.dp, end = 4.dp, bottom = 18.dp)) {
+fun Hero(first: String, second: String?, detail: String) = Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 18.dp)) {
     Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
-        T(first, 32.sp, Modifier.padding(end = aside), weight = 500, line = 1.22f)
+        T(first, 32.sp, weight = 500, line = 1.22f)
         if (second != null) T(second, 32.sp, weight = 500, line = 1.22f)
     }
     T(detail, 16.sp, Modifier.padding(top = 8.dp), tones.text2)
@@ -271,4 +271,4 @@ fun Segments(names: List<String>, on: Int, modifier: Modifier = Modifier, onPick
 fun Modifier.clickNamed(name: String, onClick: () -> Unit): Modifier = clip(CircleShape).clickable(onClickLabel = name, role = Role.Button, onClick = onClick).semantics { contentDescription = name }
 
 /** 换行只在逗号、句号和空格那里换，不把“重置”拆成两行。 */
-fun String.byClause(): String = buildString { this@byClause.forEachIndexed { i, c -> if (i > 0 && c != ' ' && this@byClause[i - 1] !in " ，。") append('\u2060'); append(c) } }
+fun String.byClause(): String = buildString { this@byClause.forEachIndexed { i, c -> if (i > 0 && c != ' ' && this@byClause[i - 1] !in " ，。的") append('\u2060'); append(c) } }
