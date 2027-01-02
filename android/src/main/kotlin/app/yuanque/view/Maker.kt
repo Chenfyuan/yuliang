@@ -375,6 +375,7 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
                 Trouble.TOO_OLD -> say[A.WHY_OLD]
                 Trouble.NO_PLAN -> say[A.WHY_NO_PLAN]
             },
+            spark = if (money.isEmpty() || faded) emptyList() else spark(s, a, now),
         )
     }
 
@@ -480,8 +481,19 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
         lane.stretches.map { s ->
             Stretch(s.from.toFloat(), s.to.toFloat(), when (s.kind) { StretchKind.FREE -> Stretch.Kind.FREE; StretchKind.TIGHT -> Stretch.Kind.TIGHT; StretchKind.GONE -> Stretch.Kind.GONE })
         },
-        say.lane(lane, now, zone),
+        say.lane(lane, now, zone), lane.owner.key,
     )
+
+    /** 余额最近 7 天怎么变的。记了不到一天、没几个数字的不画。 */
+    private fun spark(s: Snapshot, a: Account, now: Instant): List<Pair<Float, Float>> {
+        if (s.burn(a, now) == null) return emptyList()
+        val from = now - WEEK
+        val all = s.ledger.readings(a, WindowKind.BALANCE).filter { it.balance != null && it.observedAt <= now }.sortedBy { it.observedAt }
+        val recent = listOfNotNull(all.lastOrNull { it.observedAt < from }?.copy(observedAt = from)) + all.filter { it.observedAt >= from }
+        val top = recent.maxOfOrNull { it.balance!! } ?: 0.0
+        if (recent.size < 3 || top <= 0) return emptyList()
+        return recent.map { ((it.observedAt - from) / WEEK).toFloat() to (it.balance!! / top * 100).toFloat().coerceAtLeast(0f) } + (1f to (recent.last().balance!! / top * 100).toFloat().coerceAtLeast(0f))
+    }
 
     // ---- 账户页 ----
 

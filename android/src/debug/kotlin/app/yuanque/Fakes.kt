@@ -137,6 +137,45 @@ object Fakes {
         Snapshot.of(Settings(keys = mine), mapOf(Snapshot.PHONE to book))
     }
 
+    /** 首页卡片要看的几种：只有一家、五家、十家，还有各种不顺的。 */
+    private fun pile(vararg accounts: Triple<Provider, String?, List<Reading>>, bad: Map<Provider, Trouble> = emptyMap(), edit: (Settings) -> Settings = { it }): Snapshot {
+        val book = Book()
+        val mine = accounts.map { (p, name, readings) ->
+            val t = Tracked("pile$p${name.orEmpty()}", p, name, trouble = bad[p]).also { book.put(it); book.record(it.id, readings) }
+            KeyAccount(t, tier = if (p == Provider.COPILOT) Tier.PRO else null, refused = if (bad[p] == Trouble.BAD_KEY) 2 else 0)
+        }
+        val purse = mine.fold(Purse()) { purse, k -> book.data.readings.filter { it.account == k.tracked.id && it.balance != null }.map { it.of(k.tracked.provider) }.sortedBy { it.observedAt }.zipWithNext().fold(purse) { p, (a, b) -> p.note(k.tracked.id, listOf(a), listOf(b), zone) } }
+        return Snapshot.of(edit(Settings(keys = mine)), mapOf(Snapshot.PHONE to book), purse = purse)
+    }
+    private fun cash(p: Provider, unit: String, vararg points: Pair<Int, Double>) = points.map { (h, left) -> Reading(p, WindowKind.BALANCE, now - h.hours - 1.minutes, Source.OFFICIAL_API, balance = left, unit = unit) }
+    private val minimax = Triple(Provider.MINIMAX, null as String?, listOf(8.0 to 150, 21.0 to 110, 34.0 to 60, 52.0 to 25, 61.0 to 1).map { (used, ago) -> one(Provider.MINIMAX, WindowKind.FIVE_HOUR, used, 130.minutes, ago.minutes) } + one(Provider.MINIMAX, WindowKind.WEEK, 24.0, 90.hours, 17.hours) + one(Provider.MINIMAX, WindowKind.WEEK, 32.0, 90.hours))
+    private fun glm(name: String? = null, used: Double = 31.0) = Triple(Provider.GLM, name, listOf(one(Provider.GLM, WindowKind.FIVE_HOUR, 12.0, 150.minutes), one(Provider.GLM, WindowKind.WEEK, used - 6, 90.hours, 17.hours), one(Provider.GLM, WindowKind.WEEK, used, 90.hours)))
+    private val copilot = Triple(Provider.COPILOT, null as String?, listOf(380.0 to 17.hours, 412.0 to 1.minutes).map { (used, ago) -> one(Provider.COPILOT, WindowKind.MONTH, 0.0, 30.days, ago).copy(usedPercent = null, used = used, limit = 1500.0, unit = "credits") })
+    private val deepseek = Triple(Provider.DEEPSEEK, null as String?, cash(Provider.DEEPSEEK, "CNY", 168 to 51.2, 140 to 48.9, 120 to 47.0, 96 to 44.1, 70 to 42.6, 48 to 40.2, 24 to 38.5, 5 to 37.4, 0 to 36.8))
+    private val router = Triple(Provider.OPENROUTER, null as String?, cash(Provider.OPENROUTER, "USD", 150 to 30.0, 100 to 24.1, 52 to 11.0, 20 to 5.2, 0 to 3.1))
+    private val kimi = Triple(Provider.KIMI_CODE, null as String?, listOf(one(Provider.KIMI_CODE, WindowKind.FIVE_HOUR, 25.0, 190.minutes), one(Provider.KIMI_CODE, WindowKind.MONTH, 48.0, 20.days, 20.hours), one(Provider.KIMI_CODE, WindowKind.MONTH, 50.0, 20.days)))
+    val front1: Snapshot = pile(minimax)
+    val front1calm: Snapshot = pile(glm())
+    val front1money: Snapshot = pile(deepseek)
+    val front5: Snapshot = pile(minimax, glm(), copilot, deepseek, router)
+    val front4: Snapshot = pile(glm(), kimi, copilot, deepseek)
+    private val ten = arrayOf(
+        minimax, glm(), kimi, copilot, deepseek, router,
+        Triple(Provider.MIMO, null as String?, listOf(13.0 to 140, 15.0 to 0).map { (used, ago) -> one(Provider.MIMO, WindowKind.MONTH, 0.0, 263.days, ago.hours + 1.minutes).copy(usedPercent = null, used = used * 1e5, limit = 1e7, unit = "credits") }),
+        Triple(Provider.OLLAMA, null as String?, listOf(one(Provider.OLLAMA, WindowKind.MONTH, 100.0, 9.days))),
+        Triple(Provider.MOONSHOT, null as String?, cash(Provider.MOONSHOT, "CNY", 160 to 120.0, 90 to 118.2, 40 to 116.4, 0 to 115.9)),
+        Triple(Provider.SILICONFLOW, null as String?, cash(Provider.SILICONFLOW, "USD", 30 to 9.2, 5 to 8.4)),
+    )
+    val front10: Snapshot = pile(*ten, bad = mapOf(Provider.SILICONFLOW to Trouble.BAD_KEY))
+    /** 名字很长、读不到、遮住余额、金额很长，都凑在一起。 */
+    val frontHard: Snapshot = pile(
+        minimax.copy(second = "公司给团队买的那一份"), glm(), glm("开源项目维护用的第二个账号", 96.0), copilot.copy(third = copilot.third.map { it.copy(observedAt = it.observedAt - 5.hours) }),
+        Triple(Provider.MOONSHOT, "公司中转", cash(Provider.MOONSHOT, "CNY", 120 to 128800.0, 60 to 126000.0, 0 to 123456.78)), deepseek, Triple(Provider.DEEPINFRA, null as String?, emptyList()),
+        Triple(Provider.SILICONFLOW, null as String?, cash(Provider.SILICONFLOW, "USD", 30 to 9.2, 5 to 8.4)),
+        bad = mapOf(Provider.SILICONFLOW to Trouble.BAD_KEY, Provider.COPILOT to Trouble.FAILED),
+    )
+    val frontVeil: Snapshot = front5.with(front5.settings.copy(veil = true))
+
     val calls: List<Pair<Snapshot, Call>> = listOf(
         home to Call.Line(Account(Provider.CLAUDE_CODE), WindowKind.FIVE_HOUR, now + 85.minutes),
         spent to Call.Spare(Account(Provider.KIMI_CODE), WindowKind.MONTH, 62, now + 50.hours),

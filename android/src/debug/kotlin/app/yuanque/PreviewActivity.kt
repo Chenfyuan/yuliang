@@ -142,6 +142,14 @@ object Previews {
             "out" -> Triple(Fakes.out, 0, emptyList())
             "many" -> Triple(Fakes.many, 0, emptyList())
             "money" -> Triple(Fakes.money, 0, emptyList())
+            "front1" -> Triple(Fakes.front1, 0, emptyList())
+            "front1calm" -> Triple(Fakes.front1calm, 0, emptyList())
+            "front1money" -> Triple(Fakes.front1money, 0, emptyList())
+            "front4" -> Triple(Fakes.front4, 0, emptyList())
+            "front5" -> Triple(Fakes.front5, 0, emptyList())
+            "front10" -> Triple(Fakes.front10, 0, emptyList())
+            "frontHard" -> Triple(Fakes.frontHard, 0, emptyList())
+            "frontVeil" -> Triple(Fakes.frontVeil, 0, emptyList())
             else -> at()
         }
     }

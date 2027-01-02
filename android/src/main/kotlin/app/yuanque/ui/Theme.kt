@@ -15,6 +15,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import app.yuanque.view.Mood
 
@@ -38,6 +39,9 @@ data class Tones(
     val caution: Color,
     val critical: Color,
     val notice: Color,
+    /** 都好好的那张大卡片、用完了的卡片的底色。 */
+    val calm: Color,
+    val alarm: Color,
     /** 用量图里两种工具的颜色，深浅色下都和底色分得开。 */
     val series: List<Color>,
 )
@@ -77,6 +81,8 @@ fun tonesOf(s: ColorScheme, dark: Boolean) = Tones(
     caution = if (dark) Color(0xFFFFB86E) else Color(0xFF8A5100),
     critical = if (dark) Color(0xFFFFB4AB) else Color(0xFFBA1A1A),
     notice = if (dark) Color(0xFF382A14) else Color(0xFFFFEFD6),
+    calm = lerp(if (dark) s.surfaceContainer else s.surfaceContainerLowest, s.primaryContainer, if (dark) .62f else .68f),
+    alarm = if (dark) Color(0xFF3B2220) else Color(0xFFFFE9E6),
     series = if (dark) listOf(Color(0xFF338CED), Color(0xFFE76624), Color(0xFF2FA084), Color(0xFFB07CE0)) else listOf(Color(0xFF257DE0), Color(0xFFF47230), Color(0xFF1E8E74), Color(0xFF9A5FD0)),
 )
 

@@ -64,7 +64,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun Page(insets: PaddingValues, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Box(modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(insets), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp), content = content)
+        Column(Modifier.widthIn(max = if (LocalFront.current > 0) 1000.dp else 600.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp), content = content)
     }
     // 往上滚的时候，字不和状态栏的时间、三个导航按钮叠在一起。手势导航没有按钮，不用挡
     val bar = Modifier.fillMaxWidth().background(tones.page.copy(alpha = .94f))
@@ -79,30 +79,35 @@ fun Page(insets: PaddingValues, modifier: Modifier = Modifier, content: @Composa
 fun OverviewPage(board: Board, insets: PaddingValues, onAccount: (String) -> Unit, onAdd: () -> Unit, onLeaveSample: () -> Unit, onBackground: (() -> Unit)? = null, onNoBackground: () -> Unit = {}, onRefresh: () -> Unit = {}, onOrder: () -> Unit = {}, newer: Newest? = null, onDesk: () -> Unit) = Page(insets) {
     Spacer(Modifier.height(14.dp))
     if (board.sample) SampleBar(onLeaveSample)
-    Box {
-        // 标题让出右上角的按钮
-        Hero(board.head.first, board.head.second, board.head.detail, aside = 48.dp)
-        if (board.accounts.any { it.main != null || it.money != null }) Box(Modifier.align(Alignment.TopEnd).size(44.dp).clickNamed(say(A.DESK_OPEN), onDesk), Alignment.Center) { Glyph(R.drawable.g_desk, tones.text2, 22.dp) }
-    }
-    if (board.notice != null) { NoticeCard(board.notice); Spacer(Modifier.height(12.dp)) }
-    if (board.lanes.isNotEmpty()) {
-        Card {
-            Ahead(board.lanes, board.ticks)
-            if (board.more != null) T(board.more, 13.sp, Modifier.padding(top = 8.dp), tones.text2)
+    val front = LocalFront.current
+    if (front == 1) GridFront(board, onAccount, onAdd, onRefresh, onOrder, onDesk)
+    else if (front == 2) StackFront(board, onAccount, onAdd, onRefresh, onOrder, onDesk)
+    else {
+        Box {
+            // 标题让出右上角的按钮
+            Hero(board.head.first, board.head.second, board.head.detail, aside = 48.dp)
+            if (board.accounts.any { it.main != null || it.money != null }) Box(Modifier.align(Alignment.TopEnd).size(44.dp).clickNamed(say(A.DESK_OPEN), onDesk), Alignment.Center) { Glyph(R.drawable.g_desk, tones.text2, 22.dp) }
         }
-        Spacer(Modifier.height(12.dp))
-    }
-    Group(
-        board.accounts.map { a -> @Composable { AccountRow(a) { onAccount(a.id) } } } +
-            @Composable { Entry(say(W.PAGE_ADD_ACCOUNT), lead = { Glyph(R.drawable.g_plus, tones.accent, 20.dp) }, onClick = onAdd) },
-    )
-    if (board.read.isNotEmpty() && !board.sample) Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.Center, Alignment.CenterVertically) {
-        T(board.read, 13.sp, color = tones.text2)
-        TextAct(say(W.BUTTON_REFRESH), onRefresh, size = 13.sp)
-        if (board.accounts.size > 1) TextAct(say(A.ORDER), onOrder, size = 13.sp)
+        if (board.notice != null) { NoticeCard(board.notice); Spacer(Modifier.height(12.dp)) }
+        if (board.lanes.isNotEmpty()) {
+            Card {
+                Ahead(board.lanes, board.ticks)
+                if (board.more != null) T(board.more, 13.sp, Modifier.padding(top = 8.dp), tones.text2)
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        Group(
+            board.accounts.map { a -> @Composable { AccountRow(a) { onAccount(a.id) } } } +
+                @Composable { Entry(say(W.PAGE_ADD_ACCOUNT), lead = { Glyph(R.drawable.g_plus, tones.accent, 20.dp) }, onClick = onAdd) },
+        )
+        if (board.read.isNotEmpty() && !board.sample) Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.Center, Alignment.CenterVertically) {
+            T(board.read, 13.sp, color = tones.text2)
+            TextAct(say(W.BUTTON_REFRESH), onRefresh, size = 13.sp)
+            if (board.accounts.size > 1) TextAct(say(A.ORDER), onOrder, size = 13.sp)
+        }
     }
     if (newer != null) {
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(if (front == 0) 4.dp else 10.dp))
         Card {
             T(say(A.NEWS_TITLE, "version" to newer.version), 16.sp, weight = 600)
             T(say(A.NEWS_MINE, "mine" to newer.mine), 14.sp, Modifier.padding(top = 4.dp), tones.text2)

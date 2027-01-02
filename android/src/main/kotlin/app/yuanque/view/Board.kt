@@ -90,6 +90,8 @@ data class AccountView(
     val read: String = "",
     /** 读不到的原因，只写几个字：Key 不能用了。好好的是空的。 */
     val why: String? = null,
+    /** 余额最近 7 天怎么变的，画在卡片里。记得还不够的是空的。 */
+    val spark: List<Pair<Float, Float>> = emptyList(),
 ) {
     val title: String get() = if (label == null) name else "$name · $label"
     val main: QuotaView? get() = quotas.firstOrNull()
@@ -141,7 +143,7 @@ data class Notice(val title: String, val body: String)
 
 /** 时间线里的一条，位置是 0 到 1。 */
 @Immutable
-data class Lane(val name: String, val stretches: List<Stretch>, val spoken: String)
+data class Lane(val name: String, val stretches: List<Stretch>, val spoken: String, /** 是哪个账户。 */ val id: String = "")
 
 @Immutable
 data class Stretch(val from: Float, val to: Float, val kind: Kind) {
