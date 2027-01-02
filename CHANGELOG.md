@@ -19,12 +19,15 @@ Versions up to 2.0.0 are trial builds from before the first public release, so t
 - **Linux:** the package now supports Ubuntu 22.04, Debian 12 and later. Notifications, the tray icon and light or dark mode follow your desktop.
 - **Android:** a complete redesign that doesn't need a computer. It opens on a list of services: pick one, get a key from its website, paste it, and the phone checks it on its own. It works with 21 services. Coding plans: GitHub Copilot, GLM, Kimi Code, MiniMax, Xiaomi MiMo, Ollama Cloud and NanoGPT. Balances: DeepSeek, OpenRouter, the Kimi API, SiliconFlow (international), StepFun, PPIO, Novita AI, Vercel AI Gateway, DeepInfra, Kilo and Poe. Also relay sites built on New API, APIYI and Firecrawl. You can search the list, and each page shows the exact address your key is sent to.
 - **Android:** for prepaid balances, see how long they'll last at the pace of the last 7 days, and how much you've spent.
+- **Android:** the overview is now made of cards. The most urgent account gets a full row, with when it runs out and what to use meanwhile. Every other account has a card of its own that shows what's left, and the whole card changes color when it's running out. Hold a card to drag it somewhere else. Tablets fit several in a row.
 - **Android:** the overview leads with the most urgent thing: what runs out within a day, when, and what to use meanwhile. It says you're fine only when nothing is.
 - **Android:** a desk display. Stand your phone on its charger and it shows when you'll run out in large type. You can also set it as the system screen saver. To protect the screen, it shifts a little every minute and dims at night.
 - **Android:** paste a key and Yuanque tells which service it's for. It works that out on your phone, without trying the key anywhere, and asks you when it isn't sure.
 - **Android:** Kilo signs in on its own website, no key needed. The page opens in your browser and asks for one permission, to read your balance. A sign-in lasts up to 90 days, and you're told before it ends.
 - **Android:** trends for 12 hours, 7 days and 30 days, and an export to a spreadsheet file with no keys in it.
-- **Android:** put your accounts in the order you like. Widgets, the timeline and the desk display follow it.
+- **Android:** put your accounts in the order you like. Widgets and the desk display follow it.
+- **Android:** a reminder before a plan renews, so you don't forget to cancel. You enter the date yourself, choose monthly or yearly renewal, and say how many days ahead to be told. It stays on your phone.
+- **Android:** hold the app icon to refresh, add an account or open the desk display. With the fingerprint lock on, you still unlock first.
 - **Android:** move to a new phone without entering every key again: set a password, export an encrypted backup, and restore it there. Yuanque doesn't keep the password, so the backup can't be opened without it.
 - **Android:** you can ask for your fingerprint to open Yuanque, and hide balances. With the lock on, amounts in widgets, notifications and the screen saver are hidden too.
 - **Android:** the overview tells you when a new version is out. It checks the version number on GitHub once a day, sends no data, and can be turned off.
@@ -33,7 +36,7 @@ Versions up to 2.0.0 are trial builds from before the first public release, so t
 - **Android:** a network log shows when Yuanque connected to which address and whether it worked. It stays on your phone for 7 days, never includes keys, and can be cleared.
 - **Android:** you get one alert when a key stops working. You can also allow background refresh with one tap, so checks keep running when your phone saves battery. It's optional.
 - **Android:** Claude Code and Codex don't let other apps check limits from a phone. Their pages explain why and open the official usage page.
-- **Android:** three new home screen widgets: one account, the next 6 hours, and all accounts. They can show time left, percent left, or what you can use today, with the time the numbers were read and the reason when they can't be. There's a Quick Settings tile too.
+- **Android:** four home screen widgets that look like the cards in the app: quota cards, one account, the next 6 hours, and all accounts. They can show time left, percent left, or what you can use today, with the time the numbers were read and the reason when they can't be. There's a Quick Settings tile too.
 - **Android:** when you're running low, tap Watch until reset and the countdown stays in your notifications. On Android 16 and later it's also on the lock screen and in the status bar.
 - **Mac:** a new native app. The ring in the menu bar shows how long you have left, and a click lists every tool. The window has an overview, your usage and a trend for each account, and there are desktop widgets in three sizes.
 - **iPhone:** see your quota in the app, in widgets, on the Lock Screen and in Control Center. Watch until reset counts down on the Lock Screen and in the Dynamic Island. Without an Apple developer account it only runs in the simulator on a Mac for now, and it hasn't been tried on a real iPhone.

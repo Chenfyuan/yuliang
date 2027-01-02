@@ -133,7 +133,7 @@ private fun Star(board: Board, a: AccountView?, modifier: Modifier, onClick: (()
     Plate(a.star(), modifier, onClick, a?.let { say(A.OPEN_ACCOUNT, "name" to it.title) }, 20.dp) {
         if (a != null) {
             Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
                     T(a.title, 17.sp, weight = 600, line = 1.3f, maxLines = 2)
                     T(if (a.money != null) "${a.note} ${a.money}" else a.quotas.joinToString(if (LocalWording.current.language == Language.ZH) "，" else ", ") { "${it.title} ${it.percent}" }, 14.sp, color = tones.text2)
                 }
