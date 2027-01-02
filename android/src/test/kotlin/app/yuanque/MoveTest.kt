@@ -36,6 +36,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -45,6 +46,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -98,6 +101,15 @@ class MoveTest {
     private fun why(block: () -> Unit): Sealed = assertThrows(SealedException::class.java) { block() }.why
 
     // ---- 加密备份 ----
+
+    /** 自己写的那几行，和系统自带的 PBKDF2 算出来一样；别的平台照功能清单里写的格式也能打开。 */
+    @Test fun keyIsStandard() {
+        val salt = ByteArray(16) { (it * 7).toByte() }
+        for ((word, rounds) in listOf("k7mq-2xwd-9rtp" to 1, "k7mq-2xwd-9rtp" to 4096, "中文也行的密码 é" to 777)) {
+            val spec = PBEKeySpec(word.toCharArray(), salt, rounds, 256)
+            assertArrayEquals(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded, Backup.key(word, salt, rounds).encoded)
+        }
+    }
 
     @Test fun toANewPhone(): Unit = runBlocking {
         val old = hub("old")

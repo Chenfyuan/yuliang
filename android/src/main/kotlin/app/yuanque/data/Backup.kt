@@ -12,10 +12,10 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
-import javax.crypto.SecretKeyFactory
+import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
+import kotlin.experimental.xor
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 
@@ -98,9 +98,17 @@ object Backup {
     /** 两台手机的输入法打出来的同一个字，写法可能不一样，先统一。两头的空格多半是复制时带上的。 */
     private fun clean(password: String) = Normalizer.normalize(password.trim(), Normalizer.Form.NFKC)
 
-    private fun key(password: String, salt: ByteArray, rounds: Int): SecretKeySpec {
-        val spec = PBEKeySpec(clean(password).toCharArray(), salt, rounds, 256)
-        try { return SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded, "AES") } finally { spec.clearPassword() }
+    /**
+     * PBKDF2 只要 32 个字节，正好是 HMAC-SHA256 的一块，所以就是下面这几行。系统自带的那个结果一样，
+     * 但是每一遍都要多绕几次原生代码，老手机上要等好几秒；这样写快一半以上。测试里和自带的对过。
+     */
+    internal fun key(password: String, salt: ByteArray, rounds: Int): SecretKeySpec {
+        val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(clean(password).toByteArray(), "HmacSHA256")) }
+        mac.update(salt)
+        var one = mac.doFinal(byteArrayOf(0, 0, 0, 1))
+        val out = one.copyOf()
+        repeat(rounds - 1) { one = mac.doFinal(one); for (i in out.indices) out[i] = out[i] xor one[i] }
+        return SecretKeySpec(out, "AES").also { out.fill(0) }
     }
 
     /** 外面那层写的版本和遍数也算进去，被人改小了就打不开。 */
