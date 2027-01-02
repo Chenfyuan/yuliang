@@ -101,7 +101,7 @@ fun RestorePage(haul: Haul, insets: PaddingValues, onPick: () -> Unit, onUnpack:
         (haul as? Haul.Failed)?.let { Spacer(Modifier.height(14.dp)); Told(lapse(words, it.why)) }
         return@Page
     }
-    Group(listOf({ Entry(name, lead = Lead(app.yuanque.R.drawable.g_page)) { TextAct(say(A.RESTORE_OTHER), onPick, size = 14.sp) } }))
+    Group(listOf({ Entry(name, lead = Lead(app.yuanque.R.drawable.g_page), below = Alignment.End) { TextAct(say(A.RESTORE_OTHER), onPick, size = 14.sp) } }))
     Spacer(Modifier.height(18.dp))
     Field(say(A.RESTORE_PASSWORD), password, { password = it }, "", KeyboardType.Password, secret = true)
     Spacer(Modifier.height(14.dp))

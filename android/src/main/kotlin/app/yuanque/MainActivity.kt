@@ -22,6 +22,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -111,8 +113,10 @@ class MainActivity : ComponentActivity() {
             val room = rememberSaveableStateHolder()
             CompositionLocalProvider(LocalWording provides say) {
                 YuanqueTheme(dark, s.settings.wallpaper) {
+                    // 在外面就先量好状态栏和导航栏有多高，验过以后页面一出来就在对的地方，不会先顶到边上再跳一下
+                    val bars = WindowInsets.safeDrawing
                     // 锁着时里面的页面整个不画，走到哪一页先记着，验过了再回来
-                    if (s.settings.lock && secure.value && !open) { LockPage { verify(say[A.LOCK_ASK], "") { app.gate.pass() } }; return@YuanqueTheme }
+                    if (s.settings.lock && secure.value && !open) { LockPage(bars) { verify(say[A.LOCK_ASK], "") { app.gate.pass() } }; return@YuanqueTheme }
                     room.SaveableStateProvider("in") {
                         val tick by clock()
                         // 数据一变也要重看时间：不然刚读到的数比上一次看的时间还新，会当成没有，刚加的账户要过半分钟才有数字

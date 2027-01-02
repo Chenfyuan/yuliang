@@ -6,8 +6,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -23,7 +25,7 @@ import app.yuanque.words.say
 
 /** 开了“打开要验指纹”，还没验过时看到的。一出来就请系统验一次，取消了再点按钮。这一页上没有任何账户的东西。 */
 @Composable
-fun LockPage(onOpen: () -> Unit) = Column(Modifier.fillMaxSize().background(tones.page), Arrangement.Center, Alignment.CenterHorizontally) {
+fun LockPage(bars: WindowInsets, onOpen: () -> Unit) = Column(Modifier.fillMaxSize().background(tones.page).windowInsetsPadding(bars), Arrangement.Center, Alignment.CenterHorizontally) {
     LaunchedEffect(Unit) { onOpen() }
     Logo(72.dp, dark = !tones.dark)
     Spacer(Modifier.height(24.dp))

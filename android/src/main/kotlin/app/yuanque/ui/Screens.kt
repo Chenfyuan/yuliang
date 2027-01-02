@@ -490,11 +490,15 @@ fun LogPage(l: LogView, insets: PaddingValues, onClear: () -> Unit) = Page(inset
 @Composable
 fun FirstPage(services: List<Service>, official: List<Official>, insets: PaddingValues, onKey: (String) -> Unit, onOfficial: (String) -> Unit, onPaste: (String) -> Unit, onRestore: () -> Unit, onSample: () -> Unit) = Page(insets) {
     Spacer(Modifier.height(28.dp))
-    Box(Modifier.padding(horizontal = 4.dp)) { Logo(56.dp, dark = !tones.dark) }
+    // 换手机来的放在最上面，不用翻过一整张服务列表去找
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Logo(56.dp, dark = !tones.dark)
+        Box(Modifier.weight(1f), Alignment.CenterEnd) { TextAct(say(A.RESTORE), onRestore, size = 15.sp) }
+    }
     Spacer(Modifier.height(20.dp))
     Hero(say(A.FIRST_TITLE_A), say(A.FIRST_TITLE_B), say(A.FIRST_DETAIL))
     ServiceList(services, official, onKey, onOfficial, onPaste)
-    Column(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) { TextAct(say(A.RESTORE), onRestore); TextAct(say(W.BUTTON_TRY_SAMPLE), onSample, color = tones.text2) }
+    Column(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) { TextAct(say(W.BUTTON_TRY_SAMPLE), onSample, color = tones.text2) }
 }
 
 @Composable
