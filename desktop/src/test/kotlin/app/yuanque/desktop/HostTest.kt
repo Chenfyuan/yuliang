@@ -129,7 +129,7 @@ class HostTest {
         assertEquals(engine.state.value.ledger.readings, again.state.value.ledger.readings)
     }
 
-    /** 手机先有的三家，电脑版一处也不能冒出来：不自动加、不列出来，问也不会去问。 */
+    /** 手机先有的那些服务，电脑版一处也不能冒出来：不自动加、不列出来，问也不会去问。 */
     @Test fun phoneOnlyServicesStayOut() {
         val before = listOf("CLAUDE_CODE", "CODEX", "GROK", "COPILOT", "KIRO", "MINIMAX", "MOONSHOT", "SILICONFLOW", "OPENROUTER", "DEEPSEEK")
         assertEquals(before, LISTED.map { it.name })
