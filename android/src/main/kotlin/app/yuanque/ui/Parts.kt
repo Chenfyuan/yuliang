@@ -186,9 +186,9 @@ fun GroupTitle(text: String, top: Dp = 18.dp) = T(text, 14.sp, Modifier.padding(
 fun GroupNote(text: String) = T(text, 13.sp, Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp), tones.text2, line = 1.45f)
 
 @Composable
-fun Hero(first: String, second: String?, detail: String, modifier: Modifier = Modifier) = Column(modifier.padding(start = 4.dp, end = 4.dp, bottom = 18.dp)) {
+fun Hero(first: String, second: String?, detail: String, modifier: Modifier = Modifier, aside: Dp = 0.dp) = Column(modifier.padding(start = 4.dp, end = 4.dp, bottom = 18.dp)) {
     Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
-        T(first, 32.sp, weight = 500, line = 1.22f)
+        T(first, 32.sp, Modifier.padding(end = aside), weight = 500, line = 1.22f)
         if (second != null) T(second, 32.sp, weight = 500, line = 1.22f)
     }
     T(detail, 16.sp, Modifier.padding(top = 8.dp), tones.text2)

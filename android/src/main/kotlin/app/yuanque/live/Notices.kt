@@ -62,7 +62,7 @@ object Notices {
         for (c in calls) NotificationManagerCompat.from(context).notify(tag(c), 0, note(context, s, c, say, now))
     }
 
-    private fun tag(c: Call) = c.account.key + " " + when (c) { is Call.Near -> c.alert.window; is Call.Line -> c.window; is Call.Spare -> "spare"; is Call.Today -> "today"; is Call.Money -> "money"; is Call.Dead -> "key" }
+    private fun tag(c: Call) = c.account.key + " " + when (c) { is Call.Near -> c.alert.window; is Call.Line -> c.window; is Call.Spare -> "spare"; is Call.Today -> "today"; is Call.Money -> "money"; is Call.Dead, is Call.Renew -> "key" }
 
     /** 换好了，那条就收起来。 */
     fun revived(context: Context, account: String) = NotificationManagerCompat.from(context).cancel("$account key", 0)

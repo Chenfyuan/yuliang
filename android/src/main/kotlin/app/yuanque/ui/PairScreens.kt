@@ -6,9 +6,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
-import androidx.annotation.DrawableRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.yuanque.R
+import app.yuanque.data.Guess
 import app.yuanque.data.Lan
 import app.yuanque.data.Shelf
 import app.yuanque.pair.PairLink
@@ -68,6 +70,7 @@ import app.yuanque.view.EndpointView
 import app.yuanque.view.Notice
 import app.yuanque.view.Service
 import app.yuanque.words.A
+import app.yuanque.words.LocalWording
 import app.yuanque.words.say
 import app.yuanque.words.tight
 import app.yuliang.words.W
@@ -170,12 +173,14 @@ fun Context.openSettings() = startActivity(Intent(Settings.ACTION_APPLICATION_DE
 
 /** 填 Key，分两步：去它的网页拿，回来粘贴。先查一次，查得到才存。[used] 是同一家已经有的名字，[picked] 和 [at] 是换 Key 时原来选的和原来的网址。 */
 @Composable
-fun KeyPage(s: Service, named: Boolean, used: List<String>, picked: Int, insets: PaddingValues, onOpen: (String) -> Unit, onSave: suspend (choice: Int, name: String, key: String, site: String) -> String?, onDone: () -> Unit, at: String = "") = Page(insets) {
+fun KeyPage(s: Service, named: Boolean, used: List<String>, picked: Int, insets: PaddingValues, onOpen: (String) -> Unit, onSave: suspend (choice: Int, name: String, key: String, site: String) -> String?, onDone: () -> Unit, at: String = "", carried: String = "") = Page(insets) {
     var site by rememberSaveable { mutableStateOf(at) }
     var choice by rememberSaveable { mutableIntStateOf(picked) }
     var name by rememberSaveable { mutableStateOf("") }
     // 不存进页面状态：Key 只在内存里留到存好为止
-    var key by remember { mutableStateOf("") }
+    var key by remember { mutableStateOf(carried) }
+    // 看着像别家的 Key，提醒过一次的就不再拦
+    var warned by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -184,9 +189,12 @@ fun KeyPage(s: Service, named: Boolean, used: List<String>, picked: Int, insets:
     val taken = say(W.ACCOUNT_NAME_TAKEN, "name" to name.trim())
     val nothing = say(A.KEY_PASTE_EMPTY)
     val unnamed = say(W.ACCOUNT_NAME_NEEDED)
+    val words = LocalWording.current
     fun save() {
         problem = if (named && name.isBlank()) unnamed else if (named && name.trim().length > 12) long else if (named && name.trim() in used) taken else null
         if (problem != null) return
+        val other = if (s.own) null else Guess.of(key)?.takeIf { it.sure || it.other != null }?.let { g -> g.other ?: words.name(g.some.first()).takeIf { g.some.first().name != s.id } }
+        if (other != null && warned != key) { warned = key; problem = words[A.GUESS_WRONG, "name" to other, "host" to (s.hosts.getOrNull(choice) ?: s.hosts.first())].tight(); return }
         busy = true
         scope.launch { problem = onSave(choice, name.trim(), key.trim(), site.trim()); busy = false; if (problem == null) onDone() }
     }
@@ -218,7 +226,8 @@ fun KeyPage(s: Service, named: Boolean, used: List<String>, picked: Int, insets:
     Act(say(if (busy) A.KEY_CHECKING else if (key.isBlank()) A.KEY_PASTE_CHECK else A.KEY_CHECK), {
         // 只在用户点了“粘贴”时才看剪贴板
         if (key.isNotBlank()) save() else scope.launch {
-            val text = clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
+            // 连着变量名一起复制的，只取 Key 那一段
+            val text = clipboard.text().let { t -> if (t.any { it.isWhitespace() || it == '=' }) Guess.of(t)?.key ?: t else t }
             if (text.isEmpty()) problem = nothing else { key = text; save() }
         }
     }, main = key.isNotEmpty() || problem != null || busy, wide = true, enabled = !busy)
@@ -228,8 +237,11 @@ fun KeyPage(s: Service, named: Boolean, used: List<String>, picked: Int, insets:
     GroupNote(if (host == null) say(A.KEY_ONLY_SITE) else say(if (s.spends) A.KEY_ONLY_SPENDS else A.KEY_ONLY, "host" to host))
 }
 
+/** 剪贴板里的字。只在用户点了“粘贴”时才看，安卓也会提示一声。 */
+suspend fun Clipboard.text(): String = getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
+
 @Composable
-private fun Number(n: Int) = tones.let { t -> Box(Modifier.size(34.dp).clipCircle(t.tonal), Alignment.Center) { T("$n", 16.sp, color = t.onTonal, weight = 600) } }
+internal fun Number(n: Int) = tones.let { t -> Box(Modifier.size(34.dp).clipCircle(t.tonal), Alignment.Center) { T("$n", 16.sp, color = t.onTonal, weight = 600) } }
 
 @Composable
 fun EndpointPage(e: EndpointView, insets: PaddingValues, onRefresh: () -> Unit, onRescan: () -> Unit, onDrop: () -> Unit) = Page(insets) {

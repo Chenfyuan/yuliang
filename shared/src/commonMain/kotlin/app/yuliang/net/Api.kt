@@ -111,6 +111,8 @@ class BalanceApi(private val http: HttpClient) {
             Provider.VERCEL -> "https://ai-gateway.vercel.sh/v1/credits"
             Provider.DEEPINFRA -> "https://api.deepinfra.com/payment/checklist"
             Provider.POE -> "https://api.poe.com/usage/current_balance"
+            // 不是 Key，是网页登录拿到的只读令牌
+            Provider.KILO -> "https://ai-gateway.kilo.ai/api/v1/profile"
             else -> error("$provider 不用 Key")
         }
         val text = try { fetch(url, key, bare = provider == Provider.GLM || provider == Provider.APIYI) } catch (e: ApiException) {
@@ -140,6 +142,7 @@ class BalanceApi(private val http: HttpClient) {
             Provider.VERCEL -> Balances.parseVercel(text, now)
             Provider.DEEPINFRA -> Balances.parseDeepInfra(text, now)
             Provider.POE -> Balances.parsePoe(text, now)
+            Provider.KILO -> Balances.parseKilo(text, now)
             else -> Balances.parseMiniMax(text, now)
         }
         // OpenRouter 和 New API 的 Key 没设上限时本来就没有数可显示，MiniMax 两个窗口都不限量时也是，都不算出错

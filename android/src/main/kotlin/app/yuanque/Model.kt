@@ -3,9 +3,11 @@ package app.yuanque
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import app.yuanque.data.Door
 import app.yuanque.data.Fault
 import app.yuanque.data.KeyResult
 import app.yuanque.data.Lan
+import app.yuanque.data.Settings as Saved
 import app.yuanque.data.Shelf
 import app.yuanque.data.Tier
 import app.yuanque.data.Watching
@@ -26,9 +28,10 @@ import app.yuliang.model.Trouble
 import app.yuliang.net.YuliangApi
 import app.yuliang.parse.Region
 import app.yuliang.words.Wording
-import kotlinx.coroutines.launch
 import kotlin.time.Clock
-import app.yuanque.data.Settings as Saved
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 界面上点一下之后真正发生的事。 */
 class Model(private val page: MainActivity, private val say: Wording) : Deeds {
@@ -66,7 +69,22 @@ class Model(private val page: MainActivity, private val say: Wording) : Deeds {
         if (on) page.askNotifications()
     }
 
-    override fun remove(id: String) { accountOf(id)?.let { app.scope.launch { hub.removeKey(it) } } }
+    override fun remove(id: String) { accountOf(id)?.let { a -> app.scope.launch { if (!hub.leave(a)) withContext(Dispatchers.Main) { page.tell(say[A.LOGIN_LEFT, "name" to say.name(a.provider)].tight()) } } } }
+
+    override val stage get() = hub.stage
+    override fun login(service: String, account: String?, name: String) {
+        val door = Door.of(Provider.valueOf(service)) ?: return
+        app.login(door, Tracked.clean(name), account?.let(::accountOf), ::webPage) { account?.let { Notices.revived(app, it) } }
+    }
+    override fun forgetLogin() = app.forgetLogin()
+
+    /** 浏览器里最后看到的那一页：登录成没成，和一个回圆缺的按钮。 */
+    private fun webPage(done: Boolean): String {
+        val (title, note) = if (done) say[A.LOGIN_WEB_DONE] to say[A.LOGIN_WEB_DONE_NOTE] else say[A.LOGIN_WEB_FAILED] to say[A.LOGIN_WEB_FAILED_NOTE]
+        return """<!doctype html><html lang="${say.language.name.lowercase()}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>$title</title>
+<style>:root{color-scheme:light dark}body{font:17px/1.5 system-ui,sans-serif;margin:0;min-height:90vh;display:grid;place-content:center;justify-items:start;padding:28px;gap:6px}h1{font-size:30px;font-weight:500;margin:0}p{margin:0 0 20px;opacity:.75}a{background:#36618e;color:#fff;text-decoration:none;padding:14px 26px;border-radius:99px}</style>
+<h1>$title</h1><p>$note</p><a href="yuanque://back">${say[A.LOGIN_WEB_BACK]}</a></html>"""
+    }
     override fun drop(endpoint: String) { app.scope.launch { hub.drop(endpoint) } }
 
     override fun language(tongue: Tongue) {
@@ -86,6 +104,7 @@ class Model(private val page: MainActivity, private val say: Wording) : Deeds {
     override fun noBackground() = edit { it.copy(askedBackground = true) }
     override fun unblock() = page.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, page.packageName))
     override fun about() = open(SOURCE)
+    override fun dream() { runCatching { page.startActivity(Intent(Settings.ACTION_DREAM_SETTINGS)) }.onFailure { page.tell(say[A.DESK_DREAM_FAILED]) } }
     override fun open(page: String) { runCatching { this.page.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page))) } }
 
     override suspend fun connect(link: PairLink): String? = hub.connect(link)?.let {

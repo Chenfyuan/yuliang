@@ -13,10 +13,13 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
+import app.yuanque.data.Slip
 import app.yuanque.data.Snapshot
+import app.yuanque.data.Stage
 import app.yuanque.ui.Add
 import app.yuanque.ui.AlertsPage
 import app.yuanque.ui.Deeds
+import app.yuanque.ui.DeskPlace
 import app.yuanque.ui.Endpoint
 import app.yuanque.ui.FillKey
 import app.yuanque.ui.Home
@@ -24,9 +27,9 @@ import app.yuanque.ui.Linking
 import app.yuanque.ui.Network
 import app.yuanque.ui.OneAccount
 import app.yuanque.ui.Scan
-import app.yuanque.ui.ToOfficial
 import app.yuanque.ui.Scene
 import app.yuanque.ui.Shell
+import app.yuanque.ui.ToOfficial
 import app.yuanque.ui.YuanqueTheme
 import app.yuanque.view.Maker
 import app.yuanque.words.LocalWording
@@ -34,6 +37,7 @@ import app.yuanque.words.Tongue
 import app.yuliang.words.Language
 import app.yuliang.words.Wording
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** 逐页对照用，只在调试包里：adb shell am start -n io.github.chenfyuan.yuanque/app.yuanque.PreviewActivity --es page account --es lang en --ez dark true */
 class PreviewActivity : ComponentActivity() {
@@ -54,7 +58,7 @@ class PreviewActivity : ComponentActivity() {
             if (intent.getStringExtra("page") == "notes") { NotePreviews(intent, dark, say); return@setContent }
             key(intent) {
                 CompositionLocalProvider(LocalWording provides say) {
-                    YuanqueTheme(dark, intent.getBooleanExtra("wall", false)) { Shell(Previews.scene(shot, say, intent.getIntExtra("later", 0)), object : Deeds {}, rememberNavBackStack(Home, *path.toTypedArray()), tab) }
+                    YuanqueTheme(dark, intent.getBooleanExtra("wall", false)) { Shell(Previews.scene(shot, say, intent.getIntExtra("later", 0), intent.getIntExtra("segment", 0)), Previews.deeds(intent.getStringExtra("page") ?: "home"), rememberNavBackStack(Home, *path.toTypedArray()), tab) }
                 }
             }
         }
@@ -110,6 +114,13 @@ object Previews {
             "log" -> Triple(Fakes.solo, 2, listOf(Network))
             "logEmpty" -> Triple(Fakes.fresh, 0, listOf(Network))
             "endpoint" -> at(Endpoint("server"))
+            "login", "loginWait", "loginFail" -> Triple(Fakes.fresh, 0, listOf(FillKey("KILO")))
+            "kiloSoon" -> Triple(Fakes.signed, 0, listOf(OneAccount("KILO/")))
+            "kiloDead" -> Triple(Fakes.signedOut, 0, listOf(OneAccount("KILO/")))
+            "desk" -> Triple(Fakes.solo, 0, listOf(DeskPlace))
+            "deskOut" -> Triple(Fakes.out, 0, listOf(DeskPlace))
+            "deskCalm" -> Triple(Fakes.plans, 0, listOf(DeskPlace))
+            "deskMoney" -> Triple(Fakes.onlyMoney, 0, listOf(DeskPlace))
             "first" -> Triple(Fakes.fresh, 0, emptyList())
             "example" -> Triple(Fakes.example, 0, emptyList())
             "switched" -> Triple(Fakes.switched, 0, emptyList())
@@ -121,5 +132,11 @@ object Previews {
         }
     }
 
-    fun scene(shot: Snapshot, say: Wording, later: Int = 0) = Scene(shot, Maker(say, Fakes.zone), Fakes.now + later.minutes, "2.0.0", false, Tongue.SYSTEM, napping = shot === Fakes.plans, visits = { if (shot.fresh) emptyList() else Fakes.visits })
+    fun scene(shot: Snapshot, say: Wording, later: Int = 0, segment: Int = 0) = Scene(shot, Maker(say, Fakes.zone), Fakes.now + later.minutes, "2.0.0", false, Tongue.SYSTEM, napping = shot === Fakes.plans, visits = { if (shot.fresh) emptyList() else Fakes.visits }, segment = segment, old = Fakes.past)
+
+    /** 预览里点了没反应，只有走势读得到。 */
+    fun deeds(page: String) = object : Deeds {
+        override suspend fun past() = Fakes.past
+        override val stage = MutableStateFlow(when (page) { "loginWait" -> Stage.Waiting("https://uts.kiloapps.io/authorize"); "loginFail" -> Stage.Failed(Slip.DENIED); else -> Stage.Idle })
+    }
 }

@@ -37,7 +37,9 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -62,11 +64,13 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import app.yuanque.R
 import app.yuanque.data.Snapshot
+import app.yuanque.data.Stage
 import app.yuanque.data.Visit
 import app.yuanque.data.key
 import app.yuanque.pair.PairLink
 import app.yuanque.view.AccountDetail
 import app.yuanque.view.Board
+import app.yuanque.view.DeskView
 import app.yuanque.view.LogView
 import app.yuanque.view.Look
 import app.yuanque.view.Maker
@@ -83,7 +87,10 @@ import app.yuanque.words.tight
 import app.yuliang.model.Reading
 import app.yuliang.words.W
 import kotlin.time.Instant
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
 import kotlinx.serialization.Serializable
 
 @Serializable data object Home : NavKey
@@ -96,16 +103,19 @@ import kotlinx.serialization.Serializable
 @Serializable data class Endpoint(val id: String) : NavKey
 @Serializable data object AlertsPage : NavKey
 @Serializable data object Network : NavKey
+@Serializable data object DeskPlace : NavKey
 
 /** 界面要看的那一刻的数据。同一份数据不重复算。 */
 @Stable
-class Scene(val shot: Snapshot, private val maker: Maker, private val now: Instant, private val version: String, private val blocked: Boolean, val tongue: Tongue, private val napping: Boolean = false, private val visits: () -> List<Visit> = { emptyList() }) {
+class Scene(val shot: Snapshot, private val maker: Maker, val now: Instant, private val version: String, private val blocked: Boolean, val tongue: Tongue, private val napping: Boolean = false, private val visits: () -> List<Visit> = { emptyList() }, /** 预览时用：走势一打开先看第几段，和现成的存档。 */ val segment: Int = 0, val old: List<Reading>? = null) {
     val fresh: Boolean get() = shot.fresh
     val board: Board by lazy { maker.board(shot, now) }
     val settings: SettingsView by lazy { maker.settings(shot, now, version, blocked, napping).copy(language = tongue) }
     val services: List<Service> by lazy { maker.services(shot) }
     val official: List<Official> by lazy { maker.official() }
     val nap: Boolean by lazy { maker.nap(shot, napping) }
+    val desk: DeskView by lazy { maker.desk(shot, board, now) }
+    val zone: TimeZone get() = maker.zone
     val log: LogView by lazy { maker.log(shot, visits(), now) }
     /** 换 Key 时，原来选的国内版还是国际版、哪一档套餐。 */
     fun choice(account: String?): Int = account?.let { maker.choice(shot, it) } ?: 0
@@ -159,6 +169,8 @@ interface Deeds {
     fun background() {}
     fun noBackground() {}
     fun about() {}
+    /** 打开系统的屏保设置，在那里选圆缺。 */
+    fun dream() {}
     suspend fun connect(link: PairLink): String? = null
     /** 打开一个网页。 */
     fun open(page: String) {}
@@ -167,8 +179,15 @@ interface Deeds {
     /** 把走势存成表格，先让用户选存到哪里。 */
     fun export() {}
     suspend fun saveKey(service: String, account: String?, choice: Int, name: String, key: String, site: String): String? = null
+    /** 网页登录走到哪一步了。 */
+    val stage: StateFlow<Stage> get() = idle
+    fun login(service: String, account: String?, name: String) {}
+    /** 不登了，或者登录完了收拾一下。 */
+    fun forgetLogin() {}
     fun drop(endpoint: String) {}
 }
+
+private val idle = MutableStateFlow<Stage>(Stage.Idle)
 
 private val tabs = listOf(Triple(W.PAGE_OVERVIEW, R.drawable.g_home, 0), Triple(W.PAGE_USAGE, R.drawable.g_chart, 1), Triple(W.PAGE_SETTINGS, R.drawable.g_gear, 2))
 
@@ -180,12 +199,16 @@ fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNav
     /** 走到下一步，不留这一步：配对页和扫码页不该按返回又回去。 */
     fun swap(key: NavKey) { stack[stack.lastIndex] = key }
 
+    // 在列表里粘贴的 Key，带到填 Key 那一页。只放在内存里，回到首页就忘掉
+    var carried by remember { mutableStateOf("") }
+    LaunchedEffect(stack.size) { if (stack.size == 1) carried = "" }
+
     Box(Modifier.fillMaxSize().background(tones.page)) {
         NavDisplay(stack, onBack = back, entryProvider = entryProvider {
-            entry<Home> { Front(source, deeds, start, ::go) }
+            entry<Home> { Front(source, deeds, start, ::go) { carried = it } }
             entry<OneAccount> { key ->
                 val account = source.board.account(key.id)
-                var span by rememberSaveable { mutableStateOf(0) }
+                var span by rememberSaveable { mutableStateOf(source.segment) }
                 val past = pastOf(source, deeds, span > 0 && span == source.detail(key.id).spans.lastIndex)
                 var sure by rememberSaveable { mutableStateOf(false) }
                 Sub(account?.title ?: say(W.PAGE_ACCOUNTS), back) { insets ->
@@ -195,9 +218,9 @@ fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNav
                         onKey = { go(FillKey(key.id.substringBefore('/'), key.id)) }, onRemove = { sure = true }, onFloor = { deeds.floor(key.id, it) },
                     )
                 }
-                if (sure) Sure(say(W.ACCOUNT_REMOVE_TITLE, "name" to account?.title.orEmpty()).tight(), say(W.ACCOUNT_REMOVE_KEY), say(W.BUTTON_REMOVE), { sure = false }) { sure = false; back(); deeds.remove(key.id) }
+                if (sure) Sure(say(W.ACCOUNT_REMOVE_TITLE, "name" to account?.title.orEmpty()).tight(), say(if (account?.login == true) A.LOGIN_REMOVE else W.ACCOUNT_REMOVE_KEY), say(W.BUTTON_REMOVE), { sure = false }) { sure = false; back(); deeds.remove(key.id) }
             }
-            entry<Add> { Sub(say(W.PAGE_ADD_ACCOUNT), back) { AddPage(source.services, source.official, it, { s -> go(FillKey(s)) }, { s -> go(ToOfficial(s)) }) } }
+            entry<Add> { Sub(say(W.PAGE_ADD_ACCOUNT), back) { AddPage(source.services, source.official, it, { s -> go(FillKey(s)) }, { s -> go(ToOfficial(s)) }) { carried = it } } }
             entry<ToOfficial> { key -> source.official.find { it.id == key.service }?.let { o -> Sub(o.name, back) { OfficialPage(o, source.settings.endpoints, it, deeds::open, { go(Scan) }, { id -> go(Endpoint(id)) }) } } }
             entry<Scan> { Sub(say(A.SCAN), back) { ScanPage(it) { link -> swap(Linking(link.code, link.name, link.at, false, link.print)) } } }
             entry<Linking> { key -> Sub(say(A.ADD_COMPUTER), back) { LinkPage(PairLink(key.code, key.name, key.at, key.print), key.ask, it, deeds::connect, { home() }, { swap(Scan) }) } }
@@ -205,12 +228,20 @@ fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNav
                 // 进来时是什么样就一直是什么样：存好的那一刻账户多了一个，页面不该跟着变
                 val service = remember { source.services.firstOrNull { it.id == key.service } }
                 val names = remember { source.names(key.service) }
-                Sub(service?.name ?: say(W.BUTTON_ADD_KEY), back) { insets ->
+                val login = service?.login
+                if (login != null) Sub(service.name, { deeds.forgetLogin(); back() }) { insets ->
+                    val stage by deeds.stage.collectAsState()
+                    LoginPage(
+                        service, login, stage, key.account == null && service.added > 0, names, insets, deeds::open, { name -> deeds.login(key.service, key.account, name) }, deeds::forgetLogin,
+                    ) { deeds.forgetLogin(); if (key.account == null) home() else back() }
+                } else Sub(service?.name ?: say(W.BUTTON_ADD_KEY), back) { insets ->
                     // 第二个账户才要起名字，好和第一个分开
-                    if (service != null) KeyPage(service, key.account == null && (service.added > 0 || service.own), names, source.choice(key.account), insets, deeds::open, { choice, name, text, site -> deeds.saveKey(key.service, key.account, choice, name, text, site) }, { if (key.account == null) home() else back() }, source.site(key.account))
+                    if (service != null) KeyPage(service, key.account == null && (service.added > 0 || service.own), names, source.choice(key.account), insets, deeds::open, { choice, name, text, site -> deeds.saveKey(key.service, key.account, choice, name, text, site) }, { if (key.account == null) home() else back() }, source.site(key.account), if (key.account == null) carried else "")
                 }
             }
             entry<AlertsPage> { Sub(say(W.SETTINGS_ALERTS), back) { AlertsPage(source.settings, it, deeds) } }
+            // 不管系统是深色还是浅色，摆在桌边都是黑底
+            entry<DeskPlace> { YuanqueTheme(true, false) { DeskPage(source.desk, source.now, source.zone, back) } }
             entry<Network> { Sub(say(A.LOG), back) { LogPage(source.log, it, deeds::clearLog) } }
             entry<Endpoint> { key ->
                 val end = source.settings.endpoints.firstOrNull { it.id == key.id }
@@ -225,23 +256,23 @@ fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNav
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Front(source: Scene, deeds: Deeds, start: Int, go: (NavKey) -> Unit) {
+private fun Front(source: Scene, deeds: Deeds, start: Int, go: (NavKey) -> Unit, onPaste: (String) -> Unit) {
     if (source.fresh) {
-        FirstPage(source.services, source.official, WindowInsets.safeDrawing.asPaddingValues(), { go(FillKey(it)) }, { go(ToOfficial(it)) }, { deeds.sample(true) })
+        FirstPage(source.services, source.official, WindowInsets.safeDrawing.asPaddingValues(), { go(FillKey(it)) }, { go(ToOfficial(it)) }, onPaste, { deeds.sample(true) })
         return
     }
     var tab by rememberSaveable { mutableStateOf(start) }
-    var range by rememberSaveable { mutableStateOf(Range.WEEK) }
+    var range by rememberSaveable { mutableStateOf(if (source.segment > 0) Range.entries[source.segment] else Range.WEEK) }
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val body: @Composable (PaddingValues) -> Unit = { insets ->
         AnimatedContent(tab, transitionSpec = { fadeIn(tween(180, 60)) togetherWith fadeOut(tween(60)) }, label = "tab") { at ->
             when (at) {
-                0 -> PullToRefreshBox(busy, { scope.launch { busy = true; deeds.refresh(); busy = false } }) { OverviewPage(source.board, insets, { go(OneAccount(it)) }, { go(Add) }, { deeds.sample(false) }, if (source.nap) deeds::background else null, deeds::noBackground) }
+                0 -> PullToRefreshBox(busy, { scope.launch { busy = true; deeds.refresh(); busy = false } }) { OverviewPage(source.board, insets, { go(OneAccount(it)) }, { go(Add) }, { deeds.sample(false) }, if (source.nap) deeds::background else null, deeds::noBackground) { go(DeskPlace) } }
                 1 -> UsagePage(source.usage(range, pastOf(source, deeds, range == Range.MONTH) ?: emptyList()), insets, deeds::export) { range = it }
                 else -> SettingsPage(
-                    source.settings, insets, { go(AlertsPage) }, deeds::workdays, deeds::unblock, deeds::background, { choosing = "look" }, deeds::wallpaper, { choosing = "face" }, { choosing = "language" },
+                    source.settings, insets, { go(AlertsPage) }, deeds::workdays, { go(DeskPlace) }, deeds::dream, deeds::unblock, deeds::background, { choosing = "look" }, deeds::wallpaper, { choosing = "face" }, { choosing = "language" },
                     { go(Endpoint(it)) }, { go(Scan) }, { go(Network) }, deeds::about,
                 )
             }
@@ -271,7 +302,7 @@ private fun Front(source: Scene, deeds: Deeds, start: Int, go: (NavKey) -> Unit)
 
 /** 看 30 天的时候才去读存档。还在读就是 null。 */
 @Composable
-private fun pastOf(source: Scene, deeds: Deeds, want: Boolean): List<Reading>? = produceState<List<Reading>?>(if (want) null else emptyList(), source.shot, want) { if (want) value = deeds.past() }.value
+private fun pastOf(source: Scene, deeds: Deeds, want: Boolean): List<Reading>? = produceState<List<Reading>?>(if (want) source.old else emptyList(), source.shot, want) { if (want) value = deeds.past() }.value
 
 @Composable
 private fun Tab(name: String, glyph: Int, on: Boolean, modifier: Modifier, onClick: () -> Unit) =

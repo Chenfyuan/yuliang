@@ -18,8 +18,9 @@ import java.io.File
  * {"api.deepseek.com/user/balance": {"code": 200, "body": "…", "key": "sk-right"}}，填的不是 key 就回 401。
  */
 class DebugApp : App() {
-    override fun http(): HttpClient = HttpClient(OkHttp) {
+    override fun http(strict: Boolean): HttpClient = HttpClient(OkHttp) {
         named(visits)
+        once(strict)
         engine {
             addInterceptor { chain ->
                 val request = chain.request()

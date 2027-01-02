@@ -31,6 +31,8 @@ sealed interface Call {
     data class Money(override val account: Account, val amount: Double, val unit: String, val floor: Double?, val lasts: Duration?) : Call
     /** Key 不能用了。 */
     data class Dead(override val account: Account) : Call
+    /** 网页登录快到期了，[at] 是哪天。 */
+    data class Renew(override val account: Account, val at: Instant) : Call
 }
 
 /** 圆缺安卓版自己多出来的几种提醒。[told] 记住哪件事说过了，同一件事只说一次。 */
@@ -71,6 +73,7 @@ object Calls {
             val a = key.tracked.account
             val dead = "dead ${a.key}"
             if (!key.dead) marks -= dead else if (dead !in marks) { marks[dead] = now; calls += Call.Dead(a) }
+            key.ending(now)?.let { at -> once("renew ${a.key}", at) { Call.Renew(a, at) } }
         }
         for (one in overview.balances.groupBy { it.owner }.values.mapNotNull { it.singleOrNull() }) {
             val mark = "money ${one.owner.key}"
@@ -88,7 +91,7 @@ object Calls {
     /** 用户自己关掉的几种不说。 */
     fun wanted(call: Call, settings: Settings): Boolean = call.account.key.let { it !in settings.muted && it !in settings.hidden } && when (call) {
         is Call.Near -> if (call.alert.level == AlertEngine.BACK) settings.back else settings.alerts
-        is Call.Line, is Call.Dead -> settings.alerts
+        is Call.Line, is Call.Dead, is Call.Renew -> settings.alerts
         is Call.Spare -> settings.spare
         is Call.Today -> settings.today
         is Call.Money -> settings.money

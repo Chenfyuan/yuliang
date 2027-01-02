@@ -30,7 +30,8 @@ class Telling(private val say: Wording, private val zone: TimeZone = TimeZone.cu
                 c.lasts != null -> say[A.MONEY_STORY, "duration" to say.mid(A.ABOUT_DURATION, "duration" to say.duration(if (c.lasts >= 1.days) (c.lasts / 1.days).roundToInt().days else c.lasts))]
                 else -> say[A.CALL_MONEY_FLOOR, "floor" to say.amount(c.floor ?: 0.0, c.unit)]
             }
-            is Call.Dead -> say[if (Shelf.of(c.account.provider).token) A.DEAD_TOKEN else A.DEAD_KEY, name] to say[A.DEAD_TEXT]
+            is Call.Dead -> if (Shelf.login(c.account.provider)) say[A.LOGIN_DEAD, name] to say[A.LOGIN_DEAD_TEXT] else say[if (Shelf.of(c.account.provider).token) A.DEAD_TOKEN else A.DEAD_KEY, name] to say[A.DEAD_TEXT]
+            is Call.Renew -> say[A.LOGIN_SOON, name] to say[A.LOGIN_SOON_NOTE, "when" to say.whenAt(c.at, now, zone)]
         }.let { (title, text) -> title.tight() to text.tight() }
     }
 }

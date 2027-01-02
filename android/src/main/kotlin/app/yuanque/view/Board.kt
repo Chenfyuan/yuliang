@@ -78,6 +78,10 @@ data class AccountView(
     val dead: Boolean = false,
     /** 填的是只读令牌，不是 Key。 */
     val token: Boolean = false,
+    /** 用网页登录的，不填 Key。 */
+    val login: Boolean = false,
+    /** 登录快到期了，要提醒一声。 */
+    val ending: Notice? = null,
     /** 每周、每月的额度分到今天的那一份。 */
     val today: TodayView? = null,
     /** 几点读的：16:36 读到。 */

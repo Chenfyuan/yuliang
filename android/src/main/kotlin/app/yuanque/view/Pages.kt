@@ -28,6 +28,8 @@ data class AccountDetail(
     val spent: String? = null,
     /** 手机自己查的账户，Key 只发给哪个网址。 */
     val host: String? = null,
+    /** 网页登录的能用到哪天。 */
+    val until: String? = null,
     /** 余额低于多少提醒：能选的几档，第一个是不设，和现在选的第几个。 */
     val floors: List<String> = emptyList(), val floor: Int = 0,
 )
@@ -35,6 +37,27 @@ data class AccountDetail(
 /** “盯到重置”按钮。 */
 @Immutable
 data class Watch(val on: Boolean, val note: String)
+
+/** 桌边画面：远远看一眼就知道几点用完。 */
+@Immutable
+data class DeskView(
+    /** 大字上面的话：MiniMax 能用到。没有要紧事时是空的。 */
+    val lead: String = "",
+    /** 大字：18:14、约 17 小时、都够用。 */
+    val hero: String,
+    /** 大字下面：还有 1 小时 36 分。 */
+    val tail: String = "",
+    /** 再往下的小字：18:48 重置，中间先换谁。 */
+    val detail: String = "",
+    val mood: Mood = Mood.OK,
+    /** 说的那个额度还剩百分之几，画横条用。 */
+    val left: Int? = null,
+    /** 下面排一排的几个账户。 */
+    val rest: List<AccountView> = emptyList(),
+    val read: String = "",
+    /** 夜里调暗。 */
+    val night: Boolean = false,
+)
 
 enum class Range(val title: Word) { TODAY(W.USAGE_TODAY), WEEK(W.USAGE_WEEK), MONTH(W.USAGE_MONTH) }
 
@@ -93,9 +116,15 @@ data class Service(
     val own: Boolean = false,
     /** 这个 Key 也能花余额，不是只读的。 */
     val spends: Boolean = false,
+    /** 用官方网页登录的，不填 Key。 */
+    val login: LoginView? = null,
 ) {
     fun matches(text: String): Boolean = text.trim().lowercase().split(' ').filter { it.isNotEmpty() }.let { words -> words.all { it in "$name $also".lowercase() } || words.joinToString("") in "$name $also".lowercase().replace(" ", "") }
 }
+
+/** 登录页在哪个域名，一次登录用多少天。 */
+@Immutable
+data class LoginView(val host: String, val days: Long)
 
 /** 手机没有官方办法查的服务：说清为什么，给官方用量页的网址。 */
 @Immutable

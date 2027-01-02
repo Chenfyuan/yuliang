@@ -192,9 +192,9 @@ class DailyTest {
         for (bad in listOf("", "   ", "中转站", "http://relay.example.com", "https://me:pw@relay.example.com", "ftp://relay.example.com", "sk-abcdef")) assertNull(bad, Shelf.site(bad))
     }
 
-    /** 二十家，每家都有网页可以去拿 Key，只有中转站的网址要自己填。 */
+    /** 二十一家，每家都有网页可以去拿 Key，只有中转站的网址要自己填。 */
     @Test fun shelf() {
-        assertEquals(20, Shelf.all.size)
+        assertEquals(21, Shelf.all.size)
         for (g in Shelf.all) for (c in g.counters) if (g.provider == Provider.NEW_API) assertEquals("" to "", c.host to c.page) else {
             assertTrue(c.page.startsWith("https://") && "/" !in c.host && "." in c.host)
         }

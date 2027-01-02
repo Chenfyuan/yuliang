@@ -14,6 +14,7 @@ import app.yuliang.model.Provider
 import app.yuliang.model.Reading
 import app.yuliang.model.Tracked
 import app.yuliang.model.Trouble
+import app.yuliang.net.KeyAnswer
 import app.yuliang.parse.Region
 import io.ktor.client.HttpClient
 import kotlin.time.Clock
@@ -50,9 +51,10 @@ interface Phone {
  * 全部数据的家：存盘、向各个端和各家服务要数据、算提醒。
  * 界面、小组件、通知、快捷设置和后台任务都用同一个，改动一次只做一个，做完就发一份新的 [Snapshot]。
  */
-class Hub(private val store: Store, http: HttpClient, private val phone: Phone, visits: Visits? = null, private val clock: () -> Instant = { Clock.System.now() }) {
+class Hub(private val store: Store, http: HttpClient, private val phone: Phone, visits: Visits? = null, /** 登录用的，不会自己重发请求。 */ strict: HttpClient = http, private val clock: () -> Instant = { Clock.System.now() }) {
     private val client = EndClient(http, visits, phone::allows)
     private val asker = Asker(http)
+    private val porter = Porter(strict, clock)
     private val lock = Mutex()
     private val asking = Mutex()
     private var settings = Settings()
@@ -171,18 +173,42 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
 
     private fun replace(id: String, block: (End) -> End) { settings = settings.copy(ends = settings.ends.map { if (it.id == id) block(it) else it }) }
 
+    /** 网络不通就是空的。 */
+    private suspend fun ask(key: KeyAccount, secret: String, now: Instant): KeyAnswer? =
+        try { asker.ask(key.tracked.provider, secret, now, key.region, key.tier, key.site) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+
+    /**
+     * 网页登录的：先拿手上的令牌去问，过期了再换一次。问得到对方才换，所以断网时不会白白换掉。
+     * 第二个结果是这次登录到头了，只能重新登录。
+     */
+    private suspend fun signed(key: KeyAccount, door: Door, now: Instant): Pair<KeyAnswer?, Boolean> {
+        val id = key.tracked.id
+        val old = store.ticket(id) ?: return null to true
+        if (!old.turning) {
+            val answer = ask(key, old.access, now)
+            if (answer == null || answer.trouble != Trouble.BAD_KEY) return answer to false
+        }
+        // 上次换到一半断了的，不能再用旧的
+        val turn = if (old.turning) Turn.Over else { store.saveTicket(id, old.copy(turning = true)); porter.turn(door, old) }
+        return when (turn) {
+            is Turn.Fresh -> { store.saveTicket(id, turn.ticket); ask(key, turn.ticket.access, now) to false }
+            Turn.Later -> { store.saveTicket(id, old); null to false }
+            Turn.Over -> { store.dropKey(id); null to true }
+        }
+    }
+
     private suspend fun ask(key: KeyAccount): () -> Unit {
         val now = clock()
-        val answer = store.key(key.tracked.id)?.let { secret ->
-            try { asker.ask(key.tracked.provider, secret, now, key.region, key.tier, key.site) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-        }
+        val door = if (key.signedAt != null) Door.of(key.tracked.provider) else null
+        val (answer, over) = if (door != null) signed(key, door, now) else store.key(key.tracked.id)?.let { ask(key, it, now) } to false
         return {
             val book = books.getValue(Snapshot.PHONE)
             // 网络一时不通不改“读不到的原因”，只是问得慢一点
-            val trouble = if (answer == null) book[key.tracked.id]?.trouble else answer.trouble
+            val trouble = if (over) Trouble.BAD_KEY else if (answer == null) book[key.tracked.id]?.trouble else answer.trouble
             settings = settings.copy(keys = settings.keys.map { if (it.tracked.id == key.tracked.id) it.copy(
                 askedAt = now, failures = if (answer == null || answer.trouble != null) it.failures + 1 else 0,
-                refused = when (answer?.trouble) { Trouble.BAD_KEY -> it.refused + 1; null -> if (answer == null) it.refused else 0; else -> it.refused },
+                // 登录到头了是说得准的，不用等第二次
+                refused = if (over) 2 else when (answer?.trouble) { Trouble.BAD_KEY -> it.refused + 1; null -> if (answer == null) it.refused else 0; else -> it.refused },
             ) else it })
             settings.keys.firstOrNull { it.tracked.id == key.tracked.id }?.let { kept ->
                 book.put(kept.tracked.copy(trouble = trouble))
@@ -245,21 +271,57 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
         try { withContext(Dispatchers.IO) { store.check() } } catch (_: FaultException) { return KeyResult.NoVault }
         val answer = withContext(Dispatchers.IO) { try { asker.ask(provider, key, now, region, tier, site) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } } ?: return KeyResult.Offline
         answer.trouble?.let { return KeyResult.Refused(it) }
-        change(silent = true) {
-            sampling = false
-            val old = settings.keys.firstOrNull { it.tracked.account == replacing }
-            val tracked = (old?.tracked ?: Tracked(Tracked.newId(), provider, name)).copy(plan = tier?.label ?: old?.tracked?.plan, trouble = null)
-            store.saveKey(tracked.id, key)
-            val account = KeyAccount(tracked, region, tier, site, now)
-            settings = settings.copy(keys = if (old == null) settings.keys + account else settings.keys.map { if (it.tracked.id == tracked.id) account else it })
-            val book = books.getOrPut(Snapshot.PHONE) { Book() }
-            // 换了套餐或者国内版、国际版，旧的数就对不上了，走势从头记
-            if (old != null && (old.tier != tier || old.region != region || old.site != site)) book.remove(tracked.id)
-            book.put(tracked)
-            book.record(tracked.id, answer.readings)
-            store.save(Snapshot.PHONE, book.data)
-        }
+        keep(KeyAccount(Tracked(Tracked.newId(), provider, name, plan = tier?.label), region, tier, site, now), replacing, answer) { store.saveKey(it, key) }
         return KeyResult.Saved
+    }
+
+    /** 把查成了的账户记下来。[replacing] 是换 Key、重新登录的那个账户，名字和以前的记录都接着用。 */
+    private suspend fun keep(fresh: KeyAccount, replacing: Account?, answer: KeyAnswer, seal: (String) -> Unit) = change(silent = true) {
+        sampling = false
+        val old = settings.keys.firstOrNull { it.tracked.account == replacing }
+        val tracked = if (old == null) fresh.tracked else old.tracked.copy(plan = fresh.tracked.plan ?: old.tracked.plan, trouble = null)
+        seal(tracked.id)
+        val account = fresh.copy(tracked = tracked)
+        settings = settings.copy(keys = if (old == null) settings.keys + account else settings.keys.map { if (it.tracked.id == tracked.id) account else it })
+        val book = books.getOrPut(Snapshot.PHONE) { Book() }
+        // 换了套餐或者国内版、国际版，旧的数就对不上了，走势从头记
+        if (old != null && (old.tier != account.tier || old.region != account.region || old.site != account.site)) book.remove(tracked.id)
+        book.put(tracked)
+        book.record(tracked.id, answer.readings)
+        store.save(Snapshot.PHONE, book.data)
+    }
+
+    // ---- 网页登录 ----
+
+    private val logging = MutableStateFlow<Stage>(Stage.Idle)
+    val stage: StateFlow<Stage> get() = logging
+    fun idle() { logging.value = Stage.Idle }
+
+    /** 从打开网页到查到第一次余额。页面关了也接着走，所以结果放在 [stage] 里。[page] 是浏览器里最后看到的那一页。 */
+    suspend fun login(door: Door, name: String?, replacing: Account?, page: (Boolean) -> String) {
+        logging.value = Stage.Starting
+        try {
+            try { withContext(Dispatchers.IO) { store.check() } } catch (_: FaultException) { throw SlipException(Slip.VAULT) }
+            val ticket = porter.login(door, { logging.value = Stage.Waiting(it) }, { logging.value = Stage.Checking }, page)
+            val now = clock()
+            val fresh = KeyAccount(Tracked(Tracked.newId(), door.provider, name), askedAt = now, signedAt = now)
+            val answer = ask(fresh, ticket.access, now)
+            if (answer?.trouble != null || answer == null) { porter.revoke(door, ticket); throw SlipException(if (answer == null) Slip.OFFLINE else Slip.REFUSED) }
+            val old = ready().settings.keys.firstOrNull { it.tracked.account == replacing }?.let { store.ticket(it.tracked.id) }
+            keep(fresh, replacing, answer) { store.saveTicket(it, ticket) }
+            logging.value = Stage.Done
+            // 重新登录以后，上一次的登录就不留着了
+            if (old != null) porter.revoke(door, old)
+        } catch (e: CancellationException) { logging.value = Stage.Idle; throw e } catch (e: SlipException) { logging.value = Stage.Failed(e.slip) }
+    }
+
+    /** 移除账户。网页登录的还要请对方把登录作废，返回作废成没成；填 Key 的没有这一步，算成了。 */
+    suspend fun leave(account: Account): Boolean {
+        val key = ready().settings.keys.firstOrNull { it.tracked.account == account }
+        val door = key?.takeIf { it.signedAt != null }?.let { Door.of(it.tracked.provider) }
+        val ticket = if (door == null) null else store.ticket(key.tracked.id)
+        removeKey(account)
+        return door == null || ticket == null || porter.revoke(door, ticket)
     }
 
     suspend fun removeKey(account: Account): Snapshot = change {

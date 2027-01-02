@@ -71,6 +71,26 @@ class HeadTest {
         assertEquals(2, zh.head(shot(glm))[2]!!.count { it == '，' || it == '。' })
     }
 
+    /** 桌边画面说的和首页是同一件事，时刻放最大。夜里调暗。 */
+    @Test fun desk() {
+        fun Maker.desk(s: Snapshot) = desk(s, board(s, now), now)
+        zh.desk(Fakes.solo).run {
+            assertEquals(listOf("MiniMax 能用到", "18:14", "还有 1 小时 36 分", "18:48 重置。中间先换 GitHub Copilot。OpenRouter 的余额也只够用约 17 小时。"), listOf(lead, hero, tail, detail))
+            assertEquals(listOf(39, Mood.LOW, false), listOf(left, mood, night))
+            assertEquals(listOf("COPILOT/", "OPENROUTER/", "DEEPSEEK/").sorted(), rest.map { it.id }.sorted())
+        }
+        assertEquals(listOf("MiniMax lasts until", "18:14", "1 h 36 min left"), en.desk(Fakes.solo).run { listOf(lead, hero, tail) })
+        assertEquals(listOf("Claude Code 用完了，等到", "18:03", "还要等 1 小时 25 分", "现在先用 Codex。", Mood.OUT), zh.desk(Fakes.out).run { listOf(lead, hero, tail, detail, mood) })
+        assertEquals(listOf("", "眼下都够用", Mood.OK), zh.desk(Fakes.plans).run { listOf(lead, hero, mood) })
+        val purse = shot(money(Provider.OPENROUTER, "USD", 3.1, 6.0), flat(Provider.GLM, WindowKind.WEEK, 20.0, 90.hours))
+        assertEquals(listOf("OpenRouter 余额还能用", "约 12 小时", "余额还有 $3.10"), zh.desk(purse).run { listOf(lead, hero, tail) })
+        // 只有一家、好几天以后才用完的，写那一天
+        val one = shot(Given(Provider.COPILOT, listOf(Reading(Provider.COPILOT, WindowKind.MONTH, now - 17.hours, Source.OFFICIAL_API, usedPercent = 10.0, resetsAt = now + 20.days), Reading(Provider.COPILOT, WindowKind.MONTH, now - 1.minutes, Source.OFFICIAL_API, usedPercent = 30.0, resetsAt = now + 20.days))))
+        assertEquals("GitHub Copilot 能用到", zh.desk(one).lead)
+        val late = now + 8.hours
+        assertTrue(zh.desk(Fakes.solo, zh.board(Fakes.solo, late), late).night)
+    }
+
     @Test fun calm() {
         assertEquals(listOf("眼下都够用", null, "照现在的速度，最早是 Kimi Code，1 月 11 日用完，1 月 21 日重置。今天还能放开用 2.4%。"), zh.head(Fakes.plans))
         assertEquals(listOf("眼下都够用", null, "智谱 GLM 今天的份额用完了，再用就占后面几天的。今天可以多用 Kimi Code。"), zh.head(Fakes.spent))

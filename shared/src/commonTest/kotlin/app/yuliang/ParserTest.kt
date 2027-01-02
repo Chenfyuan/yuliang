@@ -200,6 +200,7 @@ class ParserTest {
         assertEquals(95.5 to "USD", Balances.parseVercel("""{"balance":"95.50","total_used":"4.50"}""", NOW).money())
         fun deep(balance: String) = Balances.parseDeepInfra("""{"stripe_balance":$balance,"recent":1.5,"limit":null,"suspend_reason":null,"billing_address_info":{"name":"不该读"}}""", NOW).money()
         assertEquals(listOf(12.5 to "", -3.0 to "", 0.0 to ""), listOf(deep("-12.5"), deep("3"), deep("0")))
+        assertEquals(12.5 to "USD", Balances.parseKilo("""{"id":"u1","email":"a@example.com","balance":{"credits":12.5,"isDepleted":false}}""", NOW).money())
         assertEquals(1500.0 to "points", Balances.parsePoe("""{"current_point_balance":1500}""", NOW).money())
         assertTrue(listOf(Balances.parsePpio("{}", Provider.PPIO, NOW), Balances.parseStepFun("{}", NOW), Balances.parseApiyi("""{"success":false}""", NOW), Balances.parseVercel("{}", NOW), Balances.parseDeepInfra("{}", NOW), Balances.parsePoe("{}", NOW)).all { it.isEmpty() })
     }

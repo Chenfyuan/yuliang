@@ -150,11 +150,11 @@ class MakerTest {
         assertEquals(listOf("今天还能放开用", "每周剩 61%"), zh.board(Fakes.home).account("CLAUDE_CODE/")!!.today!!.let { listOf(it.title, it.tail) })
     }
 
-    /** 二十家分四组，名字、别的叫法都搜得到。能建只读令牌的不说“也能花余额”。 */
+    /** 二十一家分四组，名字、别的叫法都搜得到。能建只读令牌的不说“也能花余额”。 */
     @Test fun services() {
         val all = zh.services(Fakes.fresh)
-        assertEquals(listOf("编程套餐" to 7, "API 余额" to 10, "中转站" to 2, "网页抓取" to 1), all.groupBy { it.group }.map { it.key to it.value.size })
-        assertEquals(listOf("COPILOT", "NANO_GPT", "DEEPINFRA", "APIYI"), all.filter { !it.spends }.map { it.id })
+        assertEquals(listOf("编程套餐" to 7, "API 余额" to 11, "中转站" to 2, "网页抓取" to 1), all.groupBy { it.group }.map { it.key to it.value.size })
+        assertEquals(listOf("COPILOT", "NANO_GPT", "DEEPINFRA", "KILO", "APIYI"), all.filter { !it.spends }.map { it.id })
         fun find(text: String) = all.filter { it.matches(text) }.map { it.id }
         assertEquals(listOf("GLM"), find("zhipu"))
         assertEquals(listOf("KIMI_CODE", "MOONSHOT"), find("月之暗面"))

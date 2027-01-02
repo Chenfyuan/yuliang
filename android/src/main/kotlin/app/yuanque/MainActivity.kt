@@ -153,7 +153,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun tell(text: String) = Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
+    fun tell(text: String) = Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); open(intent) }
 

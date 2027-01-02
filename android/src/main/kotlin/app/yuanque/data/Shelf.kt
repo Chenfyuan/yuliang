@@ -42,6 +42,8 @@ object Shelf {
         Goods(Provider.NOVITA, Aisle.BALANCE, one("api.novita.ai", "https://novita.ai/settings/key-management")),
         Goods(Provider.VERCEL, Aisle.BALANCE, one("ai-gateway.vercel.sh", "https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys&title=AI+Gateway+API+Keys"), also = "ai gateway"),
         Goods(Provider.DEEPINFRA, Aisle.BALANCE, one("api.deepinfra.com", "https://deepinfra.com/dash/keys"), limited = true),
+        // 没有只读的 Key，用官方的网页登录，见 [Door]
+        Goods(Provider.KILO, Aisle.BALANCE, one("ai-gateway.kilo.ai", "https://app.kilo.ai/"), also = "kilo code", limited = true),
         Goods(Provider.POE, Aisle.BALANCE, one("api.poe.com", "https://poe.com/api/keys")),
 
         // 网址由用户填，没有固定的
@@ -58,6 +60,9 @@ object Shelf {
 
     /** 填的是只读令牌，不叫 Key。 */
     fun token(provider: Provider): Boolean = all.any { it.provider == provider && it.token }
+
+    /** 不填 Key，用官方的网页登录。 */
+    fun login(provider: Provider): Boolean = Door.of(provider) != null
 
     /** 能选哪几版。国内版和国际版账号不通的，要让用户自己选；只有一个的不用选。 */
     fun regions(provider: Provider): List<Region> = of(provider).counters.map { it.region }

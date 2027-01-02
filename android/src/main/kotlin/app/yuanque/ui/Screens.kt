@@ -28,16 +28,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.yuanque.R
+import app.yuanque.data.Guess
 import app.yuanque.view.AccountDetail
 import app.yuanque.view.AccountView
 import app.yuanque.view.Board
@@ -47,12 +51,14 @@ import app.yuanque.view.Mood
 import app.yuanque.view.Official
 import app.yuanque.view.Range
 import app.yuanque.view.Service
-import app.yuanque.view.TodayView
 import app.yuanque.view.SettingsView
+import app.yuanque.view.TodayView
 import app.yuanque.view.UsageView
 import app.yuanque.words.A
+import app.yuanque.words.LocalWording
 import app.yuanque.words.say
 import app.yuliang.words.W
+import kotlinx.coroutines.launch
 
 /** 所有页面共用的版心：左右留 16，平板和横屏上不拉得太宽。 */
 @Composable
@@ -70,10 +76,14 @@ fun Page(insets: PaddingValues, modifier: Modifier = Modifier, content: @Composa
 // ---- 概览 ----
 
 @Composable
-fun OverviewPage(board: Board, insets: PaddingValues, onAccount: (String) -> Unit, onAdd: () -> Unit, onLeaveSample: () -> Unit, onBackground: (() -> Unit)? = null, onNoBackground: () -> Unit = {}) = Page(insets) {
+fun OverviewPage(board: Board, insets: PaddingValues, onAccount: (String) -> Unit, onAdd: () -> Unit, onLeaveSample: () -> Unit, onBackground: (() -> Unit)? = null, onNoBackground: () -> Unit = {}, onDesk: () -> Unit) = Page(insets) {
     Spacer(Modifier.height(14.dp))
     if (board.sample) SampleBar(onLeaveSample)
-    Hero(board.head.first, board.head.second, board.head.detail)
+    Box {
+        // 标题让出右上角的按钮
+        Hero(board.head.first, board.head.second, board.head.detail, aside = 48.dp)
+        if (board.accounts.any { it.main != null || it.money != null }) Box(Modifier.align(Alignment.TopEnd).size(44.dp).clickNamed(say(A.DESK_OPEN), onDesk), Alignment.Center) { Glyph(R.drawable.g_desk, tones.text2, 22.dp) }
+    }
     if (board.notice != null) { NoticeCard(board.notice); Spacer(Modifier.height(12.dp)) }
     if (board.lanes.isNotEmpty()) {
         Card {
@@ -134,7 +144,10 @@ fun AccountPage(
     // 关了这个账户的提醒，那条线也就用不上了
     val floors = d.floors.isNotEmpty() && d.alerts && d.alertsAllowed
     if (a.trouble != null) {
-        NoticeCard(a.trouble, action = if (a.dead) ({ Act(say(A.CHANGE_KEY), onKey, Modifier.padding(top = 12.dp)) }) else null)
+        NoticeCard(a.trouble, action = if (a.dead) ({ Act(say(if (a.login) A.LOGIN_AGAIN else A.CHANGE_KEY), onKey, Modifier.padding(top = 12.dp)) }) else null)
+        Spacer(Modifier.height(12.dp))
+    } else if (a.ending != null) {
+        NoticeCard(a.ending) { Act(say(A.LOGIN_AGAIN), onKey, Modifier.padding(top = 12.dp)) }
         Spacer(Modifier.height(12.dp))
     }
     val q = a.main
@@ -190,11 +203,12 @@ fun AccountPage(
         d.spent?.let { { Entry(say(A.MONEY_SPENT), end = { T(it, 15.sp, color = tones.text2) }) } },
         a.plan?.let { { Entry(say(A.PLAN), end = { T(it, 15.sp, color = tones.text2) }) } },
         { Entry(say(A.DATA_FROM), end = { T(a.from, 15.sp, color = tones.text2) }) },
-        d.host?.let { { Entry(say(if (a.token) A.TOKEN_GOES else A.KEY_GOES), end = { T(it, 15.sp, color = tones.text2) }) } },
+        d.host?.let { { Entry(say(if (a.token || a.login) A.TOKEN_GOES else A.KEY_GOES), end = { T(it, 15.sp, color = tones.text2) }) } },
         if (a.quotas.isEmpty() && a.money == null) null else ({ SwitchEntry(say(if (a.quotas.isEmpty()) A.ACCOUNT_ALERT_MONEY else A.ACCOUNT_ALERT), d.alerts && d.alertsAllowed, onAlerts, if (d.alertsAllowed) null else say(A.ACCOUNT_ALERT_OFF), d.alertsAllowed) }),
         if (!floors) null else ({ Entry(say(A.FLOOR), onClick = { floor = true }, end = { T(d.floors[d.floor], 15.sp, color = tones.accent, weight = 600) }) }),
         { SwitchEntry(say(W.ACCOUNT_SHOW_IN_OVERVIEW), d.shown, onShown) },
-        if (a.keyed && !a.dead) ({ Entry(say(A.CHANGE_KEY), onClick = onKey, end = { Next() }) }) else null,
+        d.until?.let { { Entry(say(A.LOGIN_UNTIL), end = { T(it, 15.sp, color = tones.text2) }) } },
+        if (a.keyed && !a.dead && a.ending == null) ({ Entry(say(if (a.login) A.LOGIN_AGAIN else A.CHANGE_KEY), onClick = onKey, end = { Next() }) }) else null,
     ))
     if (floors) GroupNote(say(A.FLOOR_NOTE))
     if (a.keyed) TextAct(say(W.ACCOUNT_REMOVE), onRemove, Modifier.padding(top = 8.dp), 15.sp, tones.critical)
@@ -266,11 +280,11 @@ fun UsagePage(u: UsageView, insets: PaddingValues, onExport: () -> Unit, onRange
 // ---- 添加账户 ----
 
 @Composable
-fun AddPage(services: List<Service>, official: List<Official>, insets: PaddingValues, onKey: (String) -> Unit, onOfficial: (String) -> Unit) = Page(insets) { ServiceList(services, official, onKey, onOfficial) }
+fun AddPage(services: List<Service>, official: List<Official>, insets: PaddingValues, onKey: (String) -> Unit, onOfficial: (String) -> Unit, onPaste: (String) -> Unit) = Page(insets) { ServiceList(services, official, onKey, onOfficial, onPaste) }
 
 /** 手机能直接查的分成几组，常用的在前，一组太多就先收起来；只能去官方用量页看的两家在最下面。搜名字时不分组。 */
 @Composable
-private fun ServiceList(services: List<Service>, official: List<Official>, onKey: (String) -> Unit, onOfficial: (String) -> Unit) {
+private fun ServiceList(services: List<Service>, official: List<Official>, onKey: (String) -> Unit, onOfficial: (String) -> Unit, onPaste: (String) -> Unit) {
     var words by rememberSaveable { mutableStateOf("") }
     var open by rememberSaveable { mutableStateOf("") }
     @Composable fun Row(s: Service) = Entry(s.name, s.note, lead = Lead(s.glyph), onClick = { onKey(s.id) }) { if (s.added > 0) Added() else Next() }
@@ -284,6 +298,7 @@ private fun ServiceList(services: List<Service>, official: List<Official>, onKey
         else Group(found.map { s -> @Composable { Row(s) } } + other.map { o -> @Composable { Row(o) } })
         return
     }
+    PasteKey(services, onKey, onPaste)
     services.groupBy { it.group }.forEach { (title, some) ->
         // 只多出一家就不收了，收起来的那一行也占一行
         val few = if (title in open || some.size <= FEW + 1) some else some.take(FEW)
@@ -293,6 +308,30 @@ private fun ServiceList(services: List<Service>, official: List<Official>, onKey
     GroupNote(say(A.ADD_DIRECT_NOTE))
     GroupTitle(say(A.AISLE_OFFICIAL), 22.dp)
     Group(official.map { o -> @Composable { Row(o) } })
+}
+
+/**
+ * 先复制了 Key 的，点一下就认出是哪家，直接到填 Key 那一页。认不准的让用户选，一概不拿去试。
+ * [onPaste] 把 Key 交给下一页，只放在内存里。
+ */
+@Composable
+private fun PasteKey(services: List<Service>, onKey: (String) -> Unit, onPaste: (String) -> Unit) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val say = LocalWording.current
+    var told by remember { mutableStateOf<String?>(null) }
+    var some by remember { mutableStateOf<List<Service>>(emptyList()) }
+    fun look(text: String) {
+        val guess = Guess.of(text)
+        val like = guess?.some.orEmpty().mapNotNull { p -> services.firstOrNull { it.id == p.name } }
+        told = when { guess == null -> say[A.KEY_PASTE_EMPTY]; guess.other != null -> say[A.GUESS_OTHER, "name" to guess.other]; like.isEmpty() -> say[A.GUESS_NONE]; else -> null }
+        if (guess == null || guess.other != null) return
+        onPaste(guess.key)
+        if (guess.sure && like.isNotEmpty()) onKey(like.first().id) else some = like
+    }
+    Spacer(Modifier.height(12.dp))
+    Group(listOf { Entry(say(A.GUESS_PASTE), told ?: say(A.GUESS_NOTE), lead = { Glyph(R.drawable.g_key, tones.accent, 20.dp) }, onClick = { scope.launch { look(clipboard.text()) } }) })
+    if (some.isNotEmpty()) Choose(say(A.GUESS_WHICH), some.map { it.name } + say(A.GUESS_REST), -1, { some = emptyList(); onPaste("") }) { i -> val picked = some.getOrNull(i); some = emptyList(); if (picked != null) onKey(picked.id) else told = say[A.GUESS_NONE] }
 }
 
 /** 一组先列几家。 */
@@ -325,7 +364,7 @@ fun OfficialPage(o: Official, ends: List<EndpointView>, insets: PaddingValues, o
 @Composable
 fun SettingsPage(
     s: SettingsView, insets: PaddingValues,
-    onAlerts: () -> Unit, onWorkdays: (Boolean) -> Unit, onUnblock: () -> Unit, onBackground: () -> Unit, onLook: () -> Unit, onWallpaper: (Boolean) -> Unit, onFace: () -> Unit, onLanguage: () -> Unit,
+    onAlerts: () -> Unit, onWorkdays: (Boolean) -> Unit, onDesk: () -> Unit, onDream: () -> Unit, onUnblock: () -> Unit, onBackground: () -> Unit, onLook: () -> Unit, onWallpaper: (Boolean) -> Unit, onFace: () -> Unit, onLanguage: () -> Unit,
     onEndpoint: (String) -> Unit, onPair: () -> Unit, onLog: () -> Unit, onAbout: () -> Unit,
 ) = Page(insets) {
     T(say(W.PAGE_SETTINGS), 32.sp, Modifier.padding(start = 4.dp, top = 12.dp).semantics { heading() }, weight = 500)
@@ -343,6 +382,11 @@ fun SettingsPage(
         if (Build.VERSION.SDK_INT >= 31) ({ SwitchEntry(say(A.SETTINGS_WALLPAPER), s.wallpaper, onWallpaper, lead = Lead(R.drawable.g_moon)) }) else null,
         { Entry(say(A.SETTINGS_FACE), say(s.face.title), lead = Lead(R.drawable.g_widget), onClick = onFace) },
         { Entry(say(W.SETTINGS_LANGUAGE), say(s.language.title), lead = Lead(R.drawable.g_globe), onClick = onLanguage) },
+    ))
+    GroupTitle(say(A.DESK))
+    Group(listOf(
+        { Entry(say(A.DESK_OPEN), say(A.DESK_NOTE), lead = Lead(R.drawable.g_desk), onClick = onDesk) { Next() } },
+        { Entry(say(A.DESK_DREAM), say(A.DESK_DREAM_NOTE), lead = Lead(R.drawable.g_bolt), onClick = onDream) { Next() } },
     ))
     if (s.endpoints.isNotEmpty()) GroupTitle(say(A.SETTINGS_CONNECTIONS))
     if (s.endpoints.isNotEmpty()) Group(
@@ -406,12 +450,12 @@ fun LogPage(l: LogView, insets: PaddingValues, onClear: () -> Unit) = Page(inset
 // ---- 第一次打开 ----
 
 @Composable
-fun FirstPage(services: List<Service>, official: List<Official>, insets: PaddingValues, onKey: (String) -> Unit, onOfficial: (String) -> Unit, onSample: () -> Unit) = Page(insets) {
+fun FirstPage(services: List<Service>, official: List<Official>, insets: PaddingValues, onKey: (String) -> Unit, onOfficial: (String) -> Unit, onPaste: (String) -> Unit, onSample: () -> Unit) = Page(insets) {
     Spacer(Modifier.height(28.dp))
     Box(Modifier.padding(horizontal = 4.dp)) { Logo(56.dp, dark = !tones.dark) }
     Spacer(Modifier.height(20.dp))
     Hero(say(A.FIRST_TITLE_A), say(A.FIRST_TITLE_B), say(A.FIRST_DETAIL))
-    ServiceList(services, official, onKey, onOfficial)
+    ServiceList(services, official, onKey, onOfficial, onPaste)
     Box(Modifier.fillMaxWidth().padding(top = 14.dp), Alignment.Center) { TextAct(say(W.BUTTON_TRY_SAMPLE), onSample) }
 }
 

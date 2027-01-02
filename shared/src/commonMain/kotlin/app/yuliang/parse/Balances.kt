@@ -218,6 +218,10 @@ object Balances {
     fun parsePoe(json: String, observedAt: Instant): List<Reading> =
         parseObject(json).num("current_point_balance")?.let { listOf(reading(Provider.POE, it, "points", observedAt)) }.orEmpty()
 
+    /** GET /api/v1/profile，官方说明：kilo.ai/docs/gateway/oauth。1 credit 是 1 美元。回复里有名字和邮箱，不读。 */
+    fun parseKilo(json: String, observedAt: Instant): List<Reading> =
+        parseObject(json).obj("balance").num("credits")?.let { listOf(reading(Provider.KILO, it, "USD", observedAt)) }.orEmpty()
+
     private fun JsonObject?.time(key: String): Instant? = str(key)?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
     private fun plan(provider: Provider, kind: WindowKind, used: Double, reset: Instant?, at: Instant) =

@@ -3,10 +3,12 @@ package app.yuanque
 import android.app.Application
 import android.content.Context
 import app.yuanque.data.Call
+import app.yuanque.data.Door
 import app.yuanque.data.Hub
 import app.yuanque.data.KeystoreVault
 import app.yuanque.data.Phone
 import app.yuanque.data.Snapshot
+import app.yuanque.data.Stage
 import app.yuanque.data.Store
 import app.yuanque.data.Visits
 import app.yuanque.data.named
@@ -17,12 +19,16 @@ import app.yuanque.live.SyncWorker
 import app.yuanque.view.Maker
 import app.yuanque.widget.Widget
 import app.yuanque.words.wordingOf
+import app.yuliang.model.Account
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.engine.okhttp.OkHttpConfig
 import java.io.File
 import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
@@ -31,10 +37,23 @@ open class App : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     /** 联网记录，不进备份。 */
     val visits: Visits by lazy { Visits(File(noBackupFilesDir, "visits.log")) }
-    val hub: Hub by lazy { Hub(Store(File(filesDir, "data"), KeystoreVault), http(), Phone.Real(this), visits).also { it.onChange = ::spread } }
+    val hub: Hub by lazy { Hub(Store(File(filesDir, "data"), KeystoreVault), http(), Phone.Real(this), visits, http(true)).also { it.onChange = ::spread } }
 
     /** 调试包里可以换成假的回答，见 DebugApp。 */
-    protected open fun http(): HttpClient = HttpClient(OkHttp) { named(visits) }
+    protected open fun http(strict: Boolean = false): HttpClient = HttpClient(OkHttp) { named(visits); once(strict) }
+
+    /** 换登录令牌的请求只能发一次：对方收到了、我们没等到回信时，悄悄重发会让整个登录作废。 */
+    protected fun HttpClientConfig<OkHttpConfig>.once(strict: Boolean) { if (strict) engine { config { retryOnConnectionFailure(false) } } }
+
+    private var login: Job? = null
+
+    /** 网页登录在这里等，页面转屏、退到后台都不断。 */
+    fun login(door: Door, name: String?, replacing: Account?, page: (Boolean) -> String, onDone: () -> Unit) {
+        login?.cancel()
+        login = scope.launch { hub.login(door, name, replacing, page); if (hub.stage.value is Stage.Done) onDone() }
+    }
+
+    fun forgetLogin() { login?.cancel(); login = null; hub.idle() }
 
     override fun onCreate() {
         super.onCreate()

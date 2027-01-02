@@ -1,6 +1,7 @@
 package app.yuanque.view
 
 import app.yuanque.R
+import app.yuanque.data.Door
 import app.yuanque.data.End
 import app.yuanque.data.Fault
 import app.yuanque.data.Burn
@@ -13,6 +14,7 @@ import app.yuanque.data.Tier
 import app.yuanque.data.Urgent
 import app.yuanque.data.accountOf
 import app.yuanque.data.Visit
+import app.yuanque.data.hushed
 import app.yuanque.data.key
 import app.yuanque.ui.Bar
 import app.yuanque.ui.TrendLine
@@ -81,10 +83,11 @@ fun glyphOf(provider: Provider): Int = when (provider) {
     Provider.STEPFUN -> R.drawable.g_steps
     Provider.VERCEL -> R.drawable.g_gate
     Provider.POE -> R.drawable.g_talk
+    Provider.KILO -> R.drawable.g_weight
 }
 
 /** 把数据变成界面上的话和图形。算法都在 shared 里，这里只管怎么摆、怎么说。 */
-class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.currentSystemDefault()) {
+class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSystemDefault()) {
     private val zh = say.language == Language.ZH
     private val comma = if (zh) "，" else ", "
 
@@ -217,6 +220,38 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         return Head(title, null, say.sentences(first, back ?: spare(s, later.account, verdict.copy(kind = VerdictKind.RUNS_OUT, window = w.kind), now)), about)
     }
 
+    /** 摆在桌边时看的那一屏。说的和首页是同一件事，只是把时刻放到最大。 */
+    fun desk(s: Snapshot, b: Board, now: Instant): DeskView {
+        val seen = s.seen(now)
+        val all = Urgent.of(s, seen, now)
+        // 只有一家时，几天以后用完也直接写那一天
+        val m = all.firstOrNull() ?: Urgent.later(seen).takeIf { b.accounts.size == 1 }
+        val about = m?.account?.key ?: b.head.account
+        val rest = b.accounts.filter { it.id != about && (it.main != null || it.money != null) }.take(DESK)
+        // 没开“夜里不打扰”的，也照那几个钟头调暗
+        val night = s.settings.copy(quiet = true).hushed(now, zone)
+        // 都够用、问不到、还没数据：首页那句话放大写
+        if (m == null) return DeskView("", b.head.first, b.head.second.orEmpty(), b.head.detail, left = null, rest = if (b.head.second != null) rest else b.accounts.filter { it.main != null || it.money != null }.take(DESK), read = b.read, night = night)
+        val name = "name" to say.title(m.account)
+        val w = m.window
+        val also = also(all, null, now)
+        if (w == null) return DeskView(
+            say[A.DESK_MONEY, name].tight(), about(m.at - now).up(), say[A.HEAD_MONEY, "amount" to b.account(m.account.key)?.money.orEmpty()].trimEnd('。', '.'),
+            also.orEmpty().tight(), Mood.LOW, rest = rest, read = b.read, night = night,
+        )
+        val back = w.resetsAt?.takeIf { it > now }
+        val next = if (m.at - now < 1.days) Urgent.next(s, seen, m.account, m.at) else null
+        val use = next?.let { say[if (m.gone) W.HEADLINE_SWITCH_NOW else W.HEADLINE_SWITCH_BETWEEN, "name" to say.title(it)] } ?: if (m.at - now < 1.days) instead(s, seen, m, now) else null
+        val left = w.leftPercent?.let(Format::percent)
+        return if (m.gone) DeskView(
+            (if (back == null) say.title(m.account) else say[A.DESK_OUT, name]).tight(), back?.let { moment(it, now) } ?: say[A.TODAY_OVER], back?.let { say[A.DESK_WAIT, "duration" to say.duration(it - now)] }.orEmpty(),
+            say.sentences(use, also(all, next, now)).tight(), Mood.OUT, 0, rest, b.read, night,
+        ) else DeskView(
+            say[A.DESK_LASTS, name].tight(), moment(m.at, now), say[A.DESK_LEFT, "duration" to say.duration(m.at - now)],
+            say.sentences(back?.let { say.resets(it, now, zone) + say[A.SENTENCE_END] }, use, also(all, next, now)).tight(), Mood.LOW, left, rest, b.read, night,
+        )
+    }
+
     /** 结论后面接的一句：今天还能放开用多少。说的额度和前一句不是同一个，就写出名字。 */
     private fun spare(s: Snapshot, a: Account, verdict: Verdict, now: Instant): String? {
         val p = s.portion(a, now, zone)?.takeIf { !it.rest } ?: return null
@@ -272,7 +307,7 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         }
         // 偶尔一次没读到、数字还新的，只在账户里说；Key 真的不能用了，等也没用，马上说
         shown.firstOrNull { it.trouble != null && (it.dead || it.faded || it.main == null && it.money == null) }?.trouble?.let { return it }
-        return s.settings.ends.firstNotNullOfOrNull(::serious)?.let { Notice(it, say[A.END_STAYS]) }
+        return s.settings.ends.firstNotNullOfOrNull(::serious)?.let { Notice(it, say[A.END_STAYS]) } ?: shown.firstNotNullOfOrNull { it.ending }
     }
 
     // ---- 账户 ----
@@ -313,12 +348,13 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
             faded = faded,
             from = if (origin == null) say[A.FROM_PHONE, "ago" to ago] else say[A.FROM_COMPUTER, "computer" to origin, "ago" to ago],
             origin = origin ?: say[A.FROM_PHONE_SHORT],
-            trouble = trouble, keyed = s.keyed(a) != null, dead = s.keyed(a)?.dead == true, token = s.keyed(a) != null && Shelf.token(a.provider), today = today,
+            trouble = trouble, keyed = s.keyed(a) != null, dead = s.keyed(a)?.dead == true, token = s.keyed(a) != null && Shelf.token(a.provider), login = s.keyed(a)?.signedAt != null, today = today,
+            ending = s.keyed(a)?.ending(now)?.let { Notice(say[A.LOGIN_SOON, "name" to say.title(a)].tight(), say[A.LOGIN_SOON_NOTE, "when" to say.whenAt(it, now, zone)].tight()) },
             read = seenAt?.let { say[A.READ_AT, "past" to clock(it, now)] }.orEmpty(),
             why = when (line.trouble) {
                 // 只是这一次没读到，数字还当真的，不吓人
                 null, Trouble.FAILED -> if (!faded) null else say[if (s.quiet(a, now) != null) A.WHY_QUIET else A.WHY_FAILED]
-                Trouble.BAD_KEY -> say[if (Shelf.token(a.provider)) A.WHY_TOKEN else A.WHY_KEY]
+                Trouble.BAD_KEY -> say[if (Shelf.login(a.provider)) A.WHY_LOGIN else if (Shelf.token(a.provider)) A.WHY_TOKEN else A.WHY_KEY]
                 Trouble.SIGNED_OUT -> say[A.WHY_SIGNED_OUT]
                 Trouble.OTHER_PROVIDER -> say[A.WHY_SWITCHED]
                 Trouble.NOT_INSTALLED -> say[A.WHY_MISSING]
@@ -341,8 +377,8 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         // 手机自己查的没有电脑名
         val title = line.troubleAt?.let { say.troubleThere(trouble, a, it) }
             // 以前查得到、现在说不对，就是不能用了
-            ?: (if (trouble == Trouble.BAD_KEY && seenAt != null) say[if (Shelf.token(a.provider)) A.DEAD_TOKEN else A.DEAD_KEY, "name" to say.title(a)] else say.troubleHere(trouble, a).tight())
-        return Notice(title, if (trouble == Trouble.OTHER_PROVIDER) say[W.TROUBLE_SWITCHED_DETAIL] else if (trouble == Trouble.BAD_KEY && line.troubleAt == null) say[A.DEAD_NOTE] else seenAt?.let { say[W.TROUBLE_STALE_THERE, "past" to say.past(it, now, zone)] }.orEmpty())
+            ?: (if (trouble == Trouble.BAD_KEY && seenAt != null) say[if (Shelf.login(a.provider)) A.LOGIN_DEAD else if (Shelf.token(a.provider)) A.DEAD_TOKEN else A.DEAD_KEY, "name" to say.title(a)] else say.troubleHere(trouble, a).tight())
+        return Notice(title, if (trouble == Trouble.OTHER_PROVIDER) say[W.TROUBLE_SWITCHED_DETAIL] else if (trouble == Trouble.BAD_KEY && line.troubleAt == null) say[if (Shelf.login(a.provider)) A.LOGIN_DEAD_NOTE else A.DEAD_NOTE] else seenAt?.let { say[W.TROUBLE_STALE_THERE, "past" to say.past(it, now, zone)] }.orEmpty())
     }
 
     /** 名字下面那行，补充右边大数字没说的：另一个窗口还剩多少，今天还能用多少。 */
@@ -435,7 +471,7 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
     // ---- 账户页 ----
 
     /** [span] 是走势看哪一段，[past] 是连存档在内的全部走势，看 30 天时才要。 */
-    fun detail(s: Snapshot, id: String, now: Instant, span: Int = 0, past: List<Reading> = emptyList()): AccountDetail = shape(s, id, now, span, past).copy(host = accountOf(id)?.let(s::keyed)?.let { Shelf.host(it.tracked.provider, it.region, it.site) })
+    fun detail(s: Snapshot, id: String, now: Instant, span: Int = 0, past: List<Reading> = emptyList()): AccountDetail = shape(s, id, now, span, past).let { d -> accountOf(id)?.let(s::keyed)?.let { k -> d.copy(host = Shelf.host(k.tracked.provider, k.region, k.site), until = k.until?.let { say.day(it.toLocalDateTime(zone).date) }) } ?: d }
 
     private fun shape(s: Snapshot, id: String, now: Instant, span: Int, past: List<Reading>): AccountDetail {
         val all = s.overview(now)
@@ -608,6 +644,7 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
             Provider.SILICONFLOW -> say[A.SERVICE_GLOBAL]
             Provider.POE -> say[A.SERVICE_POINTS]
             Provider.APIYI -> say[A.SERVICE_BALANCE]
+            Provider.KILO -> say[A.SERVICE_LOGIN]
             else -> null
         }
         val copilot = p == Provider.COPILOT
@@ -629,7 +666,7 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
             pages = if (relay) emptyList() else g.counters.map { it.page },
             site = if (copilot) "GitHub" else say.name(p), own = relay,
             secret = if (g.token) say[A.KEY_TOKEN] else "Key", paste = if (g.token) say[A.KEY_TOKEN_PASTE] else say[W.ACCOUNT_KEY_PASTE], spends = !g.limited,
-            hosts = g.counters.map { it.host }, caution = if (g.unpublished) say[A.KEY_UNPUBLISHED] else null,
+            hosts = g.counters.map { it.host }, login = Door.of(p)?.let { LoginView(it.host, it.life.inWholeDays) }, caution = if (g.unpublished) say[A.KEY_UNPUBLISHED] else null,
         )
     }
 
@@ -714,6 +751,8 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         private val WEEK = 7.days
         private val MONTH = 30.days
 
+        /** 桌边画面下面最多排几个账户。 */
+        private const val DESK = 4
         /** 时间线最多画几条，再多就要滚半屏才看得到账户。 */
         private const val LANES = 5
         /** 联网记录最多列几条。 */

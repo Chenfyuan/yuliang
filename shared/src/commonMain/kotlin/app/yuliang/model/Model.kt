@@ -34,6 +34,7 @@ enum class Provider(val displayName: String, val shortName: String, val metered:
     VERCEL("Vercel AI Gateway", "Vercel", false),
     DEEPINFRA("DeepInfra", "DeepInfra", false),
     POE("Poe", "Poe", false),
+    KILO("Kilo", "Kilo", false),
 }
 
 /**

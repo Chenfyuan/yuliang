@@ -146,6 +146,28 @@ object Fakes {
         plans to Call.Dead(Account(Provider.DEEPSEEK)),
     )
 
+    /** 网页登录的 Kilo：还有几天到期的，和已经到期的。 */
+    private fun kilo(dead: Boolean): Snapshot {
+        val book = Book()
+        val t = Tracked("kilo", Provider.KILO, trouble = if (dead) Trouble.BAD_KEY else null).also { book.put(it) }
+        book.record(t.id, listOf(170 to 30.2, 120 to 26.0, 60 to 19.4, 20 to 14.1, 0 to 12.5).map { (h, left) -> Reading(Provider.KILO, WindowKind.BALANCE, now - h.hours - if (dead) 30.hours else 1.minutes, Source.OFFICIAL_API, balance = left, unit = "USD") })
+        return Snapshot.of(Settings(keys = listOf(KeyAccount(t, signedAt = now - if (dead) 91.days else 85.days, refused = if (dead) 2 else 0))), mapOf(Snapshot.PHONE to book))
+    }
+    val signed = kilo(false)
+    val signedOut = kilo(true)
+
+    /** 30 天的走势：MiniMax 的每周额度用了又重置，Copilot 一个月慢慢用完，余额充过一次值。 */
+    val past: List<Reading> = (0..30 * 12).map { now - (it * 2).hours - 1.minutes }.reversed().flatMap { at ->
+        val ago = (now - at) / 1.days
+        val week = ((34.2 - ago) % 7) / 7
+        val spent = (30 - ago) * 1.35
+        listOf(
+            Reading(Provider.MINIMAX, WindowKind.WEEK, at, Source.OFFICIAL_API, usedPercent = (week * (60 + (ago.toInt() / 7) * 9)).coerceAtMost(100.0), resetsAt = at + ((1 - week) * 7).days),
+            Reading(Provider.COPILOT, WindowKind.MONTH, at, Source.OFFICIAL_API, usedPercent = if (ago < 1) 28 * (1 - ago) else ((31 - ago) / 31 * 92), resetsAt = if (ago < 1) now + 30.days else now - 1.days),
+            Reading(Provider.DEEPSEEK, WindowKind.BALANCE, at, Source.OFFICIAL_API, balance = if (ago > 14) 44 - spent else 77.3 - spent, unit = "CNY"),
+        )
+    }
+
     val visits: List<Visit> = (0 until 40).flatMap { i ->
         listOf("api.github.com", "api.minimax.cn", "api.deepseek.com", "openrouter.ai").mapIndexed { k, host -> Visit(now - (i * 5).minutes - k.seconds, host, if (i == 2 && k == 1) 0 else if (i == 7 && k == 3) 429 else 200) }
     }

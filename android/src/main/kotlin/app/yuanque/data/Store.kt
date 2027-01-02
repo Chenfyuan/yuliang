@@ -11,6 +11,7 @@ import app.yuliang.net.wireJson
 import app.yuliang.parse.Region
 import java.io.File
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -32,12 +33,25 @@ data class KeyAccount(
     val failures: Int = 0,
     /** 对方连着几次说 Key 不对。 */
     val refused: Int = 0,
+    /** 用网页登录的，是什么时候登录的；填 Key 的是空的。 */
+    val signedAt: Instant? = null,
 ) {
     /** 连着两次说 Key 不对，就当它真的不能用了，不是偶尔一次。 */
     val dead: Boolean get() = refused >= 2
 
+    /** 网页登录一次最多用到哪天；填 Key 的是空的。 */
+    val until: Instant? get() = signedAt?.let { at -> Door.of(tracked.provider)?.let { at + it.life } }
+
+    /** 一个星期以内就到期的，返回是哪天。 */
+    fun ending(now: Instant): Instant? = until?.takeIf { !dead && it - now < 7.days }
+
     /** 隔多久问一次：打开着 5 分钟，没打开 15 分钟。连着失败就成倍拉长，最多一个小时；Key 不能用了就不老去问，六个小时看一眼。 */
-    fun due(now: Instant, every: Duration = 5.minutes): Boolean = askedAt == null || now - askedAt >= (if (dead) 6.hours else minOf(every * (1 shl failures.coerceAtMost(4)), 60.minutes)) - 20.seconds
+    fun due(now: Instant, every: Duration = 5.minutes): Boolean = askedAt == null || now - askedAt >= (if (dead) 6.hours else minOf(maxOf(every, if (signedAt == null) every else SIGNED) * (1 shl failures.coerceAtMost(4)), 60.minutes)) - 20.seconds
+
+    companion object {
+        /** 网页登录的半小时问一次就够：每次都要先换令牌，换的时候断网就得重新登录。 */
+        private val SIGNED = 30.minutes
+    }
 }
 
 /** 正在盯着的那个额度：从 [since] 盯到 [reset]。[account] 是 [key]。 */
@@ -107,6 +121,9 @@ class Store(private val dir: File, private val vault: Vault) {
 
     fun key(id: String): String? = open("key-$id")
     fun saveKey(id: String, key: String) = seal("key-$id", key)
+    /** 网页登录的令牌，放在和 Key 一样的地方。 */
+    fun ticket(id: String): Ticket? = key(id)?.let { runCatching { wireJson.decodeFromString(Ticket.serializer(), it) }.getOrNull() }
+    fun saveTicket(id: String, ticket: Ticket) = saveKey(id, wireJson.encodeToString(Ticket.serializer(), ticket))
     fun dropKey(id: String) { File(dir, "key-$id").delete() }
 
     private fun open(name: String): String? = vault.open(runCatching { File(dir, name).readText() }.getOrNull())
