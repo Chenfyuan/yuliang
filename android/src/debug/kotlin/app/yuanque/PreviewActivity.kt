@@ -75,7 +75,7 @@ class PreviewActivity : ComponentActivity() {
 }
 
 object Previews {
-    val names = listOf("home", "account", "usage", "add", "settings", "first", "claude", "codexOfficial", "copilot", "solo", "soloUsage", "soloMoney", "onlyMoney", "plans", "plansSettings", "spent", "share", "shareOver", "soloSettings", "alerts", "log", "mimo", "dead", "glm", "kimi", "tp", "switched", "offline", "out", "many", "money", "balance", "manual", "link", "key", "endpoint")
+    val names = listOf("home", "account", "usage", "add", "settings", "first", "claude", "codexOfficial", "copilot", "solo", "soloUsage", "soloMoney", "onlyMoney", "plans", "plansSettings", "spent", "share", "shareOver", "soloSettings", "alerts", "log", "mimo", "dead", "glm", "kimi", "tp", "switched", "offline", "out", "many", "money", "balance", "manual", "link", "key", "endpoint", "front10", "frontHard", "frontDue", "dueAccount", "renew", "renewNone")
 
     /** 页面名换成：看哪份数据、停在哪个标签、走到哪一页。 */
     fun of(page: String): Triple<Snapshot, Int, List<NavKey>> {

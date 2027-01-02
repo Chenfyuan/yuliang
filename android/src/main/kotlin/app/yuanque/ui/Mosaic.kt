@@ -69,9 +69,8 @@ fun Mosaic(pieces: List<Piece>, columns: Int, modifier: Modifier = Modifier, onO
     val hand = remember(scope, density) { Hand(scope, density) }
     val live = pieces.filter { it.moves }.map { it.id }
     // 拖着的时候刚好来了新数据，先后等松手再说
-    if (hand.held == null) hand.saved = live
-    val saved = hand.saved
-    var ids by remember(saved) { mutableStateOf(saved) }
+    if (hand.held == null && hand.saved != live) { hand.saved = live; hand.ids = live }
+    val ids = hand.ids
     val by = pieces.associateBy { it.id }
     val turn = (ids.filter { by[it]?.moves == true } + live.filter { it !in ids }).iterator()
     val shown = pieces.map { if (it.moves) by.getValue(turn.next()) else it }
@@ -79,20 +78,18 @@ fun Mosaic(pieces: List<Piece>, columns: Int, modifier: Modifier = Modifier, onO
     val save by rememberUpdatedState(onOrder)
     val feel = LocalHapticFeedback.current
     val say = LocalWording.current
-    fun put(next: List<String>) { hand.stirred = true; ids = next }
-    hand.movable = { id -> id in ids }
-    hand.onSwap = { a, b -> put(ids.moved(a, ids.indexOf(b))); feel.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+    hand.onSwap = { feel.performHapticFeedback(HapticFeedbackType.SegmentTick) }
     hand.roll = LocalRoll.current
 
     fun actions(id: String): Modifier {
         if (onOrder == null || id !in ids || ids.size < 2) return Modifier
         val i = ids.indexOf(id)
-        fun act(word: A, to: Int) = CustomAccessibilityAction(say[word]) { put(ids.moved(id, to)); save?.invoke(ids); true }
+        fun act(word: A, to: Int) = CustomAccessibilityAction(say[word]) { hand.put(hand.ids.moved(id, to)); save?.invoke(hand.ids); true }
         return Modifier.semantics { customActions = listOfNotNull(if (i > 1) act(A.ORDER_TOP, 0) else null, if (i > 0) act(A.ORDER_UP, i - 1) else null, if (i < ids.lastIndex) act(A.ORDER_DOWN, i + 1) else null) }
     }
 
     // 手势挂在整个网格上，不挂在卡片上：卡片换了行，手势也不断
-    val drag = if (onOrder == null || live.size < 2) Modifier else Modifier.pointerInput(Unit) {
+    val drag = if (onOrder == null || live.size < 2) Modifier else Modifier.pointerInput(hand) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             val long = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
@@ -107,7 +104,7 @@ fun Mosaic(pieces: List<Piece>, columns: Int, modifier: Modifier = Modifier, onO
                     if (change == null || !change.pressed) break
                     hand.move(change.position)
                 }
-            } finally { hand.end(); if (ids != saved) save?.invoke(ids) }
+            } finally { hand.end(); if (hand.ids != hand.saved) save?.invoke(hand.ids) }
         }
     }
 
@@ -151,13 +148,16 @@ private class Hand(private val scope: CoroutineScope, private val density: Densi
     /** 刚松手、正在落回去的那张，还画在别的上面。 */
     var landing by mutableStateOf<String?>(null)
         private set
+    /** 存着的先后，和眼下摆着的先后。拖的时候只改后一个，松手才存。 */
     var saved: List<String> = emptyList()
-    var movable: (String) -> Boolean = { false }
-    var onSwap: (String, String) -> Unit = { _, _ -> }
+    var ids by mutableStateOf(emptyList<String>())
+    var onSwap: () -> Unit = {}
     var roll: Roll? = null
     var top = 0f
     /** 刚换了先后，下一次排版时让卡片滑过去，不跳过去。 */
     var stirred = false
+
+    fun put(next: List<String>) { stirred = true; ids = next }
 
     private val spots = HashMap<String, IntRect>()
     private val shifts = HashMap<String, MutableState<Offset>>()
@@ -189,7 +189,7 @@ private class Hand(private val scope: CoroutineScope, private val density: Densi
     }
 
     fun begin(at: Offset): Boolean {
-        val (id, spot) = spots.entries.firstOrNull { (id, r) -> r.contains(at.round()) && movable(id) } ?: return false
+        val (id, spot) = spots.entries.firstOrNull { (id, r) -> r.contains(at.round()) && id in ids } ?: return false
         glides.remove(id)?.cancel()
         finger = at
         grip = at - Offset(spot.left.toFloat(), spot.top.toFloat())
@@ -207,9 +207,10 @@ private class Hand(private val scope: CoroutineScope, private val density: Densi
         val spot = spots[id] ?: return
         val middle = (finger - grip + Offset(spot.width / 2f, spot.height / 2f)).round()
         if (stirred || spot.contains(middle) || (finger - swapped).getDistance() < with(density) { 14.dp.toPx() }) return
-        val other = spots.entries.firstOrNull { (other, r) -> other != id && r.contains(middle) && movable(other) } ?: return
+        val other = spots.entries.firstOrNull { (other, r) -> other != id && r.contains(middle) && other in ids } ?: return
         swapped = finger
-        onSwap(id, other.key)
+        put(ids.moved(id, ids.indexOf(other.key)))
+        onSwap()
     }
 
     /** 手指停在看得见的那一段的上下边上，页面就跟着滚。 */
