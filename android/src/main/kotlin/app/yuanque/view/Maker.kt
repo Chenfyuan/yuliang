@@ -89,7 +89,7 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         // 手机屏幕窄，账户多时先画会断的那几条
         val picked = if (line.lanes.size <= LANES) line.lanes else line.lanes.filter { it.gaps.isNotEmpty() }.let { busy -> busy + line.lanes.filter { it !in busy }.take((LANES - busy.size).coerceAtLeast(0)) }.sortedBy { line.lanes.indexOf(it) }
         return Board(
-            head = head(s, seen, shown, now),
+            head = head(s, seen, shown, now).let { it.copy(first = it.first.tight(), second = it.second?.tight(), detail = it.detail.tight(), brief = it.brief.tight(), rough = it.rough.tight()) },
             lanes = picked.map { lane(it, now) },
             ticks = line.ticks.map { Mark(it.at.toFloat(), say.tick(it)) },
             more = (line.lanes.size - picked.size).takeIf { it > 0 }?.let { say.count(A.LANES_MORE, it) },
@@ -149,10 +149,10 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
             val all = seen.readable.isEmpty()
             val title = if (all) say[A.QUIET_TITLE] else say[A.QUIET_ONE_TITLE, "computer" to computer, "duration" to say.duration(now - (s.aliveAt(computer) ?: now))]
             val own = s.ledger.lines.map { it.account }.filter { a -> shown.any { it.id == a.key && it.keyed && !it.faded } }
-            return Notice(title, if (near != null) say[A.QUIET_WIFI] else if (own.isEmpty() || !all) say[A.QUIET_NOTE] else say[if (own.size == 1) A.QUIET_NOTE_KEY else A.QUIET_NOTE_KEYS, "names" to say.names(own)])
+            return Notice(title, if (near != null) say[A.QUIET_WIFI] else if (own.isEmpty() || !all) say[A.QUIET_NOTE] else say[if (own.size == 1) A.QUIET_NOTE_KEY else A.QUIET_NOTE_KEYS, "names" to say.names(own)].tight())
         }
-        // 偶尔一次没读到、数字还新的，只在账户里说
-        shown.firstOrNull { it.trouble != null && (it.faded || it.main == null && it.money == null) }?.trouble?.let { return it }
+        // 偶尔一次没读到、数字还新的，只在账户里说；Key 真的不能用了，等也没用，马上说
+        shown.firstOrNull { it.trouble != null && (it.dead || it.faded || it.main == null && it.money == null) }?.trouble?.let { return it }
         return s.settings.ends.firstNotNullOfOrNull(::serious)?.let { Notice(it, say[A.END_STAYS]) }
     }
 
@@ -193,7 +193,7 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
             faded = faded,
             from = if (origin == null) say[A.FROM_PHONE, "ago" to ago] else say[A.FROM_COMPUTER, "computer" to origin, "ago" to ago],
             origin = origin ?: say[A.FROM_PHONE_SHORT],
-            trouble = trouble, keyed = s.keyed(a) != null,
+            trouble = trouble, keyed = s.keyed(a) != null, dead = s.keyed(a)?.dead == true,
         )
     }
 
@@ -214,7 +214,7 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         // 手机自己查的没有电脑名
         val title = line.troubleAt?.let { say.troubleThere(trouble, a, it) }
             // 以前查得到、现在说不对，就是不能用了
-            ?: (if (trouble == Trouble.BAD_KEY && seenAt != null) say[if (a.provider == Provider.COPILOT) A.DEAD_TOKEN else A.DEAD_KEY, "name" to say.title(a)] else say.troubleHere(trouble, a))
+            ?: (if (trouble == Trouble.BAD_KEY && seenAt != null) say[if (a.provider == Provider.COPILOT) A.DEAD_TOKEN else A.DEAD_KEY, "name" to say.title(a)] else say.troubleHere(trouble, a).tight())
         return Notice(title, if (trouble == Trouble.OTHER_PROVIDER) say[W.TROUBLE_SWITCHED_DETAIL] else if (trouble == Trouble.BAD_KEY && line.troubleAt == null) say[A.DEAD_NOTE] else seenAt?.let { say[W.TROUBLE_STALE_THERE, "past" to say.past(it, now, zone)] }.orEmpty())
     }
 
@@ -263,10 +263,10 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
             faded -> Triple(title, percent, say.lastRead(tool.observedAt, now, zone))
             f.outlook == Outlook.EXHAUSTED || left == 0 -> Triple(
                 say[A.LEAD_BACK], q.resetsAt?.let { about(it - now).up() } ?: percent,
-                if (next != null && resets.isNotEmpty()) say[A.TAIL_USE, "back" to resets, "next" to next] else resets.ifEmpty { title },
+                if (next != null && resets.isNotEmpty()) say[A.TAIL_USE, "back" to resets, "next" to next].tight() else resets.ifEmpty { title },
             )
             f.outlook == Outlook.RUNS_OUT -> say.runsOut(f.runsOutAt!!, now, zone).let { out ->
-                Triple(say[A.LEAD_LASTS], about(f.runsOutAt!! - now).up(), if (next != null) say[A.TAIL_SWITCH, "out" to out, "next" to next] else out)
+                Triple(say[A.LEAD_LASTS], about(f.runsOutAt!! - now).up(), if (next != null) say[A.TAIL_SWITCH, "out" to out, "next" to next].tight() else out)
             }
             q.idle -> Triple(say[A.LEAD_FULL], percent, title)
             f.outlook == Outlook.LASTS && q.resetsAt != null -> Triple(say[A.LEAD_FINE], moment(q.resetsAt!!, now), say[A.LIVE_LEFT, "quota" to title, "left" to (left ?: 0)])
@@ -411,7 +411,7 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
             ranOutNote = when {
                 times.isEmpty() && since > from + 1.days -> sinceWhen(since, now)
                 times.isEmpty() -> say[W.USAGE_NEVER_OUT]
-                times.map { it.owner to it.window }.distinct().size == 1 -> say[W.USAGE_ALL_ONE, "name" to say.title(times[0].owner), "quota" to say.quota(times[0].window, times[0].provider).down()]
+                times.map { it.owner to it.window }.distinct().size == 1 -> say[W.USAGE_ALL_ONE, "name" to say.title(times[0].owner), "quota" to say.quota(times[0].window, times[0].provider).down()].tight()
                 else -> who.joinToString(comma) { (a, some) -> say[W.USAGE_EACH, "name" to say.title(a), "times" to say.count(W.USAGE_TIMES, some.size)] }
             },
         )

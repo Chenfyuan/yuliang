@@ -18,6 +18,7 @@ import app.yuanque.view.Look
 import app.yuanque.view.WidgetFace
 import app.yuanque.words.A
 import app.yuanque.words.Tongue
+import app.yuanque.words.tight
 import app.yuliang.model.Provider
 import app.yuliang.model.Tracked
 import app.yuliang.model.Trouble
@@ -85,7 +86,7 @@ class Model(private val page: MainActivity, private val say: Wording) : Deeds {
         val tier = if (provider == Provider.COPILOT) Tier.entries[choice] else null
         return when (val result = hub.saveKey(provider, region, tier, Tracked.clean(name), key, account?.let(::accountOf))) {
             KeyResult.Saved -> { account?.let { Notices.revived(page, it) }; null }
-            KeyResult.Offline -> say[A.KEY_OFFLINE, "name" to say.name(provider)]
+            KeyResult.Offline -> say[A.KEY_OFFLINE, "name" to say.name(provider)].tight()
             KeyResult.NoVault -> say[A.LINK_VAULT]
             is KeyResult.Refused -> say[when (result.why) {
                 Trouble.BAD_KEY -> if (provider == Provider.COPILOT) A.KEY_COPILOT_BAD else if (regions.size > 1) A.KEY_BAD else A.KEY_BAD_PLAIN

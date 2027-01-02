@@ -126,6 +126,9 @@ class MakerTest {
         assertEquals("套餐额度", mimo.main!!.title)
         assertTrue("本月" !in mimo.toString() + zh.detail(Fakes.plans, "MIMO/", Fakes.now))
         assertEquals("DeepSeek 的 Key 不能用了" to "换一个新的就能接着查，以前的记录都还在。", board.account("DEEPSEEK/")!!.trouble!!.let { it.title to it.body })
+        // Key 不能用了马上在概览里说，中文名两边不多空一格
+        assertEquals("DeepSeek 的 Key 不能用了", board.notice!!.title)
+        assertTrue(Regex("\\p{IsHan} \\p{IsHan}").containsMatchIn(board.head.toString()).not())
         assertEquals("打开智谱 GLM 的网页，新建一个 Key", zh.services(Fakes.fresh).single { it.id == "GLM" }.step)
         assertEquals(listOf("GLM", "KIMI_CODE"), zh.services(Fakes.fresh).filter { it.caution != null }.map { it.id })
         assertEquals(listOf(true, false, false, false), listOf(zh.nap(Fakes.plans, true), zh.nap(Fakes.plans, false), zh.nap(Fakes.fresh, true), zh.nap(Fakes.example, true)))

@@ -21,6 +21,7 @@ import app.yuanque.data.accountOf
 import app.yuanque.data.key
 import app.yuanque.words.A
 import app.yuanque.words.down
+import app.yuanque.words.tight
 import app.yuanque.words.wordingOf
 import app.yuliang.forecast.Alert
 import app.yuliang.forecast.AlertEngine
@@ -76,7 +77,7 @@ object Notices {
     }
 
     internal fun note(context: Context, s: Snapshot, a: Alert, overview: Overview, say: Wording, now: Instant): Notification {
-        val (title, text) = say.alert(a, overview, now)
+        val (title, text) = say.alert(a, overview, now).let { it.title to it.text.tight() }
         val id = a.owner.key
         return NotificationCompat.Builder(context, ALERTS).setSmallIcon(R.drawable.notification).setColor(ACCENT)
             .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -113,8 +114,8 @@ object Notices {
         }
         val left = say[A.LIVE_LEFT, "quota" to say.quota(w.window, account.provider), "left" to Format.percent(quota.leftPercent ?: 0.0)]
         val text = when {
-            gone -> next?.let { say[W.HEADLINE_SWITCH_NOW, "name" to it] } ?: resets
-            out != null -> say.sentences(listOf(left, resets.down()).joinToString(if (say.language == Language.ZH) "，" else ", ") + say[A.SENTENCE_END], next?.let { say[W.HEADLINE_SWITCH_BETWEEN, "name" to it] })
+            gone -> next?.let { say[W.HEADLINE_SWITCH_NOW, "name" to it].tight() } ?: resets
+            out != null -> say.sentences(listOf(left, resets.down()).joinToString(if (say.language == Language.ZH) "，" else ", ") + say[A.SENTENCE_END], next?.let { say[W.HEADLINE_SWITCH_BETWEEN, "name" to it].tight() })
             else -> left
         }
         val total = ((w.reset - w.since).inWholeMinutes.toInt()).coerceAtLeast(2)

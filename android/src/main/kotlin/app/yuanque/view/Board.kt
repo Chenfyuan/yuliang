@@ -72,6 +72,8 @@ data class AccountView(
     val trouble: Notice? = null,
     /** 手机自己拿 Key 查的余额。 */
     val keyed: Boolean = false,
+    /** Key 不能用了，要换一个。 */
+    val dead: Boolean = false,
 ) {
     val title: String get() = if (label == null) name else "$name · $label"
     val main: QuotaView? get() = quotas.firstOrNull()

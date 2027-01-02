@@ -60,7 +60,8 @@ fun Page(insets: PaddingValues, modifier: Modifier = Modifier, content: @Composa
     // 往上滚的时候，字不和状态栏的时间、三个导航按钮叠在一起。手势导航没有按钮，不用挡
     val bar = Modifier.fillMaxWidth().background(tones.page.copy(alpha = .94f))
     if (insets.calculateTopPadding() > 0.dp) Spacer(bar.align(Alignment.TopCenter).windowInsetsTopHeight(WindowInsets.statusBars))
-    Spacer(bar.align(Alignment.BottomCenter).windowInsetsBottomHeight(WindowInsets.tappableElement))
+    // 下面有标签栏的页面，标签栏已经把按钮那一块垫好了
+    if (insets.calculateBottomPadding() > 0.dp) Spacer(bar.align(Alignment.BottomCenter).windowInsetsBottomHeight(WindowInsets.tappableElement))
 }
 
 // ---- 概览 ----
@@ -126,7 +127,10 @@ fun AccountPage(
     a: AccountView, d: AccountDetail, insets: PaddingValues,
     onWatch: (Boolean) -> Unit, onAlerts: (Boolean) -> Unit, onShown: (Boolean) -> Unit, onKey: () -> Unit, onRemove: () -> Unit,
 ) = Page(insets) {
-    if (a.trouble != null) { NoticeCard(a.trouble); Spacer(Modifier.height(12.dp)) }
+    if (a.trouble != null) {
+        NoticeCard(a.trouble, action = if (a.dead) ({ Act(say(A.CHANGE_KEY), onKey, Modifier.padding(top = 12.dp)) }) else null)
+        Spacer(Modifier.height(12.dp))
+    }
     val q = a.main
     if (q != null) Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -179,7 +183,7 @@ fun AccountPage(
         d.host?.let { { Entry(say(if (a.id.startsWith("COPILOT/")) A.TOKEN_GOES else A.KEY_GOES), end = { T(it, 15.sp, color = tones.text2) }) } },
         if (a.quotas.isEmpty()) null else ({ SwitchEntry(say(A.ACCOUNT_ALERT), d.alerts && d.alertsAllowed, onAlerts, if (d.alertsAllowed) null else say(A.ACCOUNT_ALERT_OFF), d.alertsAllowed) }),
         { SwitchEntry(say(W.ACCOUNT_SHOW_IN_OVERVIEW), d.shown, onShown) },
-        if (a.keyed) ({ Entry(say(A.CHANGE_KEY), onClick = onKey, end = { Next() }) }) else null,
+        if (a.keyed && !a.dead) ({ Entry(say(A.CHANGE_KEY), onClick = onKey, end = { Next() }) }) else null,
     ))
     if (a.keyed) TextAct(say(W.ACCOUNT_REMOVE), onRemove, Modifier.padding(top = 8.dp), 15.sp, tones.critical)
 }

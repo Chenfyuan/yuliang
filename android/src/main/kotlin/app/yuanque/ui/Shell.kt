@@ -73,6 +73,7 @@ import app.yuanque.view.WidgetFace
 import app.yuanque.words.A
 import app.yuanque.words.Tongue
 import app.yuanque.words.say
+import app.yuanque.words.tight
 import app.yuliang.words.W
 import kotlin.time.Instant
 import kotlinx.coroutines.launch
@@ -155,7 +156,7 @@ fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNav
                         onKey = { go(FillKey(key.id.substringBefore('/'), key.id)) }, onRemove = { sure = true },
                     )
                 }
-                if (sure) Sure(say(W.ACCOUNT_REMOVE_TITLE, "name" to account?.title.orEmpty()), say(W.ACCOUNT_REMOVE_KEY), say(W.BUTTON_REMOVE), { sure = false }) { sure = false; back(); deeds.remove(key.id) }
+                if (sure) Sure(say(W.ACCOUNT_REMOVE_TITLE, "name" to account?.title.orEmpty()).tight(), say(W.ACCOUNT_REMOVE_KEY), say(W.BUTTON_REMOVE), { sure = false }) { sure = false; back(); deeds.remove(key.id) }
             }
             entry<Add> { Sub(say(W.PAGE_ADD_ACCOUNT), back) { AddPage(source.services, source.official, it, { s -> go(FillKey(s)) }, { s -> go(ToOfficial(s)) }) } }
             entry<ToOfficial> { key -> source.official.find { it.id == key.service }?.let { o -> Sub(o.name, back) { OfficialPage(o, source.settings.endpoints, it, deeds::open, { go(Scan) }, { id -> go(Endpoint(id)) }) } } }
