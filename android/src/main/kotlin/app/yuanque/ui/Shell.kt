@@ -63,6 +63,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import app.yuanque.R
+import app.yuanque.data.Haul
 import app.yuanque.data.Snapshot
 import app.yuanque.data.Stage
 import app.yuanque.data.Visit
@@ -104,13 +105,22 @@ import kotlinx.serialization.Serializable
 @Serializable data object AlertsPage : NavKey
 @Serializable data object Network : NavKey
 @Serializable data object DeskPlace : NavKey
+@Serializable data object Sorting : NavKey
+@Serializable data object BackingUp : NavKey
+@Serializable data object Restoring : NavKey
 
 /** 界面要看的那一刻的数据。同一份数据不重复算。 */
 @Stable
-class Scene(val shot: Snapshot, private val maker: Maker, val now: Instant, private val version: String, private val blocked: Boolean, val tongue: Tongue, private val napping: Boolean = false, private val visits: () -> List<Visit> = { emptyList() }, /** 预览时用：走势一打开先看第几段，和现成的存档。 */ val segment: Int = 0, val old: List<Reading>? = null) {
+class Scene(val shot: Snapshot, private val maker: Maker, val now: Instant, private val version: String, private val blocked: Boolean, val tongue: Tongue, private val napping: Boolean = false, private val visits: () -> List<Visit> = { emptyList() }, /** 预览时用：走势一打开先看第几段，和现成的存档。 */ val segment: Int = 0, val old: List<Reading>? = null, /** 手机自己设了锁屏密码。 */ private val secure: Boolean = true) {
     val fresh: Boolean get() = shot.fresh
     val board: Board by lazy { maker.board(shot, now) }
-    val settings: SettingsView by lazy { maker.settings(shot, now, version, blocked, napping).copy(language = tongue) }
+    val settings: SettingsView by lazy { maker.settings(shot, now, version, blocked, napping, secure).copy(language = tongue) }
+    /** 不遮金额的那一份，点了“看一眼”才用。 */
+    val bare: Scene by lazy { Scene(shot, maker.bare(), now, version, blocked, tongue, napping, visits, segment, old, secure) }
+    val veiled: Boolean get() = shot.settings.veil
+    /** 有新版可以下载，返回版本号。 */
+    val newer: String? by lazy { maker.newer(shot, version) }
+    val mine: String get() = version
     val services: List<Service> by lazy { maker.services(shot) }
     val official: List<Official> by lazy { maker.official() }
     val nap: Boolean by lazy { maker.nap(shot, napping) }
@@ -185,9 +195,30 @@ interface Deeds {
     /** 不登了，或者登录完了收拾一下。 */
     fun forgetLogin() {}
     fun drop(endpoint: String) {}
+    /** 账户的先后，空的就是恢复原来的。 */
+    fun order(ids: List<String>) {}
+    /** 打开要验指纹。开和关都要先验一次。 */
+    fun lock(on: Boolean) {}
+    /** 去系统里设锁屏密码。 */
+    fun secure() {}
+    fun veil(on: Boolean) {}
+    fun news(on: Boolean) {}
+    /** 打开下载页；这一版不用再提。 */
+    fun getNews() {}
+    fun passNews(version: String) {}
+    /** 导出、恢复走到哪一步了。[pack] 加密，[place] 选存到哪，[pick] 选文件，[unpack] 解密加回来。 */
+    val haul: StateFlow<Haul> get() = still
+    fun pack(password: String) {}
+    fun place() {}
+    fun pick() {}
+    fun unpack(password: String) {}
+    fun haulOver() {}
+    /** 复制一段不该被别处看到的字。 */
+    fun copy(secret: String) {}
 }
 
 private val idle = MutableStateFlow<Stage>(Stage.Idle)
+private val still = MutableStateFlow<Haul>(Haul.Idle)
 
 private val tabs = listOf(Triple(W.PAGE_OVERVIEW, R.drawable.g_home, 0), Triple(W.PAGE_USAGE, R.drawable.g_chart, 1), Triple(W.PAGE_SETTINGS, R.drawable.g_gear, 2))
 
@@ -211,11 +242,14 @@ fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNav
                 var span by rememberSaveable { mutableStateOf(source.segment) }
                 val past = pastOf(source, deeds, span > 0 && span == source.detail(key.id).spans.lastIndex)
                 var sure by rememberSaveable { mutableStateOf(false) }
+                var peek by rememberSaveable { mutableStateOf(false) }
+                val seen = if (peek) source.bare else source
                 Sub(account?.title ?: say(W.PAGE_ACCOUNTS), back) { insets ->
                     if (account != null) Pull(deeds) { AccountPage(
-                        account, source.detail(key.id, span, past ?: emptyList()), insets, { span = it }, past == null,
+                        seen.board.account(key.id) ?: account, seen.detail(key.id, span, past ?: emptyList()), insets, { span = it }, past == null,
                         onWatch = { deeds.watch(key.id, it) }, onAlerts = { deeds.mute(key.id, !it) }, onShown = { deeds.hide(key.id, !it) },
                         onKey = { go(FillKey(key.id.substringBefore('/'), key.id)) }, onRemove = { sure = true }, onFloor = { deeds.floor(key.id, it) },
+                        peeking = source.veiled && peek, onPeek = { peek = !peek },
                     ) }
                 }
                 if (sure) Sure(say(W.ACCOUNT_REMOVE_TITLE, "name" to account?.title.orEmpty()).tight(), say(if (account?.login == true) A.LOGIN_REMOVE else W.ACCOUNT_REMOVE_KEY), say(W.BUTTON_REMOVE), { sure = false }) { sure = false; back(); deeds.remove(key.id) }
@@ -242,6 +276,17 @@ fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNav
             entry<AlertsPage> { Sub(say(W.SETTINGS_ALERTS), back) { AlertsPage(source.settings, it, deeds) } }
             // 不管系统是深色还是浅色，摆在桌边都是黑底
             entry<DeskPlace> { YuanqueTheme(true, false) { DeskPage(source.desk, source.now, source.zone, back) } }
+            entry<Sorting> { Sub(say(A.ORDER_TITLE), back) { OrderPage(source.board.accounts, source.shot.settings.order.isNotEmpty(), it, deeds::order) } }
+            entry<BackingUp> {
+                val haul by deeds.haul.collectAsState()
+                // 加密好了就请系统问一句存到哪
+                LaunchedEffect(haul) { if (haul == Haul.Packed) deeds.place() }
+                Sub(say(A.BACKUP), { deeds.haulOver(); back() }) { BackupPage(source.settings, haul, it, deeds::pack, deeds::copy, { deeds.haulOver(); back() }) }
+            }
+            entry<Restoring> {
+                val haul by deeds.haul.collectAsState()
+                Sub(say(A.RESTORE), { deeds.haulOver(); back() }) { RestorePage(haul, it, deeds::pick, deeds::unpack) { deeds.haulOver(); home() } }
+            }
             entry<Network> { Sub(say(A.LOG), back) { LogPage(source.log, it, deeds::clearLog) } }
             entry<Endpoint> { key ->
                 val end = source.settings.endpoints.firstOrNull { it.id == key.id }
@@ -257,20 +302,23 @@ fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNav
 @Composable
 private fun Front(source: Scene, deeds: Deeds, start: Int, go: (NavKey) -> Unit, onPaste: (String) -> Unit) {
     if (source.fresh) {
-        FirstPage(source.services, source.official, WindowInsets.safeDrawing.asPaddingValues(), { go(FillKey(it)) }, { go(ToOfficial(it)) }, onPaste, { deeds.sample(true) })
+        FirstPage(source.services, source.official, WindowInsets.safeDrawing.asPaddingValues(), { go(FillKey(it)) }, { go(ToOfficial(it)) }, onPaste, { go(Restoring) }, { deeds.sample(true) })
         return
     }
     var tab by rememberSaveable { mutableStateOf(start) }
     var range by rememberSaveable { mutableStateOf(if (source.segment > 0) Range.entries[source.segment] else Range.WEEK) }
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
+    var peek by rememberSaveable { mutableStateOf(false) }
     val body: @Composable (PaddingValues) -> Unit = { insets ->
         AnimatedContent(tab, transitionSpec = { fadeIn(tween(180, 60)) togetherWith fadeOut(tween(60)) }, label = "tab") { at ->
             when (at) {
-                0 -> Pull(deeds) { again -> OverviewPage(source.board, insets, { go(OneAccount(it)) }, { go(Add) }, { deeds.sample(false) }, if (source.nap) deeds::background else null, deeds::noBackground, again) { go(DeskPlace) } }
-                1 -> UsagePage(source.usage(range, pastOf(source, deeds, range == Range.MONTH) ?: emptyList()), insets, deeds::export) { range = it }
+                0 -> Pull(deeds) { again -> OverviewPage(source.board, insets, { go(OneAccount(it)) }, { go(Add) }, { deeds.sample(false) }, if (source.nap) deeds::background else null, deeds::noBackground, again, { go(Sorting) },
+                    source.newer?.takeIf { !source.nap }?.let { v -> Newest(v, source.mine, deeds::getNews) { deeds.passNews(v) } }) { go(DeskPlace) } }
+                1 -> UsagePage((if (peek) source.bare else source).usage(range, pastOf(source, deeds, range == Range.MONTH) ?: emptyList()), insets, deeds::export, source.veiled, peek, { peek = !peek }) { range = it }
                 else -> SettingsPage(
                     source.settings, insets, { go(AlertsPage) }, deeds::workdays, { go(DeskPlace) }, deeds::dream, deeds::unblock, deeds::background, { choosing = "look" }, deeds::wallpaper, { choosing = "face" }, { choosing = "language" },
                     { go(Endpoint(it)) }, { go(Scan) }, { go(Network) }, deeds::about,
+                    deeds::lock, deeds::secure, deeds::veil, { go(BackingUp) }, { go(Restoring) }, deeds::news,
                 )
             }
         }

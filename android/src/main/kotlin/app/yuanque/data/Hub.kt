@@ -55,6 +55,7 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
     private val client = EndClient(http, visits, phone::allows)
     private val asker = Asker(http)
     private val porter = Porter(strict, clock)
+    private val newer = Newer(http)
     private val lock = Mutex()
     private val asking = Mutex()
     private var settings = Settings()
@@ -327,6 +328,64 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
         return door == null || ticket == null || porter.revoke(door, ticket)
     }
 
+    // ---- 换手机 ----
+
+    /** 装进备份的东西。网页登录的不带：同一份登录在两台手机上用，对方会当成被盗，两边都作废。 */
+    suspend fun pack(): Parcel = withContext(Dispatchers.IO) {
+        val s = ready().settings
+        val book = lock.withLock { books[Snapshot.PHONE]?.data }
+        val some = s.keys.filter { it.signedAt == null }.mapNotNull { k ->
+            val id = k.tracked.id
+            store.key(id)?.let { Packed(k.copy(askedAt = null, failures = 0, refused = 0), it, book?.readings.orEmpty().filter { r -> r.account == id }, purse.only(id).days) }
+        }
+        Parcel(s.portable(), some, store.past.text(some.mapTo(HashSet()) { it.account.tracked.account }))
+    }
+
+    /** 从备份里加回来。这台手机上已经有的账户不动，只加没有的。一个账户都还没有的新手机，喜好也照备份来。 */
+    suspend fun unpack(parcel: Parcel): Restored {
+        try { withContext(Dispatchers.IO) { store.check() } } catch (_: FaultException) { return Restored(0, 0, vault = false) }
+        var added = emptyList<KeyAccount>()
+        change(silent = true) {
+            val now = clock()
+            val have = settings.keys.mapTo(HashSet()) { it.tracked.account }
+            val fresh = settings.keys.isEmpty() && settings.ends.isEmpty()
+            val some = parcel.accounts.filter { it.account.signedAt == null && Shelf.sells(it.account.tracked.provider) && have.add(it.account.tracked.account) }
+            sampling = false
+            val book = books.getOrPut(Snapshot.PHONE) { Book() }
+            some.forEach { p ->
+                val t = p.account.tracked.copy(trouble = null, from = null)
+                store.saveKey(t.id, p.key)
+                book.put(t)
+                book.record(t.id, p.readings.filter { it.observedAt <= now }.map { it.of(t.provider) })
+                purse = purse.with(t.id, p.spent)
+            }
+            added = some.map { it.account.copy(tracked = it.account.tracked.copy(trouble = null, from = null)) }
+            book.prune(now)
+            store.save(Snapshot.PHONE, book.data)
+            store.save(purse)
+            store.past.take(parcel.past, added.mapTo(HashSet()) { it.tracked.account }, now)
+            val ids = added.mapTo(HashSet()) { it.tracked.account.key }
+            val old = parcel.settings
+            settings = if (fresh) old.portable().copy(keys = settings.keys + added, askedBackground = settings.askedBackground)
+            else settings.copy(
+                keys = settings.keys + added, muted = settings.muted + old.muted.filter { it in ids }, hidden = settings.hidden + old.hidden.filter { it in ids },
+                floors = settings.floors + old.floors.filterKeys { it in ids }, order = settings.order.ifEmpty { old.order },
+            )
+        }
+        return Restored(added.size, parcel.accounts.size - added.size)
+    }
+
+    // ---- 新版 ----
+
+    /** 一天看一次。还没加账户、用户关了的，不去看。 */
+    suspend fun news(force: Boolean = false) {
+        val s = ready()
+        val now = clock()
+        if (!s.settings.news || s.sample || !s.working || !phone.online || !force && s.settings.newsAt?.let { now - it < 24.hours } == true) return
+        val found = withContext(Dispatchers.IO) { newer.latest() }
+        edit(true) { it.copy(newsAt = now, newest = found ?: it.newest) }
+    }
+
     suspend fun removeKey(account: Account): Snapshot = change {
         val gone = settings.keys.filter { it.tracked.account == account }.map { it.tracked.id }
         settings = settings.copy(keys = settings.keys.filter { it.tracked.id !in gone })
@@ -336,6 +395,9 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
         books[Snapshot.PHONE]?.let { store.save(Snapshot.PHONE, it.data) }
     }
 }
+
+/** 从备份里加回来几个，[kept] 是这台手机上本来就有、没动的。[vault] 是假的：手机的安全存储坏了，一个也没加。 */
+data class Restored(val added: Int, val kept: Int, val vault: Boolean = true)
 
 sealed interface KeyResult {
     data object Saved : KeyResult

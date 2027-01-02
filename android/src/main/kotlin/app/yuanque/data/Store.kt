@@ -92,7 +92,25 @@ data class Settings(
     val told: Map<String, Instant> = emptyMap(),
     /** 走势存到哪一刻了，见 [Past]。 */
     val pastAt: Instant? = null,
-)
+    /** 用户自己排的账户顺序，写的是 [key]。空的就照原来的顺序。 */
+    val order: List<String> = emptyList(),
+    /** 打开要验指纹或锁屏密码。开着时，圆缺外面的金额也一起遮住。 */
+    val lock: Boolean = false,
+    /** 余额写成 ••••，里外都遮。 */
+    val veil: Boolean = false,
+    /** 有新版时在首页说一声。 */
+    val news: Boolean = true,
+    /** 上次去看版本号的时间，和看到的最新版。[passed] 是用户说不用再提的那一版。 */
+    val newsAt: Instant? = null,
+    val newest: String? = null,
+    val passed: String? = null,
+) {
+    /** 圆缺外面（小组件、通知、快捷设置、屏保）要不要遮住金额。 */
+    fun veiled(outside: Boolean): Boolean = veil || outside && lock
+
+    /** 换手机时带走的那些：喜好带走，这台手机自己的记录、连着的电脑和锁不带。 */
+    fun portable(): Settings = copy(ends = emptyList(), keys = emptyList(), watching = null, askedBackground = false, memory = AlertMemory(), told = emptyMap(), pastAt = null, lock = false, newsAt = null, newest = null, passed = null)
+}
 
 /** 全部落盘的东西。设置一个文件，每个来源的读数各一个文件，秘密另外加密。 */
 class Store(private val dir: File, private val vault: Vault) {

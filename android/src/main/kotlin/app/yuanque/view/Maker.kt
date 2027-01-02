@@ -10,6 +10,8 @@ import app.yuanque.data.Shelf
 import app.yuanque.data.Settings
 import app.yuanque.data.Snapshot
 import app.yuanque.data.Matter
+import app.yuanque.data.Newer
+import app.yuanque.data.Order
 import app.yuanque.data.Tier
 import app.yuanque.data.Urgent
 import app.yuanque.data.accountOf
@@ -27,6 +29,7 @@ import app.yuliang.words.Language
 import app.yuliang.words.W
 import app.yuliang.words.Word
 import app.yuliang.words.Wording
+import app.yuliang.forecast.BalanceState
 import app.yuliang.forecast.Outlook
 import app.yuliang.forecast.Overview
 import app.yuliang.forecast.StretchKind
@@ -87,9 +90,19 @@ fun glyphOf(provider: Provider): Int = when (provider) {
 }
 
 /** 把数据变成界面上的话和图形。算法都在 shared 里，这里只管怎么摆、怎么说。 */
-class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSystemDefault()) {
+class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSystemDefault(), /** 画在圆缺外面：小组件、通知、快捷设置、屏保。 */ private val outside: Boolean = false, private val bare: Boolean = false) {
     private val zh = say.language == Language.ZH
     private val comma = if (zh) "，" else ", "
+
+    /** 不遮金额的那一份，用户点了“看一眼”才用。 */
+    fun bare(): Maker = Maker(say, zone, outside, bare = true)
+
+    private fun veiled(s: Snapshot) = !bare && s.settings.veiled(outside)
+
+    /** 写一个金额，该遮的时候遮住。 */
+    private fun cash(s: Snapshot, amount: Double, unit: String): String = if (veiled(s)) VEIL else say.amount(amount, unit)
+
+    private fun balances(s: Snapshot, some: List<BalanceState>): String = if (veiled(s)) VEIL else some.joinToString(comma) { say.amount(it.amount, it.unit) }
 
     /** 概览里藏起来的账户不参与结论，也不进时间线。 */
     private fun Snapshot.seen(now: Instant): Overview = overview(now).let { all ->
@@ -102,16 +115,17 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
         val seen = s.seen(now)
         val views = s.ledger.lines.map { it to account(s, it, all, now) }.sortedBy { (line, v) ->
             if (!line.account.provider.metered) 3 else if (v.quotas.isEmpty()) 2 else if (v.faded) 1 else 0
-        }.map { it.second }
+        }.map { it.second }.let { all -> Order.of(all, s.settings.order) { it.id } }
         val (hidden, shown) = views.partition { it.id in s.settings.hidden }
         val line = Timeline.of(seen, now, zone)
         // 手机屏幕窄，账户多时先画会断的那几条
-        val picked = if (line.lanes.size <= LANES) line.lanes else line.lanes.filter { it.gaps.isNotEmpty() }.let { busy -> busy + line.lanes.filter { it !in busy }.take((LANES - busy.size).coerceAtLeast(0)) }.sortedBy { line.lanes.indexOf(it) }
+        val lanes = Order.of(line.lanes, s.settings.order) { it.owner.key }
+        val picked = if (lanes.size <= LANES) lanes else lanes.filter { it.gaps.isNotEmpty() }.let { busy -> busy + lanes.filter { it !in busy }.take((LANES - busy.size).coerceAtLeast(0)) }.sortedBy { lanes.indexOf(it) }
         return Board(
             head = head(s, seen, shown, now).let { it.copy(first = it.first.tight(), second = it.second?.tight(), detail = it.detail.tight(), brief = it.brief.tight(), rough = it.rough.tight()) },
             lanes = picked.map { lane(it, now) },
             ticks = line.ticks.map { Mark(it.at.toFloat(), say.tick(it)) },
-            more = (line.lanes.size - picked.size).takeIf { it > 0 }?.let { say.count(A.LANES_MORE, it) },
+            more = (lanes.size - picked.size).takeIf { it > 0 }?.let { say.count(A.LANES_MORE, it) },
             accounts = shown, hidden = hidden, notice = notice(s, seen, shown, now), sample = s.sample, read = read(s, seen, now),
         )
     }
@@ -168,7 +182,7 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
 
     /** 余额一天以内会花完。 */
     private fun purse(s: Snapshot, seen: Overview, m: Matter, all: List<Matter>, now: Instant): Head {
-        val left = seen.balances.filter { it.owner == m.account }.joinToString(comma) { say.amount(it.amount, it.unit) }
+        val left = balances(s, seen.balances.filter { it.owner == m.account })
         val next = Urgent.next(s, seen, m.account, m.at) ?: Urgent.purse(s, seen, m.account, now, m.at)
         return Head(
             say.title(m.account), say[A.MONEY_LASTS, "duration" to about(m.at - now)],
@@ -179,7 +193,7 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
     /** 没有别的套餐可换时说的话：还有余额的先用余额；都没有，就说谁最早回来。只有这一家的不用说。 */
     private fun instead(s: Snapshot, seen: Overview, m: Matter, now: Instant): String? {
         Urgent.purse(s, seen, m.account, now, m.at)?.let { a ->
-            return say[A.HEAD_PURSE, "name" to say.title(a), "amount" to seen.balances.filter { it.owner == a }.joinToString(comma) { say.amount(it.amount, it.unit) }]
+            return say[A.HEAD_PURSE, "name" to say.title(a), "amount" to balances(s, seen.balances.filter { it.owner == a })]
         }
         val others = seen.readable.filter { it.owner != m.account }.ifEmpty { return null }
         val back = others.mapNotNull { t -> t.tightest?.resetsAt?.takeIf { it > now }?.let { t to it } }.minByOrNull { it.second }
@@ -329,7 +343,7 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
         return AccountView(
             id = a.key, name = say.name(a.provider), label = a.name, short = say.shortTitle(a), glyph = glyphOf(a.provider),
             plan = line.plan, quotas = quotas,
-            money = money.takeIf { it.isNotEmpty() }?.let { some -> some.joinToString(comma) { say.amount(it.amount, it.unit) } },
+            money = money.takeIf { it.isNotEmpty() }?.let { balances(s, it) }, veiled = money.isNotEmpty() && veiled(s),
             moneyFate = purse?.lasts?.let(::long),
             moneyStory = when {
                 money.isEmpty() || faded -> ""
@@ -518,7 +532,7 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
         val top = recent.maxOfOrNull { it.balance!! } ?: 0.0
         val burn = s.burn(a, now)
         val title = say.quota(WindowKind.BALANCE)
-        fun money(r: Reading) = say.amount(r.balance!!, r.unit ?: "USD")
+        fun money(r: Reading) = cash(s, r.balance!!, r.unit ?: "USD")
         return AccountDetail(
             trendTitle = title, spans = listOf(WEEK, MONTH).map(::spanName), span = if (length == MONTH) 1 else 0,
             trend = if (burn == null || top <= 0 || recent.size < 3) null
@@ -526,7 +540,7 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
             marks = marks(from, now),
             spoken = if (recent.isEmpty()) "" else say[A.MONEY_TREND, "title" to title, "from" to money(recent.first()), "to" to money(recent.last())],
             shown = id !in s.settings.hidden, alertsAllowed = s.settings.money,
-            spent = burn?.let { say.amount(it.spent, same?.key ?: "USD") }, alerts = id !in s.settings.muted,
+            spent = burn?.let { cash(s, it.spent, same?.key ?: "USD") }, alerts = id !in s.settings.muted,
             floors = same?.key?.let { unit -> listOf(say[A.FLOOR_NONE]) + floors(a.provider).map { say.amount(it, unit).replace(".00", "") } }.orEmpty(), floor = s.settings.floors[id]?.let { floors(a.provider).indexOf(it) + 1 } ?: 0,
         )
     }
@@ -549,7 +563,7 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
         val known = s.ledger.usage.isNotEmpty()
         val top = nice(report.bars.maxOfOrNull { it.total } ?: 0)
         // 看今天的画 5 小时额度，看 7 天、30 天的画每周和每月的额度；没有这种额度的，还是画最近 12 小时
-        val seen = s.ledger.lines.map { it.account }.filter { it.key !in s.settings.hidden && it.provider.metered }
+        val seen = Order.of(s.ledger.lines.map { it.account }, s.settings.order) { it.key }.filter { it.key !in s.settings.hidden && it.provider.metered }
         val long = if (range == Range.TODAY) emptyMap() else s.overview(now).tools.mapNotNull { tool -> long(tool)?.let { tool.owner to it } }.toMap()
         val length = if (long.isEmpty()) SHORT else if (range == Range.MONTH) MONTH else WEEK
         val from = now - length
@@ -563,8 +577,8 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
         val quota = say.quota(WindowKind.FIVE_HOUR)
         val day = now.toLocalDateTime(zone).date
         val first = day.minus(which.days - 1, DateTimeUnit.DAY)
-        val purses = s.ledger.lines.filter { !it.account.provider.metered && it.account.key !in s.settings.hidden && s.keyed(it.account) != null }.flatMap { line ->
-            s.ledger.readings(line.account, WindowKind.BALANCE).map { it.unit }.distinct().map { unit -> say.title(line.account) to say.amount(s.spent(line.account, unit).filterKeys { it in first..day }.values.sum(), unit ?: "USD") }
+        val purses = Order.of(s.ledger.lines, s.settings.order) { it.account.key }.filter { !it.account.provider.metered && it.account.key !in s.settings.hidden && s.keyed(it.account) != null }.flatMap { line ->
+            s.ledger.readings(line.account, WindowKind.BALANCE).map { it.unit }.distinct().map { unit -> say.title(line.account) to cash(s, s.spent(line.account, unit).filterKeys { it in first..day }.values.sum(), unit ?: "USD") }
         }
         val began = s.ledger.readings.filter { !it.provider.metered }.minOfOrNull { it.observedAt }
         return UsageView(
@@ -679,9 +693,11 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
 
     // ---- 设置 ----
 
-    fun settings(s: Snapshot, now: Instant, version: String, blocked: Boolean, napping: Boolean = false) = SettingsView(
+    fun settings(s: Snapshot, now: Instant, version: String, blocked: Boolean, napping: Boolean = false, secure: Boolean = true) = SettingsView(
         alerts = s.settings.alerts, back = s.settings.back, look = s.settings.look, wallpaper = s.settings.wallpaper, face = s.settings.face,
         version = version, blocked = blocked, napping = napping && s.working, rules = rules(s.settings), workdays = s.settings.workdays,
+        lock = s.settings.lock, secure = secure, veil = s.settings.veil, news = s.settings.news,
+        packable = s.settings.keys.count { it.signedAt == null }, leaves = s.settings.ends.isNotEmpty() || s.settings.keys.any { it.signedAt != null },
         endpoints = s.settings.ends.map { e ->
             val what = if (e.server) say[A.END_YOURS] else system(e.os)
             EndpointView(
@@ -709,6 +725,7 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
         if (visits.isEmpty()) return LogView()
         val names = Shelf.all.flatMap { g -> g.counters.map { it.host to say.name(g.provider) } }.toMap() + s.settings.ends.associate { it.host to it.name } +
             s.settings.keys.associate { Shelf.host(it.tracked.provider, it.region, it.site) to if (it.site != null) say.title(it.tracked.account) else say.name(it.tracked.provider) }
+            .let { all -> all + (Newer.HOST to listOfNotNull(all[Newer.HOST].takeIf { s.settings.keys.any { k -> k.tracked.provider == Provider.COPILOT } }, say[A.NEWS_HOST]).joinToString(if (zh) "、" else ", ")) }
         val day = now.toLocalDateTime(zone).date
         val today = visits.filter { it.at.toLocalDateTime(zone).date == day }
         val bad = today.count { !it.fine }
@@ -718,6 +735,9 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
             visits.take(RECENT).map { v -> LogView.Row(clock(v.at, now), v.host, when { v.fine -> say[A.LOG_FINE]; !v.reached -> say[A.LOG_LOST]; v.code == 401 || v.code == 403 -> say[A.LOG_KEY]; else -> say[A.LOG_CODE, "code" to v.code] }, v.fine) },
         )
     }
+
+    /** 有新版、用户没说不用的，返回版本号。 */
+    fun newer(s: Snapshot, mine: String): String? = s.settings.newest?.takeIf { s.settings.news && !s.sample && it != s.settings.passed && Newer.newer(it, mine) }
 
     /** 该不该在概览里问一句要不要允许后台刷新：手机自己有东西要查，系统还没允许，也没问过。 */
     fun nap(s: Snapshot, napping: Boolean): Boolean = napping && s.working && !s.sample && !s.settings.askedBackground
@@ -754,6 +774,9 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
 
         /** 这么久以内会用完的，那一行才变色。 */
         private val SOON = 7.days
+        /** 遮住的金额。长短都一样，看不出大概有多少。 */
+        const val VEIL = "••••"
+
         /** 桌边画面下面最多排几个账户。 */
         private const val DESK = 4
         /** 时间线最多画几条，再多就要滚半屏才看得到账户。 */

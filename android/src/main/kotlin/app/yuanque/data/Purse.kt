@@ -30,6 +30,10 @@ data class Purse(val days: Map<String, Map<LocalDate, Double>> = emptyMap()) {
         return if (all === days) this else Purse(all)
     }
 
+    /** 换手机时带走和加回来的那一份。 */
+    fun only(id: String) = Purse(days.filterKeys { it.substringBefore(' ') == id })
+    fun with(id: String, spent: Map<String, Map<LocalDate, Double>>) = Purse(days + spent.filterKeys { it.substringBefore(' ') == id })
+
     fun without(id: String) = Purse(days.filterKeys { it.substringBefore(' ') != id })
     fun of(id: String, unit: String?): Map<LocalDate, Double> = days[key(id, unit)].orEmpty()
 

@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -57,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import app.yuanque.R
 import app.yuanque.view.Mood
 import app.yuanque.view.Notice
+import app.yuanque.words.A
 import app.yuanque.words.say
 import app.yuliang.words.W
 
@@ -225,6 +227,14 @@ fun NoticeCard(notice: Notice, modifier: Modifier = Modifier, action: (@Composab
             action?.invoke()
         }
     }
+
+/** 金额遮住了，读屏时说“遮住了”，不念四个圆点。 */
+@Composable
+fun Modifier.covered(on: Boolean): Modifier = if (!on) this else say(A.VEIL_SAID).let { name -> clearAndSetSemantics { contentDescription = name } }
+
+/** 遮住余额时，点一下看一眼，再点一下遮住。 */
+@Composable
+fun Eye(open: Boolean, onClick: () -> Unit) = Box(Modifier.size(48.dp).clickNamed(say(if (open) A.VEIL_HIDE else A.VEIL_SHOW), onClick), Alignment.Center) { Glyph(if (open) R.drawable.g_veil else R.drawable.g_eye, tones.text2, 20.dp) }
 
 /** 圆缺自己的图标：一个缺了一角的圆环。 */
 @Composable

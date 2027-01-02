@@ -122,7 +122,7 @@ object Notices {
         return NotificationCompat.Builder(context, WATCH).setSmallIcon(R.drawable.notification).setColor(ACCENT)
             .setContentTitle(title).setContentText(text).setStyle(style)
             .setWhen(target.toEpochMilliseconds()).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
-            .setOngoing(true).setOnlyAlertOnce(true).setRequestPromotedOngoing(true).setCategory(NotificationCompat.CATEGORY_STATUS).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true).setOnlyAlertOnce(true).setRequestPromotedOngoing(true).setCategory(NotificationCompat.CATEGORY_STATUS).setVisibility(if (s.settings.lock) NotificationCompat.VISIBILITY_PRIVATE else NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(open(context, w.account)).setDeleteIntent(Actions.pending(context, Actions.UNWATCH, w.account))
             .setTimeoutAfter((w.reset - now).inWholeMilliseconds)
             .addAction(0, say[A.WATCH_STOP], Actions.pending(context, Actions.UNWATCH, w.account)).build()

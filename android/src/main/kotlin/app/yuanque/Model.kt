@@ -1,12 +1,16 @@
 package app.yuanque
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
+import android.os.PersistableBundle
 import android.provider.Settings
 import app.yuanque.data.Door
 import app.yuanque.data.Fault
 import app.yuanque.data.KeyResult
 import app.yuanque.data.Lan
+import app.yuanque.data.Newer
 import app.yuanque.data.Settings as Saved
 import app.yuanque.data.Shelf
 import app.yuanque.data.Tier
@@ -85,6 +89,27 @@ class Model(private val page: MainActivity, private val say: Wording) : Deeds {
 <style>:root{color-scheme:light dark}body{font:17px/1.5 system-ui,sans-serif;margin:0;min-height:90vh;display:grid;place-content:center;justify-items:start;padding:28px;gap:6px}h1{font-size:30px;font-weight:500;margin:0}p{margin:0 0 20px;opacity:.75}a{background:#36618e;color:#fff;text-decoration:none;padding:14px 26px;border-radius:99px}</style>
 <h1>$title</h1><p>$note</p><a href="yuanque://back">${say[A.LOGIN_WEB_BACK]}</a></html>"""
     }
+    override fun order(ids: List<String>) = edit(true) { it.copy(order = ids) }
+    override fun veil(on: Boolean) = edit(true) { it.copy(veil = on) }
+    override fun news(on: Boolean) { app.scope.launch { hub.edit(true) { it.copy(news = on) }; if (on) hub.news(force = true) } }
+    override fun getNews() = open(Newer.PAGE)
+    override fun passNews(version: String) = edit(true) { it.copy(passed = version) }
+    override fun lock(on: Boolean) = page.verify(say[A.LOCK], say[if (on) A.LOCK_ASK_ON else A.LOCK_ASK_OFF]) { app.gate.pass(); edit(true) { it.copy(lock = on) } }
+    override fun secure() { runCatching { page.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }.onFailure { page.startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+
+    override val haul get() = app.haul
+    // 备份里有 Key。手机没锁着、被别人拿到时，不能让人设个自己的密码就带走
+    override fun pack(password: String) = page.verify(say[A.BACKUP], say[A.LOCK_ASK_BACKUP]) { app.pack(password) }
+    override fun place() = page.placeBackup()
+    override fun pick() = page.pickBackup()
+    override fun unpack(password: String) = app.unpack(password)
+    override fun haulOver() = app.haulOver()
+    override fun copy(secret: String) {
+        val clip = ClipData.newPlainText("", secret).apply { description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) } }
+        page.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+        page.tell(say[A.BACKUP_COPIED])
+    }
+
     override fun drop(endpoint: String) { app.scope.launch { hub.drop(endpoint) } }
 
     override fun language(tongue: Tongue) {

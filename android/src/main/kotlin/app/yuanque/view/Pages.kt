@@ -171,6 +171,14 @@ data class SettingsView(
     val rules: AlertRules = AlertRules(),
     /** 每周、每月的额度只分给周一到周五。 */
     val workdays: Boolean = false,
+    /** 打开要验指纹；[secure] 是手机自己设了锁屏密码，没设就没法验。 */
+    val lock: Boolean = false,
+    val secure: Boolean = true,
+    val veil: Boolean = false,
+    val news: Boolean = true,
+    /** 能放进备份的账户有几个，和有没有带不走的。 */
+    val packable: Int = 0,
+    val leaves: Boolean = false,
 )
 
 /** 提醒那一页。 */

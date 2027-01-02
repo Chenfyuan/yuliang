@@ -26,6 +26,12 @@ class Past(private val file: File) {
         if (file.length() > LONG) save(thin(all(), now))
     }
 
+    /** 备份时带走的那几个账户的存档，还是一行一条。 */
+    fun text(accounts: Set<Account>): String = all().filter { it.owner in accounts }.joinToString("") { line(it) + "\n" }
+
+    /** 从备份里加回来。只收 [accounts] 里的，别的账户这台手机上已经有自己的了。 */
+    fun take(text: String, accounts: Set<Account>, now: Instant) = add(text.lineSequence().mapNotNull(::read).filter { it.owner in accounts }.toList(), now)
+
     @Synchronized fun drop(account: Account) { if (file.exists()) save(all().filter { it.owner != account }) }
 
     private fun save(rows: List<Reading>) { runCatching { File(file.path + ".tmp").let { it.writeText(rows.joinToString("") { r -> line(r) + "\n" }); it.renameTo(file) } } }

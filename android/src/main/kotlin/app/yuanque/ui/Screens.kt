@@ -76,7 +76,7 @@ fun Page(insets: PaddingValues, modifier: Modifier = Modifier, content: @Composa
 // ---- 概览 ----
 
 @Composable
-fun OverviewPage(board: Board, insets: PaddingValues, onAccount: (String) -> Unit, onAdd: () -> Unit, onLeaveSample: () -> Unit, onBackground: (() -> Unit)? = null, onNoBackground: () -> Unit = {}, onRefresh: () -> Unit = {}, onDesk: () -> Unit) = Page(insets) {
+fun OverviewPage(board: Board, insets: PaddingValues, onAccount: (String) -> Unit, onAdd: () -> Unit, onLeaveSample: () -> Unit, onBackground: (() -> Unit)? = null, onNoBackground: () -> Unit = {}, onRefresh: () -> Unit = {}, onOrder: () -> Unit = {}, newer: Newest? = null, onDesk: () -> Unit) = Page(insets) {
     Spacer(Modifier.height(14.dp))
     if (board.sample) SampleBar(onLeaveSample)
     Box {
@@ -99,6 +99,15 @@ fun OverviewPage(board: Board, insets: PaddingValues, onAccount: (String) -> Uni
     if (board.read.isNotEmpty() && !board.sample) Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.Center, Alignment.CenterVertically) {
         T(board.read, 13.sp, color = tones.text2)
         TextAct(say(W.BUTTON_REFRESH), onRefresh, size = 13.sp)
+        if (board.accounts.size > 1) TextAct(say(A.ORDER), onOrder, size = 13.sp)
+    }
+    if (newer != null) {
+        Spacer(Modifier.height(4.dp))
+        Card {
+            T(say(A.NEWS_TITLE, "version" to newer.version), 16.sp, weight = 600)
+            T(say(A.NEWS_MINE, "mine" to newer.mine), 14.sp, Modifier.padding(top = 4.dp), tones.text2)
+            Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Act(say(A.NEWS_GET), newer.onGet, main = false); TextAct(say(A.NEWS_PASS), newer.onPass, size = 15.sp, color = tones.text2) }
+        }
     }
     // 不急的事放在最下面，答应不答应都只问这一次
     if (onBackground != null) {
@@ -110,6 +119,9 @@ fun OverviewPage(board: Board, insets: PaddingValues, onAccount: (String) -> Uni
         }
     }
 }
+
+/** 有新版可以下载。只打开下载页，不在圆缺里装。 */
+class Newest(val version: String, val mine: String, val onGet: () -> Unit, val onPass: () -> Unit)
 
 @Composable
 private fun SampleBar(onLeave: () -> Unit) = Row(Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -126,7 +138,7 @@ fun AccountRow(a: AccountView, onClick: () -> Unit) {
         onClick = onClick, clickLabel = say(A.OPEN_ACCOUNT, "name" to a.title), below = Alignment.End,
     ) {
         if (a.money != null) Column(horizontalAlignment = Alignment.End) {
-            T(a.money, 20.sp, color = if (a.faded) tones.text2 else tones.text, weight = 600, maxLines = 1)
+            T(a.money, 20.sp, Modifier.covered(a.veiled), if (a.faded) tones.text2 else tones.text, 600, maxLines = 1)
             if (a.moneyFate != null) T(a.moneyFate, 13.sp, color = if (a.moneyMood == Mood.OK) tones.text2 else a.moneyMood.color(), maxLines = 1)
         }
         else if (q != null) Column(horizontalAlignment = Alignment.End) {
@@ -143,6 +155,8 @@ fun AccountRow(a: AccountView, onClick: () -> Unit) {
 fun AccountPage(
     a: AccountView, d: AccountDetail, insets: PaddingValues, onSpan: (Int) -> Unit, loading: Boolean,
     onWatch: (Boolean) -> Unit, onAlerts: (Boolean) -> Unit, onShown: (Boolean) -> Unit, onKey: () -> Unit, onRemove: () -> Unit, onFloor: (Int) -> Unit = {},
+    /** 在看真的金额；没开“遮住余额”的是空的。 */
+    peeking: Boolean = false, onPeek: () -> Unit = {},
 ) = Page(insets) {
     var floor by rememberSaveable { mutableStateOf(false) }
     // 关了这个账户的提醒，那条线也就用不上了
@@ -175,7 +189,10 @@ fun AccountPage(
             Gauge(null, Mood.OK, a.glyph, 92.dp, 6.dp, a.faded)
             Column(Modifier.padding(start = 22.dp)) {
                 T(say(A.SERVICE_BALANCE), 15.sp, color = tones.text2)
-                T(a.money, 40.sp, color = if (a.faded) tones.text2 else tones.text, weight = 600, line = 1.15f)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    T(a.money, 40.sp, Modifier.covered(a.veiled).weight(1f, false), if (a.faded) tones.text2 else tones.text, 600, line = 1.15f)
+                    if (a.veiled || peeking) Eye(peeking, onPeek)
+                }
                 if (a.moneyStory.isNotEmpty()) T(a.moneyStory.byClause(), 15.sp, color = if (a.moneyMood == Mood.OK) tones.text2 else a.moneyMood.color(), weight = if (a.moneyMood == Mood.OK) 400 else 500)
             }
         }
@@ -234,7 +251,7 @@ private fun TodayCard(t: TodayView) = Card {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun UsagePage(u: UsageView, insets: PaddingValues, onExport: () -> Unit, onRange: (Range) -> Unit) = Page(insets) {
+fun UsagePage(u: UsageView, insets: PaddingValues, onExport: () -> Unit, veiled: Boolean = false, peeking: Boolean = false, onPeek: () -> Unit = {}, onRange: (Range) -> Unit) = Page(insets) {
     PageTitle(say(W.PAGE_USAGE))
     Segments(Range.entries.map { say(it.title) }, u.range.ordinal) { onRange(Range.entries[it]) }
     Spacer(Modifier.height(14.dp))
@@ -255,8 +272,11 @@ fun UsagePage(u: UsageView, insets: PaddingValues, onExport: () -> Unit, onRange
         }
     }
     if (u.spent.isNotEmpty()) {
-        GroupTitle(say(A.USAGE_SPENT), if (u.total != null) 18.dp else 4.dp)
-        Group(u.spent.map { (name, amount) -> @Composable { Entry(name, end = { T(amount, 16.sp, color = tones.text2) }) } })
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            GroupTitle(say(A.USAGE_SPENT), if (u.total != null) 18.dp else 4.dp)
+            if (veiled) Eye(peeking, onPeek)
+        }
+        Group(u.spent.map { (name, amount) -> @Composable { Entry(name, end = { T(amount, 16.sp, Modifier.covered(veiled && !peeking), tones.text2) }) } })
         u.spentNote?.let { GroupNote(it) }
     }
     if (u.trends.isNotEmpty()) {
@@ -370,6 +390,7 @@ fun SettingsPage(
     s: SettingsView, insets: PaddingValues,
     onAlerts: () -> Unit, onWorkdays: (Boolean) -> Unit, onDesk: () -> Unit, onDream: () -> Unit, onUnblock: () -> Unit, onBackground: () -> Unit, onLook: () -> Unit, onWallpaper: (Boolean) -> Unit, onFace: () -> Unit, onLanguage: () -> Unit,
     onEndpoint: (String) -> Unit, onPair: () -> Unit, onLog: () -> Unit, onAbout: () -> Unit,
+    onLock: (Boolean) -> Unit, onSecure: () -> Unit, onVeil: (Boolean) -> Unit, onBackup: () -> Unit, onRestore: () -> Unit, onNews: (Boolean) -> Unit,
 ) = Page(insets) {
     T(say(W.PAGE_SETTINGS), 32.sp, Modifier.padding(start = 4.dp, top = 12.dp).semantics { heading() }, weight = 500)
     GroupTitle(say(W.SETTINGS_ALERTS))
@@ -392,13 +413,26 @@ fun SettingsPage(
         { Entry(say(A.DESK_OPEN), say(A.DESK_NOTE), lead = Lead(R.drawable.g_desk), onClick = onDesk) { Next() } },
         { Entry(say(A.DESK_DREAM), say(A.DESK_DREAM_NOTE), lead = Lead(R.drawable.g_bolt), onClick = onDream) { Next() } },
     ))
+    GroupTitle(say(A.PRIVACY))
+    Group(listOf(
+        // 手机自己没设锁屏密码，就没有东西可验
+        if (s.secure) ({ SwitchEntry(say(A.LOCK), s.lock, onLock, say(A.LOCK_NOTE), lead = Lead(R.drawable.g_lock)) })
+        else ({ Entry(say(A.LOCK), say(if (s.lock) A.LOCK_GONE else A.LOCK_NONE), lead = Lead(R.drawable.g_lock), onClick = onSecure) { Next() } }),
+        { SwitchEntry(say(A.VEIL), s.veil, onVeil, say(A.VEIL_NOTE), lead = Lead(R.drawable.g_veil)) },
+        { Entry(say(A.LOG), say(A.LOG_ENTRY), lead = Lead(R.drawable.g_globe), onClick = onLog) { Next() } },
+    ))
+    GroupTitle(say(A.MOVE))
+    Group(listOf(
+        { Entry(say(A.BACKUP), say(A.BACKUP_NOTE), lead = Lead(R.drawable.g_box), onClick = onBackup) { Next() } },
+        { Entry(say(A.RESTORE), say(A.RESTORE_NOTE), lead = Lead(R.drawable.g_unbox), onClick = onRestore) { Next() } },
+    ))
     if (s.endpoints.isNotEmpty()) GroupTitle(say(A.SETTINGS_CONNECTIONS))
     if (s.endpoints.isNotEmpty()) Group(
         s.endpoints.map { e -> @Composable { Entry(e.name, e.problem ?: e.note, lead = Lead(if (e.server) R.drawable.g_cloud else R.drawable.g_laptop), onClick = { onEndpoint(e.id) }) { Next() } } } +
             @Composable { Entry(say(A.ADD_COMPUTER_MORE), say(A.ADD_COMPUTER_NOTE), lead = Lead(R.drawable.g_qr), onClick = onPair) { Next() } },
     )
     GroupTitle(say(W.SETTINGS_ABOUT))
-    Group(listOf<@Composable () -> Unit>({ Entry(say(A.LOG), say(A.LOG_ENTRY), lead = Lead(R.drawable.g_globe), onClick = onLog) { Next() } }, { Entry(say(W.APP_NAME), say(A.ABOUT_LINE, "version" to s.version), lead = { Logo(34.dp) }, onClick = onAbout, clickLabel = say(W.SETTINGS_SOURCE)) { Next() } }))
+    Group(listOf<@Composable () -> Unit>({ SwitchEntry(say(A.NEWS), s.news, onNews, say(A.NEWS_NOTE), lead = Lead(R.drawable.g_refresh)) }, { Entry(say(W.APP_NAME), say(A.ABOUT_LINE, "version" to s.version), lead = { Logo(34.dp) }, onClick = onAbout, clickLabel = say(W.SETTINGS_SOURCE)) { Next() } }))
 }
 
 /** 什么时候提醒、提醒哪几种、夜里几点到几点不响。 */
@@ -454,13 +488,13 @@ fun LogPage(l: LogView, insets: PaddingValues, onClear: () -> Unit) = Page(inset
 // ---- 第一次打开 ----
 
 @Composable
-fun FirstPage(services: List<Service>, official: List<Official>, insets: PaddingValues, onKey: (String) -> Unit, onOfficial: (String) -> Unit, onPaste: (String) -> Unit, onSample: () -> Unit) = Page(insets) {
+fun FirstPage(services: List<Service>, official: List<Official>, insets: PaddingValues, onKey: (String) -> Unit, onOfficial: (String) -> Unit, onPaste: (String) -> Unit, onRestore: () -> Unit, onSample: () -> Unit) = Page(insets) {
     Spacer(Modifier.height(28.dp))
     Box(Modifier.padding(horizontal = 4.dp)) { Logo(56.dp, dark = !tones.dark) }
     Spacer(Modifier.height(20.dp))
     Hero(say(A.FIRST_TITLE_A), say(A.FIRST_TITLE_B), say(A.FIRST_DETAIL))
     ServiceList(services, official, onKey, onOfficial, onPaste)
-    Box(Modifier.fillMaxWidth().padding(top = 14.dp), Alignment.Center) { TextAct(say(W.BUTTON_TRY_SAMPLE), onSample) }
+    Column(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) { TextAct(say(A.RESTORE), onRestore); TextAct(say(W.BUTTON_TRY_SAMPLE), onSample, color = tones.text2) }
 }
 
 @Composable

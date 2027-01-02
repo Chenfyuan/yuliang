@@ -58,6 +58,9 @@ object Shelf {
 
     fun of(provider: Provider): Goods = all.first { it.provider == provider }
 
+    /** 手机能自己查的服务。备份可能是别的版本做的，里面有不认识的就跳过。 */
+    fun sells(provider: Provider): Boolean = all.any { it.provider == provider }
+
     /** 填的是只读令牌，不叫 Key。 */
     fun token(provider: Provider): Boolean = all.any { it.provider == provider && it.token }
 

@@ -14,6 +14,10 @@ val LocalWording = staticCompositionLocalOf { Wording.ZH }
 @Composable
 fun say(word: Word, vararg fill: Pair<String, Any>): String = LocalWording.current.get(word, *fill)
 
+/** 带数量的句子，英文要分单复数。 */
+@Composable
+fun sayCount(word: Word, n: Int): String = LocalWording.current.count(word, n)
+
 /** 该用的语言。页面、通知、小组件和快捷设置都从这里拿。 */
 fun wordingOf(context: Context): Wording = Wording.of(Language.of(Tongue.tag(context)))
 

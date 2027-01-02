@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- 用户点了“允许后台刷新”时，请系统不要为了省电推迟。上 Google Play 前要照它的规定再看一遍，不行就换成只打开那一页设置 -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- 用户打开“打开要验指纹”时，请系统验一次；圆缺拿不到指纹，只知道对不对 -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- 只用来扫电脑上的二维码，不扫也能用 -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />

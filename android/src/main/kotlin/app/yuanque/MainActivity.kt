@@ -1,15 +1,20 @@
 package app.yuanque
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.PowerManager
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -24,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -37,6 +43,7 @@ import app.yuanque.data.Table
 import app.yuanque.pair.PairLink
 import app.yuanque.ui.Home
 import app.yuanque.ui.Linking
+import app.yuanque.ui.LockPage
 import app.yuanque.ui.OneAccount
 import app.yuanque.ui.Scene
 import app.yuanque.ui.Shell
@@ -66,6 +73,13 @@ class MainActivity : ComponentActivity() {
     /** 用户选好的存表格的地方，没选就是空的。 */
     private val place = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { if (it != null) write(it) }
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { look() }
+    private val backup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { App.of(this).place(it) }
+    private val restore = registerForActivityResult(ActivityResultContracts.OpenDocument()) { App.of(this).picked(it) }
+    /** 安卓 9 和更早的系统，用锁屏那一页来验。 */
+    private val credential = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> passing.also { passing = null }?.takeIf { r.resultCode == RESULT_OK }?.invoke() }
+    private var passing: (() -> Unit)? = null
+    /** 手机自己设了指纹或者锁屏密码。 */
+    private val secure = mutableStateOf(true)
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
@@ -85,30 +99,37 @@ class MainActivity : ComponentActivity() {
         val app = App.of(this)
         lifecycleScope.launch {
             // 打开着就每分钟拿一次
-            repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { app.hub.sync(); delay(1.minutes) } }
+            repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { app.hub.sync(); app.hub.news(); delay(1.minutes) } }
         }
         setContent {
             val shot by app.hub.state.collectAsStateWithLifecycle()
             val s = shot ?: return@setContent
             val dark = when (s.settings.look) { Look.SYSTEM -> isSystemInDarkTheme(); Look.LIGHT -> false; Look.DARK -> true }
             LaunchedEffect(dark) { clearBars(dark) }
+            LaunchedEffect(s.settings.lock) { cover(s.settings.lock) }
+            val open by app.gate.open.collectAsStateWithLifecycle()
+            val room = rememberSaveableStateHolder()
             CompositionLocalProvider(LocalWording provides say) {
                 YuanqueTheme(dark, s.settings.wallpaper) {
-                    val tick by clock()
-                    // 数据一变也要重看时间：不然刚读到的数比上一次看的时间还新，会当成没有，刚加的账户要过半分钟才有数字
-                    val now = remember(s, tick) { Clock.System.now() }
-                    // 从二维码、通知或小组件点进来的，一打开就在那一页，不先闪一下首页
-                    val first = remember { asked.value.also { asked.value = null } }
-                    val stack = rememberNavBackStack(*listOfNotNull(Home, first.takeIf { it != Home }).toTypedArray())
-                    Shell(remember(s, now, blocked.value, napping.value) { Scene(s, maker, now, version, blocked.value, tongue, napping.value, app.visits::all) }, model, stack)
-                    LaunchedEffect(asked.value) {
-                        val key = asked.value ?: return@LaunchedEffect
-                        asked.value = null
-                        while (stack.size > 1) stack.removeAt(stack.lastIndex)
-                        if (key != Home) stack.add(key)
+                    // 锁着时里面的页面整个不画，走到哪一页先记着，验过了再回来
+                    if (s.settings.lock && secure.value && !open) { LockPage { verify(say[A.LOCK_ASK], "") { app.gate.pass() } }; return@YuanqueTheme }
+                    room.SaveableStateProvider("in") {
+                        val tick by clock()
+                        // 数据一变也要重看时间：不然刚读到的数比上一次看的时间还新，会当成没有，刚加的账户要过半分钟才有数字
+                        val now = remember(s, tick) { Clock.System.now() }
+                        // 从二维码、通知或小组件点进来的，一打开就在那一页，不先闪一下首页
+                        val first = remember { asked.value.also { asked.value = null } }
+                        val stack = rememberNavBackStack(*listOfNotNull(Home, first.takeIf { it != Home }).toTypedArray())
+                        Shell(remember(s, now, blocked.value, napping.value, secure.value) { Scene(s, maker, now, version, blocked.value, tongue, napping.value, app.visits::all, secure = secure.value) }, model, stack)
+                        LaunchedEffect(asked.value) {
+                            val key = asked.value ?: return@LaunchedEffect
+                            asked.value = null
+                            while (stack.size > 1) stack.removeAt(stack.lastIndex)
+                            if (key != Home) stack.add(key)
+                        }
+                        // 加了账户以后才问要不要通知，这时候用户知道通知是干什么的
+                        LaunchedEffect(worth(s)) { if (worth(s)) askNotifications() }
                     }
-                    // 加了账户以后才问要不要通知，这时候用户知道通知是干什么的
-                    LaunchedEffect(worth(s)) { if (worth(s)) askNotifications() }
                 }
             }
         }
@@ -122,7 +143,44 @@ class MainActivity : ComponentActivity() {
         produceState(Clock.System.now()) { life.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { value = Clock.System.now(); delay(30.seconds) } } }
     }
 
+    override fun onStart() { super.onStart(); secure.value = guard.isDeviceSecure; App.of(this).gate.back() }
+    override fun onStop() { if (!isChangingConfigurations) App.of(this).gate.leave(); super.onStop() }
     override fun onResume() { super.onResume(); look() }
+
+    private val guard: KeyguardManager get() = getSystemService(KeyguardManager::class.java)
+
+    /** 锁了圆缺的，最近任务里不留画面。 */
+    private fun cover(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!on)
+        else if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    /** 请系统验一次指纹、人脸或者锁屏密码，成了才做 [then]。手机没设锁屏密码的没法验，直接做。 */
+    fun verify(title: String, note: String, then: () -> Unit) {
+        if (!guard.isDeviceSecure) return then()
+        if (Build.VERSION.SDK_INT < 29) {
+            passing = then
+            @Suppress("DEPRECATION") credential.launch(guard.createConfirmDeviceCredentialIntent(title, note))
+            return
+        }
+        val prompt = BiometricPrompt.Builder(this).setTitle(title).apply { if (note.isNotEmpty()) setSubtitle(note) }
+        if (Build.VERSION.SDK_INT >= 30) prompt.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+        else @Suppress("DEPRECATION") prompt.setDeviceCredentialAllowed(true)
+        // 取消、认不出来都不用管，页面上还有按钮
+        prompt.build().authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = then()
+        })
+    }
+
+    fun placeBackup() {
+        val name = wordingOf(this)[A.BACKUP_FILE] + " " + today() + ".yuanque"
+        runCatching { backup.launch(name) }.onFailure { App.of(this).place(null); tell(wordingOf(this)[A.EXPORT_FAILED]) }
+    }
+
+    // 各家文件管理器认不出这种文件是什么类型，所以什么都让选，选错了再说
+    fun pickBackup() { runCatching { restore.launch(arrayOf("*/*")) }.onFailure { tell(wordingOf(this)[A.RESTORE_UNREAD]) } }
+
+    private fun today() = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
 
     private fun look() {
         blocked.value = !NotificationManagerCompat.from(this).areNotificationsEnabled()
@@ -139,7 +197,7 @@ class MainActivity : ComponentActivity() {
     }
 
     fun export() {
-        val name = wordingOf(this)[A.EXPORT_FILE] + " " + Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date + ".csv"
+        val name = wordingOf(this)[A.EXPORT_FILE] + " " + today() + ".csv"
         runCatching { place.launch(name) }.onFailure { tell(wordingOf(this)[A.EXPORT_FAILED]) }
     }
 
