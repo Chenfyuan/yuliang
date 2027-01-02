@@ -442,6 +442,7 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
             pages = (if (regional) Region.entries else listOf(Region.CHINA)).mapNotNull { Portal.page(p, it) },
             site = if (copilot) "GitHub" else say.name(p),
             secret = if (copilot) say[A.KEY_TOKEN] else "Key", paste = if (copilot) say[A.KEY_TOKEN_PASTE] else say[W.ACCOUNT_KEY_PASTE],
+            stored = if (copilot) say[A.KEY_TOKEN_STORED] else say[W.ACCOUNT_KEY_STORED],
         )
     }
 

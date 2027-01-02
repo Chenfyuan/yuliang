@@ -225,6 +225,8 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
             val account = KeyAccount(tracked, region, tier, now)
             settings = settings.copy(keys = if (old == null) settings.keys + account else settings.keys.map { if (it.tracked.id == tracked.id) account else it })
             val book = books.getOrPut(Snapshot.PHONE) { Book() }
+            // 换了套餐或者国内版、国际版，旧的数就对不上了，走势从头记
+            if (old != null && (old.tier != tier || old.region != region)) book.remove(tracked.id)
             book.put(tracked)
             book.record(tracked.id, answer.readings)
             store.save(Snapshot.PHONE, book.data)

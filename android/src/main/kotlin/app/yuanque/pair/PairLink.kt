@@ -18,7 +18,7 @@ data class PairLink(val code: String, val name: String?, val at: List<String>, v
             val code = code(all("code").firstOrNull().orEmpty()) ?: return null
             val at = all("at").map { it.trimEnd('/') }.distinct().take(8)
             val name = all("name").firstOrNull()?.take(40)
-            val print = all("fp").firstOrNull() ?: return if (at.isEmpty()) null else PairLink(code, name, at)
+            val print = query.firstOrNull { it.first == "fp" }?.second?.trim() ?: return if (at.isEmpty()) null else PairLink(code, name, at)
             // 带了指纹就不许再走没加密的地址；指纹写坏了当成认不出，不悄悄退回去
             val safe = at.filter { it.startsWith("https://", true) }
             return if (safe.isEmpty() || !Regex("[A-Za-z0-9_-]{43}").matches(print)) null else PairLink(code, name, safe, print)

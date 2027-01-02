@@ -107,7 +107,7 @@ class MakerTest {
         assertTrue(board.accounts.all { it.from.startsWith("这台手机") })
         val u = zh.usage(Fakes.solo, Range.WEEK, Fakes.now)
         assertEquals(null to listOf("OpenRouter" to "$26.90", "DeepSeek" to "¥14.40"), u.total to u.spent)
-        assertEquals("照最近 7 天的花法，还能用约 17 小时。", zh.detail(Fakes.solo, "OPENROUTER/", Fakes.now).account.moneyStory)
+        assertEquals("照最近 7 天的花法，还能用约 17 小时。", board.accounts.single { it.id == "OPENROUTER/" }.moneyStory)
         // 刚加上，还算不出来
         val head = zh.board(Fakes.onlyMoney, Fakes.now).head
         assertEquals(Triple("OpenRouter", "余额 $3.10", "再用一天，就能算出还能用多久。"), Triple(head.first, head.second, head.detail))

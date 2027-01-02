@@ -236,7 +236,8 @@ fun OfficialPage(o: Official, ends: List<EndpointView>, insets: PaddingValues, o
     Spacer(Modifier.height(28.dp))
     if (ends.isNotEmpty()) Group(ends.map { e -> @Composable { Entry(say(A.DIRECT), say(A.DIRECT_ON, "computer" to e.name), lead = Lead(R.drawable.g_laptop), onClick = { onEnd(e.id) }) { Next() } } })
     else Group(listOf { SwitchEntry(say(A.DIRECT), direct, { direct = it }, say(A.DIRECT_NOTE), lead = Lead(R.drawable.g_laptop)) })
-    if (direct || ends.isNotEmpty()) GroupNote(say(A.DIRECT_WARN))
+    // 打开之前就写清楚。自己的后端走的是 https，不用提醒
+    if (ends.isEmpty() || ends.any { !it.server }) GroupNote(say(A.DIRECT_WARN))
     if (direct && ends.isEmpty()) {
         Spacer(Modifier.height(18.dp))
         Steps()

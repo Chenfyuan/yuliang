@@ -215,7 +215,7 @@ fun KeyPage(s: Service, named: Boolean, used: List<String>, picked: Int, insets:
         }
     }, main = key.isNotEmpty() || problem != null || busy, wide = true, enabled = !busy)
     s.help?.let { GroupNote(it) }
-    GroupNote(say(W.ACCOUNT_KEY_STORED))
+    GroupNote(s.stored)
 }
 
 @Composable

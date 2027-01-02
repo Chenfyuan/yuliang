@@ -305,7 +305,7 @@ class HubTest {
         }
         assertEquals(KeyResult.Saved, hub.saveKey(Provider.COPILOT, Region.CHINA, Tier.PRO, null, "github_pat_1"))
         val w = hub.state.value!!.overview(now).tools.single().windows.single()
-        assertEquals(25.0, w.usedPercent, .01)
+        assertEquals(75.0, w.leftPercent!!, .01)
         assertEquals(Instant.parse("2027-02-01T00:00:00Z"), w.resetsAt)
         assertEquals("Pro", hub.state.value!!.line(Provider.COPILOT)!!.plan)
         val bill = requests.last { it.url.encodedPath.endsWith("usage") }
@@ -317,12 +317,12 @@ class HubTest {
         // 同一个账户换一档套餐
         assertEquals(KeyResult.Saved, hub.saveKey(Provider.COPILOT, Region.CHINA, Tier.PRO_PLUS, null, "github_pat_2", Account(Provider.COPILOT)))
         assertEquals(1, hub.state.value!!.settings.keys.size)
-        assertEquals(375.0 / 70, hub.state.value!!.overview(now).tools.single().windows.single().usedPercent, .01)
+        assertEquals(100 - 375.0 / 70, hub.state.value!!.overview(now).tools.single().windows.single().leftPercent!!, .01)
 
         // 还在按次数算的旧年付套餐：点数没有记录，次数有
         credits = """{"usageItems":[]}"""; legacy = 200 to bill(150.0, unit = "requests")
         now += 6.minutes; hub.sync()
-        assertEquals(10.0, hub.state.value!!.overview(now).tools.single().windows.single { it.unit == "requests" }.usedPercent, .01)
+        assertEquals(90.0, hub.state.value!!.overview(now).tools.single().windows.single { it.limit == 1500.0 }.leftPercent!!, .01)
         // 没给 Plan 权限
         credits = ""
         assertEquals(KeyResult.Refused(Trouble.BAD_KEY), hub.saveKey(Provider.COPILOT, Region.CHINA, Tier.MAX, "公司", "github_pat_3"))
@@ -339,7 +339,7 @@ class HubTest {
         keys = { 200 to """{"is_available":true,"balance_infos":[{"currency":"CNY","total_balance":"$left","granted_balance":"0.00","topped_up_balance":"$left"}]}""" }
         hub.saveKey(Provider.DEEPSEEK, Region.CHINA, null, null, "sk-1")
         val account = Account(Provider.DEEPSEEK)
-        fun burn() = hub.state.value!!.let { s -> Burn.of(s.ledger.line(account)!!.balances(), now) }
+        fun burn() = Burn.of(hub.state.value!!.ledger.readings(account, WindowKind.BALANCE), now)
         repeat(5) { now += 2.hours; left -= 1; hub.sync() }
         assertNull(burn())
         repeat(7) { now += 2.hours; left -= 1; hub.sync() }
