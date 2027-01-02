@@ -4,15 +4,18 @@ import app.yuanque.R
 import app.yuanque.data.End
 import app.yuanque.data.Fault
 import app.yuanque.data.Burn
-import app.yuanque.data.Portal
+import app.yuanque.data.Aisle
+import app.yuanque.data.Shelf
+import app.yuanque.data.Settings
 import app.yuanque.data.Snapshot
 import app.yuanque.data.Tier
 import app.yuanque.data.accountOf
-import app.yuanque.data.Store
+import app.yuanque.data.Visit
 import app.yuanque.data.key
 import app.yuanque.ui.Bar
 import app.yuanque.ui.TrendLine
 import app.yuanque.words.A
+import app.yuanque.words.amount
 import app.yuanque.words.down
 import app.yuanque.words.tight
 import app.yuanque.words.up
@@ -65,6 +68,17 @@ fun glyphOf(provider: Provider): Int = when (provider) {
     Provider.SILICONFLOW -> R.drawable.g_chip
     Provider.OPENROUTER -> R.drawable.g_route
     Provider.DEEPSEEK -> R.drawable.g_coin
+    Provider.OLLAMA -> R.drawable.g_cloud
+    Provider.NANO_GPT -> R.drawable.g_atom
+    Provider.NEW_API -> R.drawable.g_hub
+    Provider.APIYI -> R.drawable.g_key
+    Provider.DEEPINFRA -> R.drawable.g_cube
+    Provider.FIRECRAWL -> R.drawable.g_page
+    Provider.PPIO -> R.drawable.g_rack
+    Provider.NOVITA -> R.drawable.g_star
+    Provider.STEPFUN -> R.drawable.g_steps
+    Provider.VERCEL -> R.drawable.g_gate
+    Provider.POE -> R.drawable.g_talk
 }
 
 /** 把数据变成界面上的话和图形。算法都在 shared 里，这里只管怎么摆、怎么说。 */
@@ -93,9 +107,17 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
             lanes = picked.map { lane(it, now) },
             ticks = line.ticks.map { Mark(it.at.toFloat(), say.tick(it)) },
             more = (line.lanes.size - picked.size).takeIf { it > 0 }?.let { say.count(A.LANES_MORE, it) },
-            accounts = shown, hidden = hidden, notice = notice(s, seen, shown, now), sample = s.sample,
+            accounts = shown, hidden = hidden, notice = notice(s, seen, shown, now), sample = s.sample, read = read(s, seen, now),
         )
     }
+
+    private fun read(s: Snapshot, seen: Overview, now: Instant): String {
+        val (old, fine) = s.ledger.lines.filter { it.account.key !in s.settings.hidden }.partition { s.lost(it, now) }
+            .let { (a, b) -> a.mapNotNull { seen.readAt(it.account) } to b.mapNotNull { seen.readAt(it.account) } }
+        return (fine.minOrNull() ?: old.maxOrNull())?.let { say[A.READ_AT, "past" to clock(it, now)] }.orEmpty()
+    }
+
+    private fun Overview.readAt(a: Account): Instant? = tool(a)?.observedAt ?: balances.filter { it.owner == a }.maxOfOrNull { it.observedAt }
 
     // ---- 结论 ----
 
@@ -114,11 +136,31 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         val about = verdict.about
         val (first, second) = split(h.title, about?.let(say::title))
         fun rough(word: Word, at: Instant) = say[word, "name" to say.title(about!!), "duration" to about(at - now)].replace(" 约 ", "约 ")
-        return Head(first, second, h.detail, about?.key, rough = when {
+        return Head(first, second, say.sentences(h.detail, about?.takeIf { verdict.kind != VerdictKind.GONE }?.let { spare(s, it, verdict, now) }), about?.key, rough = when {
             verdict.kind == VerdictKind.RUNS_OUT -> rough(W.HEADLINE_RUNS_OUT_TITLE, verdict.runsOutAt!!)
             verdict.kind == VerdictKind.GONE && verdict.backAt != null -> rough(W.HEADLINE_OUT_TITLE, verdict.backAt!!)
             else -> h.title
         })
+    }
+
+    /** 结论后面接的一句：今天还能放开用多少。说的额度和前一句不是同一个，就写出名字。 */
+    private fun spare(s: Snapshot, a: Account, verdict: Verdict, now: Instant): String? {
+        val p = s.portion(a, now, zone)?.takeIf { !it.rest } ?: return null
+        if (verdict.kind == VerdictKind.RUNS_OUT && verdict.window != p.window) return null
+        if (p.over) return say[A.HEAD_OVER]
+        return if (p.window == verdict.window) say[A.HEAD_TODAY, "left" to Shares(p).left] else say[A.HEAD_TODAY_OF, "quota" to say.quota(p.window, a.provider), "left" to Shares(p).left]
+    }
+
+    private fun today(s: Snapshot, a: Account, tool: ToolState?, now: Instant): TodayView? {
+        val p = s.portion(a, now, zone) ?: return null
+        val quota = say.quota(p.window, a.provider)
+        val n = Shares(p)
+        val rest = tool?.windows?.firstOrNull { it.kind == p.window }?.let { say.windowsLeft(listOf(it), a.provider) }.orEmpty()
+        return when {
+            p.rest -> TodayView(say[A.TODAY_SHARE], say[A.TODAY_REST], if (p.spent < 0.05) say[A.TODAY_REST_NOTE] else say[A.TODAY_REST_SPENT, "spent" to n.spent], null, Mood.OK, null, rest)
+            p.over -> TodayView(say[A.TODAY_SHARE], say[A.TODAY_OVER], say[A.TODAY_OVER_STORY, "quota" to quota, "share" to n.share, "spent" to n.spent], 0, Mood.LOW, say[A.ROW_OVER], rest)
+            else -> TodayView(say[A.TODAY_LEFT], n.left, say[A.TODAY_STORY, "quota" to quota, "share" to n.share, "spent" to n.spent], (p.left / p.share * 100).roundToInt().coerceIn(1, 100), Mood.OK, say[A.ROW_TODAY, "left" to n.left], rest)
+        }
     }
 
     private fun onlyMoney(s: Snapshot, shown: List<AccountView>, now: Instant): Head? {
@@ -169,12 +211,13 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         val origin = if (s.sample) say[A.WIDGET_SAMPLE] else feeds.maxByOrNull { it.readAt ?: Instant.DISTANT_PAST }?.computer
         val ago = seenAt?.let { say.updated(it, now).down() } ?: say[A.NO_NUMBER].down()
         val trouble = line.trouble?.let { trouble(it, line, a, seenAt, now) }
-        val purse = if (faded) null else burn(s, a, now)
+        val purse = if (faded) null else s.burn(a, now)
+        val today = if (faded) null else today(s, a, tool, now)
         val empty = money.isNotEmpty() && money.all { it.amount <= 0 }
         return AccountView(
             id = a.key, name = say.name(a.provider), label = a.name, short = say.shortTitle(a), glyph = glyphOf(a.provider),
             plan = line.plan, quotas = quotas,
-            money = money.takeIf { it.isNotEmpty() }?.let { some -> some.joinToString(comma) { Format.money(it.amount, it.unit) } },
+            money = money.takeIf { it.isNotEmpty() }?.let { some -> some.joinToString(comma) { say.amount(it.amount, it.unit) } },
             moneyFate = purse?.lasts?.let(::long),
             moneyStory = when {
                 money.isEmpty() || faded -> ""
@@ -185,23 +228,30 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
             },
             moneyMood = if (empty) Mood.OUT else if (purse?.lasts?.let { it < 3.days } == true) Mood.LOW else Mood.OK,
             note = when {
-                seenAt == null -> trouble?.title ?: if (a.provider == Provider.OPENROUTER) say[A.NO_CAP] else say[A.NO_NUMBER]
+                seenAt == null -> trouble?.title ?: if (a.provider == Provider.OPENROUTER || a.provider == Provider.NEW_API) say[A.NO_CAP] else say[A.NO_NUMBER]
                 faded || now - seenAt > Reading.STALE_AFTER -> say.lastRead(seenAt, now, zone)
-                tool != null -> note(tool)
+                tool != null -> note(tool, today)
                 else -> say.quota(WindowKind.BALANCE)
             },
             faded = faded,
             from = if (origin == null) say[A.FROM_PHONE, "ago" to ago] else say[A.FROM_COMPUTER, "computer" to origin, "ago" to ago],
             origin = origin ?: say[A.FROM_PHONE_SHORT],
-            trouble = trouble, keyed = s.keyed(a) != null, dead = s.keyed(a)?.dead == true,
+            trouble = trouble, keyed = s.keyed(a) != null, dead = s.keyed(a)?.dead == true, token = s.keyed(a) != null && Shelf.token(a.provider), today = today,
+            read = seenAt?.let { say[A.READ_AT, "past" to clock(it, now)] }.orEmpty(),
+            why = when (line.trouble) {
+                // 只是这一次没读到，数字还当真的，不吓人
+                null, Trouble.FAILED -> if (!faded) null else say[if (s.quiet(a, now) != null) A.WHY_QUIET else A.WHY_FAILED]
+                Trouble.BAD_KEY -> say[if (Shelf.token(a.provider)) A.WHY_TOKEN else A.WHY_KEY]
+                Trouble.SIGNED_OUT -> say[A.WHY_SIGNED_OUT]
+                Trouble.OTHER_PROVIDER -> say[A.WHY_SWITCHED]
+                Trouble.NOT_INSTALLED -> say[A.WHY_MISSING]
+                Trouble.TOO_OLD -> say[A.WHY_OLD]
+                Trouble.NO_PLAN -> say[A.WHY_NO_PLAN]
+            },
         )
     }
 
-    /** 只有一种币的余额才算得出花得多快；几种币混着用的说不准先扣哪个。 */
-    private fun burn(s: Snapshot, a: Account, now: Instant): Burn? =
-        s.ledger.readings(a, WindowKind.BALANCE).groupBy { it.unit }.values.singleOrNull()?.let { Burn.of(it, now) }
-
-    private fun lasting(s: Snapshot, id: String, now: Instant): Duration? = accountOf(id)?.let { burn(s, it, now)?.lasts }
+    private fun lasting(s: Snapshot, id: String, now: Instant): Duration? = accountOf(id)?.let { s.burn(it, now)?.lasts }
 
     /** 余额能用多久只说个大概：几个钟头、几天，两个月以上就不细算了。 */
     private fun long(d: Duration): String = when {
@@ -214,20 +264,24 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         // 手机自己查的没有电脑名
         val title = line.troubleAt?.let { say.troubleThere(trouble, a, it) }
             // 以前查得到、现在说不对，就是不能用了
-            ?: (if (trouble == Trouble.BAD_KEY && seenAt != null) say[if (a.provider == Provider.COPILOT) A.DEAD_TOKEN else A.DEAD_KEY, "name" to say.title(a)] else say.troubleHere(trouble, a).tight())
+            ?: (if (trouble == Trouble.BAD_KEY && seenAt != null) say[if (Shelf.token(a.provider)) A.DEAD_TOKEN else A.DEAD_KEY, "name" to say.title(a)] else say.troubleHere(trouble, a).tight())
         return Notice(title, if (trouble == Trouble.OTHER_PROVIDER) say[W.TROUBLE_SWITCHED_DETAIL] else if (trouble == Trouble.BAD_KEY && line.troubleAt == null) say[A.DEAD_NOTE] else seenAt?.let { say[W.TROUBLE_STALE_THERE, "past" to say.past(it, now, zone)] }.orEmpty())
     }
 
-    /** 名字下面那行，补充右边大数字没说的。 */
-    private fun note(tool: ToolState): String {
+    /** 名字下面那行，补充右边大数字没说的：另一个窗口还剩多少，今天还能用多少。 */
+    private fun note(tool: ToolState, today: TodayView?): String {
         val main = tool.tightest ?: return ""
-        val rest = tool.windows.filter { it !== main && it.leftPercent != null }
+        val rest = tool.windows.filter { it !== main && it.leftPercent != null }.firstOrNull()?.let { say.windowsLeft(listOf(it), tool.owner.provider) }
         return when {
-            rest.isNotEmpty() -> rest.first().let { say.windowsLeft(listOf(it), tool.owner.provider) }
+            today?.brief != null -> listOfNotNull(rest, if (rest == null) today.brief else if (zh) today.brief else today.brief.down()).joinToString(comma)
+            rest != null -> rest
             main.used != null && main.limit != null -> say.amount(main)
             else -> say.quota(main.kind, tool.owner.provider)
         }
     }
+
+    /** 读到的时刻，小组件上用：16:12、昨天 23:40。 */
+    private fun clock(at: Instant, now: Instant): String = at.toLocalDateTime(zone).let { t -> if (t.date == now.toLocalDateTime(zone).date) Format.hourMinute(t) else say.past(at, now, zone).up() }
 
     private fun quotas(s: Snapshot, tool: ToolState, all: Overview, faded: Boolean, now: Instant): List<QuotaView> {
         val main = tool.tightest
@@ -301,7 +355,7 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
 
     // ---- 账户页 ----
 
-    fun detail(s: Snapshot, id: String, now: Instant): AccountDetail = shape(s, id, now).copy(host = accountOf(id)?.let(s::keyed)?.let { Portal.host(it.tracked.provider, it.region) })
+    fun detail(s: Snapshot, id: String, now: Instant): AccountDetail = shape(s, id, now).copy(host = accountOf(id)?.let(s::keyed)?.let { Shelf.host(it.tracked.provider, it.region, it.site) })
 
     private fun shape(s: Snapshot, id: String, now: Instant): AccountDetail {
         val all = s.overview(now)
@@ -331,17 +385,18 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         val readings = same?.value.orEmpty().filter { it.balance != null && it.observedAt <= now }.sortedBy { it.observedAt }
         val recent = listOfNotNull(readings.lastOrNull { it.observedAt < from }?.copy(observedAt = from)) + readings.filter { it.observedAt >= from }
         val top = recent.maxOfOrNull { it.balance!! } ?: 0.0
-        val burn = burn(s, a, now)
+        val burn = s.burn(a, now)
         val title = say[W.TREND_LAST7, "quota" to say.quota(WindowKind.BALANCE)]
-        fun money(r: Reading) = Format.money(r.balance!!, r.unit ?: "USD")
+        fun money(r: Reading) = say.amount(r.balance!!, r.unit ?: "USD")
         return AccountDetail(
             trendTitle = title,
             trend = if (burn == null || top <= 0 || recent.size < 3) null
             else TrendLine(say.title(a), recent.map { ((it.observedAt - from) / 7.days).toFloat() to (it.balance!! / top * 100).toFloat().coerceAtLeast(0f) } + (1f to (recent.last().balance!! / top * 100).toFloat().coerceAtLeast(0f)), 0),
             marks = Trend.ticks(from, now, zone).map { Mark(it.at.toFloat(), say.tick(it)) },
             spoken = if (recent.isEmpty()) "" else say[A.MONEY_TREND, "title" to title, "from" to money(recent.first()), "to" to money(recent.last())],
-            shown = id !in s.settings.hidden, alertsAllowed = s.settings.alerts,
-            spent = burn?.let { Format.money(it.spent, same?.key ?: "USD") },
+            shown = id !in s.settings.hidden, alertsAllowed = s.settings.money,
+            spent = burn?.let { say.amount(it.spent, same?.key ?: "USD") }, alerts = id !in s.settings.muted,
+            floors = same?.key?.let { unit -> listOf(say[A.FLOOR_NONE]) + floors(a.provider).map { say.amount(it, unit).replace(".00", "") } }.orEmpty(), floor = s.settings.floors[id]?.let { floors(a.provider).indexOf(it) + 1 } ?: 0,
         )
     }
 
@@ -371,7 +426,7 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         val day = now.toLocalDateTime(zone).date
         val first = day.minus(which.days - 1, DateTimeUnit.DAY)
         val purses = s.ledger.lines.filter { !it.account.provider.metered && it.account.key !in s.settings.hidden && s.keyed(it.account) != null }.flatMap { line ->
-            s.ledger.readings(line.account, WindowKind.BALANCE).map { it.unit }.distinct().map { unit -> say.title(line.account) to Format.money(s.spent(line.account, unit).filterKeys { it in first..day }.values.sum(), unit ?: "USD") }
+            s.ledger.readings(line.account, WindowKind.BALANCE).map { it.unit }.distinct().map { unit -> say.title(line.account) to say.amount(s.spent(line.account, unit).filterKeys { it in first..day }.values.sum(), unit ?: "USD") }
         }
         val began = s.ledger.readings.filter { !it.provider.metered }.minOfOrNull { it.observedAt }
         return UsageView(
@@ -435,36 +490,57 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
 
     // ---- 添加账户 ----
 
-    fun services(s: Snapshot): List<Service> = Store.KEYED.map { p ->
+    fun services(s: Snapshot): List<Service> = Shelf.all.map { g ->
+        val p = g.provider
         val added = s.settings.keys.count { it.tracked.provider == p }
-        val what = if (p == Provider.MIMO) say.quota(WindowKind.MONTH, p) else say[when (p) { Provider.COPILOT -> A.SERVICE_MONTH; Provider.MINIMAX, Provider.GLM -> A.SERVICE_PLAN; Provider.KIMI_CODE -> A.SERVICE_MEMBER; Provider.MOONSHOT -> A.SERVICE_API_BALANCE; Provider.SILICONFLOW -> A.SERVICE_GLOBAL; else -> A.SERVICE_BALANCE }]
+        // “余额”那一组的标题已经说了是余额，不一样的才写
+        val what = when (p) {
+            Provider.COPILOT -> say[A.SERVICE_MONTH]
+            Provider.MINIMAX, Provider.GLM -> say[A.SERVICE_PLAN]
+            Provider.KIMI_CODE -> say[A.SERVICE_MEMBER]
+            Provider.NANO_GPT -> say.quota(WindowKind.WEEK)
+            Provider.OLLAMA, Provider.MIMO, Provider.FIRECRAWL -> say[W.WINDOW_PLAN_QUOTA]
+            Provider.NEW_API -> say[A.SERVICE_RELAY]
+            Provider.MOONSHOT -> say[A.SERVICE_API_BALANCE]
+            Provider.SILICONFLOW -> say[A.SERVICE_GLOBAL]
+            Provider.POE -> say[A.SERVICE_POINTS]
+            Provider.APIYI -> say[A.SERVICE_BALANCE]
+            else -> null
+        }
         val copilot = p == Provider.COPILOT
-        val regions = Store.regions(p)
+        val relay = p == Provider.NEW_API
+        val regions = Shelf.regions(p)
         Service(
-            p.name, say.name(p), if (added > 0) say[A.SERVICE_ADDED, "what" to what, "n" to added] else what, glyphOf(p), added,
-            step = if (copilot) say[A.KEY_STEP_COPILOT] else say[if (p == Provider.MINIMAX || p == Provider.MIMO) A.KEY_STEP_PLAN else A.KEY_STEP, "name" to say.name(p)].tight(),
-            stepNote = say[when (p) { Provider.COPILOT -> A.KEY_STEP_COPILOT_NOTE; Provider.MINIMAX, Provider.MIMO -> A.KEY_STEP_PLAN_NOTE; else -> A.KEY_STEP_NOTE }],
-            help = when (p) { Provider.COPILOT -> say[A.KEY_COPILOT_OWN]; Provider.MINIMAX -> say[W.ACCOUNT_KEY_MINIMAX]; Provider.GLM -> say[A.KEY_GLM]; Provider.KIMI_CODE -> say[A.KEY_KIMI_CODE]; Provider.MIMO -> say[A.KEY_MIMO]; Provider.MOONSHOT -> say[W.ACCOUNT_KEY_MOONSHOT]; Provider.OPENROUTER -> say[A.KEY_OPENROUTER]; Provider.SILICONFLOW -> say[A.KEY_SILICONFLOW]; else -> null },
+            p.name, if (relay) say[A.NEW_API] else say.name(p), if (added > 0) say[A.SERVICE_ADDED, "what" to (what ?: say[A.SERVICE_BALANCE]), "n" to added] else what, glyphOf(p), added,
+            group = say[when (g.aisle) { Aisle.PLAN -> A.AISLE_PLAN; Aisle.BALANCE -> A.AISLE_BALANCE; Aisle.RELAY -> A.AISLE_RELAY; Aisle.TOOL -> A.AISLE_TOOL }], also = "${p.displayName} ${g.also}",
+            step = when (p) { Provider.COPILOT -> say[A.KEY_STEP_COPILOT]; Provider.NANO_GPT -> say[A.KEY_STEP_NANO]; Provider.APIYI -> say[A.KEY_STEP_APIYI]; Provider.DEEPINFRA -> say[A.KEY_STEP_DEEPINFRA]; Provider.NEW_API -> say[A.KEY_STEP_RELAY]; else -> say[if (p == Provider.MINIMAX || p == Provider.MIMO) A.KEY_STEP_PLAN else A.KEY_STEP, "name" to say.name(p)].tight() },
+            stepNote = say[when (p) { Provider.COPILOT -> A.KEY_STEP_COPILOT_NOTE; Provider.NANO_GPT -> A.KEY_STEP_NANO_NOTE; Provider.APIYI -> A.KEY_STEP_APIYI_NOTE; Provider.DEEPINFRA -> A.KEY_STEP_DEEPINFRA_NOTE; Provider.NEW_API -> A.KEY_STEP_RELAY_NOTE; Provider.MINIMAX, Provider.MIMO -> A.KEY_STEP_PLAN_NOTE; else -> A.KEY_STEP_NOTE }],
+            help = when (p) {
+                Provider.COPILOT -> A.KEY_COPILOT_OWN; Provider.MINIMAX -> W.ACCOUNT_KEY_MINIMAX; Provider.GLM -> A.KEY_GLM; Provider.KIMI_CODE -> A.KEY_KIMI_CODE; Provider.MIMO -> A.KEY_MIMO
+                Provider.MOONSHOT -> W.ACCOUNT_KEY_MOONSHOT; Provider.OPENROUTER -> A.KEY_OPENROUTER; Provider.SILICONFLOW -> A.KEY_SILICONFLOW; Provider.OLLAMA -> A.KEY_OLLAMA; Provider.NEW_API -> A.KEY_RELAY
+                Provider.DEEPINFRA -> A.KEY_DEEPINFRA; Provider.FIRECRAWL -> A.KEY_FIRECRAWL; Provider.PPIO -> A.KEY_PPIO; Provider.NOVITA -> A.KEY_NOVITA; Provider.STEPFUN -> A.KEY_STEPFUN; Provider.VERCEL -> A.KEY_VERCEL; Provider.POE -> A.KEY_POE
+                else -> null
+            }?.let { say[it] },
             choices = if (copilot) Tier.entries.map { it.label } else if (regions.size > 1) regions.map(say::region) else emptyList(),
             choiceTitle = if (copilot) say[A.KEY_TIER] else if (regions.size > 1) say[W.ACCOUNT_KEY_REGION] else "",
-            pages = regions.mapNotNull { Portal.page(p, it) },
-            site = if (copilot) "GitHub" else say.name(p),
-            secret = if (copilot) say[A.KEY_TOKEN] else "Key", paste = if (copilot) say[A.KEY_TOKEN_PASTE] else say[W.ACCOUNT_KEY_PASTE],
-            hosts = regions.map { Portal.host(p, it) }, caution = if (p in Store.UNPUBLISHED) say[A.KEY_UNPUBLISHED] else null,
+            pages = if (relay) emptyList() else g.counters.map { it.page },
+            site = if (copilot) "GitHub" else say.name(p), own = relay,
+            secret = if (g.token) say[A.KEY_TOKEN] else "Key", paste = if (g.token) say[A.KEY_TOKEN_PASTE] else say[W.ACCOUNT_KEY_PASTE], spends = !g.limited,
+            hosts = g.counters.map { it.host }, caution = if (g.unpublished) say[A.KEY_UNPUBLISHED] else null,
         )
     }
 
     /** 换 Key 时，原来选的是第几个。 */
-    fun choice(s: Snapshot, id: String): Int = accountOf(id)?.let(s::keyed)?.let { k -> (k.tier?.ordinal ?: Store.regions(k.tracked.provider).indexOf(k.region)).coerceAtLeast(0) } ?: 0
+    fun choice(s: Snapshot, id: String): Int = accountOf(id)?.let(s::keyed)?.let { k -> (k.tier?.ordinal ?: Shelf.regions(k.tracked.provider).indexOf(k.region)).coerceAtLeast(0) } ?: 0
 
     /** Claude Code 和 Codex：手机不能直接查，去官方用量页看。 */
-    fun official(): List<Official> = Store.OFFICIAL.map { (p, page) -> Official(p.name, say.name(p), glyphOf(p), say[if (p == Provider.CODEX) A.OFFICIAL_CODEX else A.OFFICIAL_CLAUDE], page) }
+    fun official(): List<Official> = Shelf.official.map { (p, page) -> Official(p.name, say.name(p), glyphOf(p), say[if (p == Provider.CODEX) A.OFFICIAL_CODEX else A.OFFICIAL_CLAUDE], page, if (p == Provider.CODEX) "openai chatgpt gpt" else "anthropic") }
 
     // ---- 设置 ----
 
     fun settings(s: Snapshot, now: Instant, version: String, blocked: Boolean, napping: Boolean = false) = SettingsView(
         alerts = s.settings.alerts, back = s.settings.back, look = s.settings.look, wallpaper = s.settings.wallpaper, face = s.settings.face,
-        version = version, blocked = blocked, napping = napping && s.working,
+        version = version, blocked = blocked, napping = napping && s.working, rules = rules(s.settings), workdays = s.settings.workdays,
         endpoints = s.settings.ends.map { e ->
             val what = if (e.server) say[A.END_YOURS] else system(e.os)
             EndpointView(
@@ -474,6 +550,33 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
             )
         },
     )
+
+    private fun rules(s: Settings): AlertRules {
+        val on = listOf(s.alerts, s.back, s.today, s.spare, s.money).count { it }
+        fun hour(h: Int) = Format.hour(h)
+        return AlertRules(
+            LINES.indexOf(s.line).coerceAtLeast(0), LINES.mapIndexed { i, n -> if (i == 0) say[A.LINE_NONE] else say[A.LINE_AT, "left" to n] },
+            s.spare, s.today, s.money, s.quiet, FROM.indexOf(s.quietFrom).coerceAtLeast(0), FROM.map(::hour), TO.indexOf(s.quietTo).coerceAtLeast(0), TO.map(::hour),
+            brief = if (on == 0) say[A.ALERTS_NONE] else listOfNotNull(say.count(A.ALERTS_ON, on), if (s.quiet) say.mid(A.ALERTS_QUIET) else null).joinToString(comma),
+        )
+    }
+
+    // ---- 联网记录 ----
+
+    /** [visits] 新的在前。网址是谁的，照各家的网址和连着的电脑来认。 */
+    fun log(s: Snapshot, visits: List<Visit>, now: Instant): LogView {
+        if (visits.isEmpty()) return LogView()
+        val names = Shelf.all.flatMap { g -> g.counters.map { it.host to say.name(g.provider) } }.toMap() + s.settings.ends.associate { it.host to it.name } +
+            s.settings.keys.associate { Shelf.host(it.tracked.provider, it.region, it.site) to if (it.site != null) say.title(it.tracked.account) else say.name(it.tracked.provider) }
+        val day = now.toLocalDateTime(zone).date
+        val today = visits.filter { it.at.toLocalDateTime(zone).date == day }
+        val bad = today.count { !it.fine }
+        return LogView(
+            if (bad == 0) say.count(A.LOG_TODAY, today.size) else say.count(A.LOG_TODAY_BAD, today.size, "bad" to bad),
+            visits.groupBy { it.host }.map { (host, some) -> LogView.Host(host, names[host].orEmpty(), say.count(A.LOG_HOST, some.size, "last" to clock(some.first().at, now))) },
+            visits.take(RECENT).map { v -> LogView.Row(clock(v.at, now), v.host, when { v.fine -> say[A.LOG_FINE]; !v.reached -> say[A.LOG_LOST]; v.code == 401 || v.code == 403 -> say[A.LOG_KEY]; else -> say[A.LOG_CODE, "code" to v.code] }, v.fine) },
+        )
+    }
 
     /** 该不该在概览里问一句要不要允许后台刷新：手机自己有东西要查，系统还没允许，也没问过。 */
     fun nap(s: Snapshot, napping: Boolean): Boolean = napping && s.working && !s.sample && !s.settings.askedBackground
@@ -496,8 +599,17 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         Fault.OTHER -> say[A.LINK_OTHER]
     }
 
-    private companion object {
+    companion object {
+        /** 设置里能选的：剩多少先提醒一次，夜里从几点到几点，余额低于多少。 */
+        val LINES = listOf(5, 10, 20, 30, 50)
+        val FROM = listOf(21, 22, 23, 0, 1, 2)
+        val TO = listOf(6, 7, 8, 9, 10, 11)
+        /** Poe 是点数，档位大一些。 */
+        fun floors(provider: Provider) = listOf(1, 2, 5, 10, 20, 50, 100).map { (if (provider == Provider.POE) it * 100 else it).toDouble() }
+
         /** 时间线最多画几条，再多就要滚半屏才看得到账户。 */
-        const val LANES = 5
+        private const val LANES = 5
+        /** 联网记录最多列几条。 */
+        private const val RECENT = 60
     }
 }

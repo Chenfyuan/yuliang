@@ -7,7 +7,9 @@ import app.yuliang.model.Ledger
 import app.yuliang.model.Line
 import app.yuliang.model.Provider
 import app.yuliang.model.SampleData
+import app.yuliang.model.WindowKind
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
@@ -47,6 +49,13 @@ class Snapshot(
 
     /** 手机记下来的每天花了多少。[unit] 是币种。 */
     fun spent(account: Account, unit: String?): Map<LocalDate, Double> = keyed(account)?.let { purse.of(it.tracked.id, unit) }.orEmpty()
+
+    /** 只有一种币的余额才算得出花得多快；几种币混着用的说不准先扣哪个。 */
+    fun burn(account: Account, now: Instant): Burn? = ledger.readings(account, WindowKind.BALANCE).groupBy { it.unit }.values.singleOrNull()?.let { Burn.of(it, now) }
+
+    /** 每周、每月的额度分到今天还有多少。两种都有的，说先用完的那个。 */
+    fun portion(account: Account, now: Instant, zone: TimeZone = TimeZone.currentSystemDefault()): Portion? =
+        listOf(WindowKind.WEEK, WindowKind.MONTH).mapNotNull { Portion.of(ledger.readings(account, it), now, settings.workdays, zone) }.minByOrNull { it.left }
 
     fun keyed(account: Account): KeyAccount? = settings.keys.firstOrNull { it.tracked.account == account }
 

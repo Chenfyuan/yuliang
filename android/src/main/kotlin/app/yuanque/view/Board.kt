@@ -17,6 +17,8 @@ data class Board(
     val hidden: List<AccountView> = emptyList(),
     val notice: Notice? = null,
     val sample: Boolean = false,
+    /** 这些数字是几点读的，小组件用。几个账户不是同一刻读的，写最早的那个。 */
+    val read: String = "",
 ) {
     val all: List<AccountView> get() = accounts + hidden
     val quotas: List<AccountView> get() = accounts.filter { it.quotas.isNotEmpty() }
@@ -74,6 +76,14 @@ data class AccountView(
     val keyed: Boolean = false,
     /** Key 不能用了，要换一个。 */
     val dead: Boolean = false,
+    /** 填的是只读令牌，不是 Key。 */
+    val token: Boolean = false,
+    /** 每周、每月的额度分到今天的那一份。 */
+    val today: TodayView? = null,
+    /** 几点读的：16:36 读到。 */
+    val read: String = "",
+    /** 读不到的原因，只写几个字：Key 不能用了。好好的是空的。 */
+    val why: String? = null,
 ) {
     val title: String get() = if (label == null) name else "$name · $label"
     val main: QuotaView? get() = quotas.firstOrNull()
@@ -101,6 +111,24 @@ data class QuotaView(
     val tail: String = "",
 ) {
 }
+
+/** 今天的份额。 */
+@Immutable
+data class TodayView(
+    /** 今天还能放开用、今天的份额。 */
+    val title: String,
+    /** 8%、用完了、周末不分。 */
+    val value: String,
+    /** 每周额度分到今天是 14%，已经用了 6%。 */
+    val story: String,
+    /** 今天这一份还剩百分之几，画横条用。不分的日子是空的。 */
+    val left: Int?,
+    val mood: Mood,
+    /** 概览里名字下面那行用的短句：今天可用 8%。不分的日子是空的。 */
+    val brief: String?,
+    /** 小组件里大字下面的话：每周剩 61%。 */
+    val tail: String,
+)
 
 @Immutable
 data class Notice(val title: String, val body: String)

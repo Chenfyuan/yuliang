@@ -19,10 +19,21 @@ enum class Provider(val displayName: String, val shortName: String, val metered:
     GLM("智谱 GLM", "GLM", true),
     KIMI_CODE("Kimi Code", "Kimi Code", true),
     MIMO("小米 MiMo", "MiMo", true),
+    OLLAMA("Ollama Cloud", "Ollama", true),
+    NANO_GPT("NanoGPT", "NanoGPT", true),
+    NEW_API("New API", "New API", true),
+    FIRECRAWL("Firecrawl", "Firecrawl", true),
     MOONSHOT("Kimi API", "Kimi API", false),
     SILICONFLOW("硅基流动", "硅基流动", false),
     OPENROUTER("OpenRouter", "OpenRouter", false),
     DEEPSEEK("DeepSeek", "DeepSeek", false),
+    PPIO("PPIO", "PPIO", false),
+    NOVITA("Novita AI", "Novita", false),
+    STEPFUN("阶跃星辰", "阶跃星辰", false),
+    APIYI("APIYI", "APIYI", false),
+    VERCEL("Vercel AI Gateway", "Vercel", false),
+    DEEPINFRA("DeepInfra", "DeepInfra", false),
+    POE("Poe", "Poe", false),
 }
 
 /**
@@ -65,7 +76,7 @@ data class Reading(
     val used: Double? = null,
     val limit: Double? = null,
     val balance: Double? = null,
-    /** credits、USD、CNY 之一。 */
+    /** credits、points、USD、CNY 之一。对方没写是什么钱的，写成空的字。 */
     val unit: String? = null,
     val resetsAt: Instant? = null,
     /** 账户的名字，没起就是空的。存盘和同步时不写在这里，按账户的编号分开，见 [Book]。 */

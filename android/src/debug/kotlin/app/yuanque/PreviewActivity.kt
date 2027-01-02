@@ -15,11 +15,13 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import app.yuanque.data.Snapshot
 import app.yuanque.ui.Add
+import app.yuanque.ui.AlertsPage
 import app.yuanque.ui.Deeds
 import app.yuanque.ui.Endpoint
 import app.yuanque.ui.FillKey
 import app.yuanque.ui.Home
 import app.yuanque.ui.Linking
+import app.yuanque.ui.Network
 import app.yuanque.ui.OneAccount
 import app.yuanque.ui.Scan
 import app.yuanque.ui.ToOfficial
@@ -62,7 +64,7 @@ class PreviewActivity : ComponentActivity() {
 }
 
 object Previews {
-    val names = listOf("home", "account", "usage", "add", "settings", "first", "claude", "codexOfficial", "copilot", "solo", "soloUsage", "soloMoney", "onlyMoney", "plans", "plansSettings", "mimo", "dead", "glm", "kimi", "tp", "switched", "offline", "out", "many", "money", "balance", "manual", "link", "key", "endpoint")
+    val names = listOf("home", "account", "usage", "add", "settings", "first", "claude", "codexOfficial", "copilot", "solo", "soloUsage", "soloMoney", "onlyMoney", "plans", "plansSettings", "spent", "share", "shareOver", "soloSettings", "alerts", "log", "mimo", "dead", "glm", "kimi", "tp", "switched", "offline", "out", "many", "money", "balance", "manual", "link", "key", "endpoint")
 
     /** 页面名换成：看哪份数据、停在哪个标签、走到哪一页。 */
     fun of(page: String): Triple<Snapshot, Int, List<NavKey>> {
@@ -91,9 +93,22 @@ object Previews {
             "plansSettings" -> Triple(Fakes.plans, 2, emptyList())
             "mimo" -> Triple(Fakes.plans, 0, listOf(OneAccount("MIMO/")))
             "dead" -> Triple(Fakes.plans, 0, listOf(OneAccount("DEEPSEEK/")))
+            "relay" -> Triple(Fakes.fresh, 0, listOf(FillKey("NEW_API")))
+            "nano" -> Triple(Fakes.fresh, 0, listOf(FillKey("NANO_GPT")))
+            "apiyi" -> Triple(Fakes.fresh, 0, listOf(FillKey("APIYI")))
+            "deep" -> Triple(Fakes.fresh, 0, listOf(FillKey("DEEPINFRA")))
+            "step" -> Triple(Fakes.fresh, 0, listOf(FillKey("STEPFUN")))
+            "vercel" -> Triple(Fakes.fresh, 0, listOf(FillKey("VERCEL")))
             "glm" -> Triple(Fakes.fresh, 0, listOf(FillKey("GLM")))
             "kimi" -> Triple(Fakes.fresh, 0, listOf(FillKey("KIMI_CODE")))
             "tp" -> Triple(Fakes.fresh, 0, listOf(FillKey("MIMO")))
+            "spent" -> Triple(Fakes.spent, 0, emptyList())
+            "share" -> Triple(Fakes.solo, 0, listOf(OneAccount("MINIMAX/")))
+            "shareOver" -> Triple(Fakes.spent, 0, listOf(OneAccount("GLM/")))
+            "soloSettings" -> Triple(Fakes.careful, 2, emptyList())
+            "alerts" -> Triple(Fakes.careful, 2, listOf(AlertsPage))
+            "log" -> Triple(Fakes.solo, 2, listOf(Network))
+            "logEmpty" -> Triple(Fakes.fresh, 0, listOf(Network))
             "endpoint" -> at(Endpoint("server"))
             "first" -> Triple(Fakes.fresh, 0, emptyList())
             "example" -> Triple(Fakes.example, 0, emptyList())
@@ -106,5 +121,5 @@ object Previews {
         }
     }
 
-    fun scene(shot: Snapshot, say: Wording, later: Int = 0) = Scene(shot, Maker(say, Fakes.zone), Fakes.now + later.minutes, "2.0.0", false, Tongue.SYSTEM, napping = shot === Fakes.plans)
+    fun scene(shot: Snapshot, say: Wording, later: Int = 0) = Scene(shot, Maker(say, Fakes.zone), Fakes.now + later.minutes, "2.0.0", false, Tongue.SYSTEM, napping = shot === Fakes.plans, visits = { if (shot.fresh) emptyList() else Fakes.visits })
 }

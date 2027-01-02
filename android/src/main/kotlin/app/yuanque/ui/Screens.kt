@@ -41,10 +41,12 @@ import app.yuanque.view.AccountDetail
 import app.yuanque.view.AccountView
 import app.yuanque.view.Board
 import app.yuanque.view.EndpointView
+import app.yuanque.view.LogView
 import app.yuanque.view.Mood
 import app.yuanque.view.Official
 import app.yuanque.view.Range
 import app.yuanque.view.Service
+import app.yuanque.view.TodayView
 import app.yuanque.view.SettingsView
 import app.yuanque.view.UsageView
 import app.yuanque.words.A
@@ -125,8 +127,11 @@ fun AccountRow(a: AccountView, onClick: () -> Unit) {
 @Composable
 fun AccountPage(
     a: AccountView, d: AccountDetail, insets: PaddingValues,
-    onWatch: (Boolean) -> Unit, onAlerts: (Boolean) -> Unit, onShown: (Boolean) -> Unit, onKey: () -> Unit, onRemove: () -> Unit,
+    onWatch: (Boolean) -> Unit, onAlerts: (Boolean) -> Unit, onShown: (Boolean) -> Unit, onKey: () -> Unit, onRemove: () -> Unit, onFloor: (Int) -> Unit = {},
 ) = Page(insets) {
+    var floor by rememberSaveable { mutableStateOf(false) }
+    // 关了这个账户的提醒，那条线也就用不上了
+    val floors = d.floors.isNotEmpty() && d.alerts && d.alertsAllowed
     if (a.trouble != null) {
         NoticeCard(a.trouble, action = if (a.dead) ({ Act(say(A.CHANGE_KEY), onKey, Modifier.padding(top = 12.dp)) }) else null)
         Spacer(Modifier.height(12.dp))
@@ -157,6 +162,7 @@ fun AccountPage(
             }
         }
     }
+    a.today?.let { Spacer(Modifier.height(12.dp)); TodayCard(it) }
     a.quotas.drop(1).forEach { w ->
         Spacer(Modifier.height(12.dp))
         Card {
@@ -180,12 +186,26 @@ fun AccountPage(
         d.spent?.let { { Entry(say(A.MONEY_SPENT), end = { T(it, 15.sp, color = tones.text2) }) } },
         a.plan?.let { { Entry(say(A.PLAN), end = { T(it, 15.sp, color = tones.text2) }) } },
         { Entry(say(A.DATA_FROM), end = { T(a.from, 15.sp, color = tones.text2) }) },
-        d.host?.let { { Entry(say(if (a.id.startsWith("COPILOT/")) A.TOKEN_GOES else A.KEY_GOES), end = { T(it, 15.sp, color = tones.text2) }) } },
-        if (a.quotas.isEmpty()) null else ({ SwitchEntry(say(A.ACCOUNT_ALERT), d.alerts && d.alertsAllowed, onAlerts, if (d.alertsAllowed) null else say(A.ACCOUNT_ALERT_OFF), d.alertsAllowed) }),
+        d.host?.let { { Entry(say(if (a.token) A.TOKEN_GOES else A.KEY_GOES), end = { T(it, 15.sp, color = tones.text2) }) } },
+        if (a.quotas.isEmpty() && a.money == null) null else ({ SwitchEntry(say(if (a.quotas.isEmpty()) A.ACCOUNT_ALERT_MONEY else A.ACCOUNT_ALERT), d.alerts && d.alertsAllowed, onAlerts, if (d.alertsAllowed) null else say(A.ACCOUNT_ALERT_OFF), d.alertsAllowed) }),
+        if (!floors) null else ({ Entry(say(A.FLOOR), onClick = { floor = true }, end = { T(d.floors[d.floor], 15.sp, color = tones.accent, weight = 600) }) }),
         { SwitchEntry(say(W.ACCOUNT_SHOW_IN_OVERVIEW), d.shown, onShown) },
         if (a.keyed && !a.dead) ({ Entry(say(A.CHANGE_KEY), onClick = onKey, end = { Next() }) }) else null,
     ))
+    if (floors) GroupNote(say(A.FLOOR_NOTE))
     if (a.keyed) TextAct(say(W.ACCOUNT_REMOVE), onRemove, Modifier.padding(top = 8.dp), 15.sp, tones.critical)
+    if (floor) Choose(say(A.FLOOR), d.floors, d.floor, { floor = false }) { floor = false; onFloor(it) }
+}
+
+/** 今天的份额：大字是还能放开用多少，横条是今天这一份还剩多少。 */
+@Composable
+private fun TodayCard(t: TodayView) = Card {
+    T(t.title, 15.sp, color = tones.text2)
+    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        T(t.value, 24.sp, color = if (t.mood == Mood.OK) tones.text else t.mood.color(), weight = 600, maxLines = 1)
+        if (t.left != null) Level(t.left, t.mood.color(), Modifier.padding(start = 16.dp))
+    }
+    T(t.story, 14.sp, Modifier.padding(top = 4.dp), tones.text2)
 }
 
 // ---- 用量 ----
@@ -240,14 +260,35 @@ fun UsagePage(u: UsageView, insets: PaddingValues, onRange: (Range) -> Unit) = P
 @Composable
 fun AddPage(services: List<Service>, official: List<Official>, insets: PaddingValues, onKey: (String) -> Unit, onOfficial: (String) -> Unit) = Page(insets) { ServiceList(services, official, onKey, onOfficial) }
 
-/** 手机能直接查的排成一组，点一家就去填；只能去官方用量页看的两家在下面。 */
+/** 手机能直接查的分成几组，常用的在前，一组太多就先收起来；只能去官方用量页看的两家在最下面。搜名字时不分组。 */
 @Composable
 private fun ServiceList(services: List<Service>, official: List<Official>, onKey: (String) -> Unit, onOfficial: (String) -> Unit) {
-    Group(services.map { s -> @Composable { Entry(s.name, s.note, lead = Lead(s.glyph), onClick = { onKey(s.id) }) { if (s.added > 0) Added() else Next() } } })
+    var words by rememberSaveable { mutableStateOf("") }
+    var open by rememberSaveable { mutableStateOf("") }
+    @Composable fun Row(s: Service) = Entry(s.name, s.note, lead = Lead(s.glyph), onClick = { onKey(s.id) }) { if (s.added > 0) Added() else Next() }
+    @Composable fun Row(o: Official) = Entry(o.name, say(A.OFFICIAL_ENTRY), lead = Lead(o.glyph), onClick = { onOfficial(o.id) }) { Next() }
+    Field(null, words, { words = it }, say(A.SEARCH), lead = R.drawable.g_search)
+    if (words.isNotBlank()) {
+        val found = services.filter { it.matches(words) }
+        val other = official.filter { it.matches(words) }
+        Spacer(Modifier.height(14.dp))
+        if (found.isEmpty() && other.isEmpty()) Card { T(say(A.SEARCH_NONE, "words" to words.trim()), 16.sp, weight = 600); T(say(A.SEARCH_NONE_NOTE), 14.sp, Modifier.padding(top = 4.dp), tones.text2) }
+        else Group(found.map { s -> @Composable { Row(s) } } + other.map { o -> @Composable { Row(o) } })
+        return
+    }
+    services.groupBy { it.group }.forEach { (title, some) ->
+        // 只多出一家就不收了，收起来的那一行也占一行
+        val few = if (title in open || some.size <= FEW + 1) some else some.take(FEW)
+        GroupTitle(title)
+        Group(few.map { s -> @Composable { Row(s) } } + if (few.size == some.size) emptyList() else listOf<@Composable () -> Unit>({ Entry(say(A.AISLE_MORE, "n" to some.size - few.size), lead = { Glyph(R.drawable.g_plus, tones.accent, 18.dp) }, onClick = { open += title }) }))
+    }
     GroupNote(say(A.ADD_DIRECT_NOTE))
-    Spacer(Modifier.height(22.dp))
-    Group(official.map { o -> @Composable { Entry(o.name, say(A.OFFICIAL_ENTRY), lead = Lead(o.glyph), onClick = { onOfficial(o.id) }) { Next() } } })
+    GroupTitle(say(A.AISLE_OFFICIAL), 22.dp)
+    Group(official.map { o -> @Composable { Row(o) } })
 }
+
+/** 一组先列几家。 */
+private const val FEW = 4
 
 @Composable
 private fun Added() = Glyph(R.drawable.g_check, tones.accent, 17.dp)
@@ -276,16 +317,16 @@ fun OfficialPage(o: Official, ends: List<EndpointView>, insets: PaddingValues, o
 @Composable
 fun SettingsPage(
     s: SettingsView, insets: PaddingValues,
-    onAlerts: (Boolean) -> Unit, onBack: (Boolean) -> Unit, onUnblock: () -> Unit, onBackground: () -> Unit, onLook: () -> Unit, onWallpaper: (Boolean) -> Unit, onFace: () -> Unit, onLanguage: () -> Unit,
-    onEndpoint: (String) -> Unit, onPair: () -> Unit, onAbout: () -> Unit,
+    onAlerts: () -> Unit, onWorkdays: (Boolean) -> Unit, onUnblock: () -> Unit, onBackground: () -> Unit, onLook: () -> Unit, onWallpaper: (Boolean) -> Unit, onFace: () -> Unit, onLanguage: () -> Unit,
+    onEndpoint: (String) -> Unit, onPair: () -> Unit, onLog: () -> Unit, onAbout: () -> Unit,
 ) = Page(insets) {
     T(say(W.PAGE_SETTINGS), 32.sp, Modifier.padding(start = 4.dp, top = 12.dp).semantics { heading() }, weight = 500)
     GroupTitle(say(W.SETTINGS_ALERTS))
     Group(listOfNotNull(
         if (s.blocked) ({ Entry(say(A.BLOCKED_TITLE), say(A.BLOCKED_NOTE), lead = { Glyph(R.drawable.g_warn, tones.caution, 21.dp) }, onClick = onUnblock) { Next() } }) else null,
         if (s.napping) ({ Entry(say(A.NAP_TITLE), say(A.NAP_ENTRY), lead = Lead(R.drawable.g_cloud), onClick = onBackground) { Next() } }) else null,
-        { SwitchEntry(say(W.SETTINGS_ALERTS_SOON), s.alerts, onAlerts, say(W.SETTINGS_ALERTS_SOON_NOTE), lead = Lead(R.drawable.g_bell)) },
-        { SwitchEntry(say(W.SETTINGS_ALERTS_BACK), s.back, onBack, say(W.SETTINGS_ALERTS_BACK_NOTE), lead = Lead(R.drawable.g_refresh)) },
+        { Entry(say(A.ALERTS_ENTRY), s.rules.brief, lead = Lead(R.drawable.g_bell), onClick = onAlerts) { Next() } },
+        { SwitchEntry(say(A.WORKDAYS), s.workdays, onWorkdays, say(A.WORKDAYS_NOTE), lead = Lead(R.drawable.g_chart)) },
     ))
     GroupTitle(say(A.SETTINGS_LOOK))
     Group(listOfNotNull(
@@ -301,7 +342,57 @@ fun SettingsPage(
             @Composable { Entry(say(A.ADD_COMPUTER_MORE), say(A.ADD_COMPUTER_NOTE), lead = Lead(R.drawable.g_qr), onClick = onPair) { Next() } },
     )
     GroupTitle(say(W.SETTINGS_ABOUT))
-    Group(listOf { Entry(say(W.APP_NAME), say(A.ABOUT_LINE, "version" to s.version), lead = { Logo(34.dp) }, onClick = onAbout, clickLabel = say(W.SETTINGS_SOURCE)) { Next() } })
+    Group(listOf<@Composable () -> Unit>({ Entry(say(A.LOG), say(A.LOG_ENTRY), lead = Lead(R.drawable.g_globe), onClick = onLog) { Next() } }, { Entry(say(W.APP_NAME), say(A.ABOUT_LINE, "version" to s.version), lead = { Logo(34.dp) }, onClick = onAbout, clickLabel = say(W.SETTINGS_SOURCE)) { Next() } }))
+}
+
+/** 什么时候提醒、提醒哪几种、夜里几点到几点不响。 */
+@Composable
+fun AlertsPage(s: SettingsView, insets: PaddingValues, deeds: Deeds) = Page(insets) {
+    var choosing by rememberSaveable { mutableStateOf<String?>(null) }
+    val r = s.rules
+    @Composable fun Value(text: String) = T(text, 15.sp, color = tones.accent, weight = 600)
+    Group(listOfNotNull(
+        { SwitchEntry(say(W.SETTINGS_ALERTS_SOON), s.alerts, deeds::alerts, say(W.SETTINGS_ALERTS_SOON_NOTE)) },
+        if (s.alerts) ({ Entry(say(A.LINE), say(A.LINE_NOTE), onClick = { choosing = "line" }) { Value(r.lines[r.line]) } }) else null,
+        { SwitchEntry(say(W.SETTINGS_ALERTS_BACK), s.back, deeds::back, say(W.SETTINGS_ALERTS_BACK_NOTE)) },
+        { SwitchEntry(say(A.ALERT_TODAY), r.today, deeds::today, say(A.ALERT_TODAY_NOTE)) },
+        { SwitchEntry(say(A.ALERT_SPARE), r.spare, deeds::spare, say(A.ALERT_SPARE_NOTE)) },
+        { SwitchEntry(say(A.ALERT_MONEY), r.money, deeds::money, say(A.ALERT_MONEY_NOTE)) },
+    ))
+    Spacer(Modifier.height(20.dp))
+    Group(listOfNotNull(
+        { SwitchEntry(say(A.QUIET), r.quiet, deeds::quiet, say(A.QUIET_HOURS_NOTE)) },
+        if (r.quiet) ({ Entry(say(A.QUIET_FROM), onClick = { choosing = "from" }) { Value(r.froms[r.from]) } }) else null,
+        if (r.quiet) ({ Entry(say(A.QUIET_TO), onClick = { choosing = "to" }) { Value(r.tos[r.to]) } }) else null,
+    ))
+    GroupNote(say(A.ALERTS_EACH))
+    val no = { choosing = null }
+    when (choosing) {
+        "line" -> Choose(say(A.LINE), r.lines, r.line, no) { no(); deeds.line(it) }
+        "from" -> Choose(say(A.QUIET_FROM), r.froms, r.from, no) { no(); deeds.quietFrom(it) }
+        "to" -> Choose(say(A.QUIET_TO), r.tos, r.to, no) { no(); deeds.quietTo(it) }
+    }
+}
+
+/** 联网记录：连过谁、几次、最近一次是什么时候，下面是最近的几十次。 */
+@Composable
+fun LogPage(l: LogView, insets: PaddingValues, onClear: () -> Unit) = Page(insets) {
+    T(say(A.LOG_NOTE), 15.sp, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 18.dp), tones.text2, line = 1.5f)
+    if (l.hosts.isEmpty()) { Card { T(say(A.LOG_EMPTY), 16.sp, weight = 600); T(say(A.LOG_EMPTY_NOTE), 14.sp, Modifier.padding(top = 4.dp), tones.text2) }; return@Page }
+    GroupTitle(l.title, 0.dp)
+    Group(l.hosts.map { h -> @Composable { Entry(h.host, listOf(h.name, h.note).filter { it.isNotEmpty() }.joinToString(" · ")) } })
+    GroupTitle(say(A.LOG_RECENT))
+    Card {
+        l.recent.forEachIndexed { i, r ->
+            if (i > 0) Spacer(Modifier.height(9.dp))
+            Row {
+                T(r.time, 13.sp, Modifier.widthIn(min = 44.dp).alignByBaseline(), tones.text2)
+                T(r.host, 13.sp, Modifier.weight(1f).padding(horizontal = 10.dp).alignByBaseline())
+                T(r.result, 13.sp, Modifier.alignByBaseline(), color = if (r.fine) tones.text2 else tones.caution)
+            }
+        }
+    }
+    TextAct(say(A.LOG_CLEAR), onClear, Modifier.padding(top = 8.dp), 15.sp, tones.critical)
 }
 
 // ---- 第一次打开 ----

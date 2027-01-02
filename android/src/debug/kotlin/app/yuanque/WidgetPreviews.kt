@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
 import androidx.glance.appwidget.GlanceRemoteViews
+import app.yuanque.data.Call
 import app.yuanque.data.Snapshot
 import app.yuanque.live.Notices
 import app.yuanque.view.Maker
@@ -83,8 +84,8 @@ fun NotePreviews(intent: Intent, dark: Boolean, say: Wording) = key(intent) {
         val s = if (level == 100) Fakes.out else Fakes.home
         val o = s.overview(now)
         val (t, w) = o.tools.firstNotNullOfOrNull { t -> t.windows.firstOrNull { it.kind == WindowKind.FIVE_HOUR }?.let { t to it } } ?: return@mapNotNull null
-        Notices.note(context, s, Alert(t.owner.provider, w.kind, level, w.resetsAt, t.owner.name), o, say, now)
-    } + listOf(Fakes.watching, Fakes.watchingOut, Fakes.watchingFine).mapNotNull { Notices.count(context, it, say, now) }
+        Notices.note(context, s, Call.Near(Alert(t.owner.provider, w.kind, level, w.resetsAt, t.owner.name)), say, now)
+    } + Fakes.calls.map { (s, c) -> Notices.note(context, s, c, say, now) } + listOf(Fakes.watching, Fakes.watchingOut, Fakes.watchingFine).mapNotNull { Notices.count(context, it, say, now) }
     Column(Modifier.fillMaxSize().background(if (dark) Color(0xFF1B1C20) else Color(0xFFE6E7EC)).verticalScroll(rememberScrollState()).systemBarsPadding().padding(12.dp), Arrangement.spacedBy(10.dp)) {
         notes.forEach { n ->
             AndroidView({ FrameLayout(context).apply { addView(Notification.Builder.recoverBuilder(context, n).createBigContentView().apply(context, this)) } }, Modifier.fillMaxWidth().background(if (dark) Color(0xFF2A2B30) else Color.White, RoundedCornerShape(24.dp)))

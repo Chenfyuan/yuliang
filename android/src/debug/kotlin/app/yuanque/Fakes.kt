@@ -1,12 +1,15 @@
 package app.yuanque
 
+import app.yuanque.data.Call
 import app.yuanque.data.End
 import app.yuanque.data.KeyAccount
 import app.yuanque.data.Purse
 import app.yuanque.data.Settings
 import app.yuanque.data.Snapshot
 import app.yuanque.data.Tier
+import app.yuanque.data.Visit
 import app.yuanque.data.Watching
+import app.yuliang.model.Account
 import app.yuliang.model.Book
 import app.yuliang.model.Provider
 import app.yuliang.model.Reading
@@ -22,6 +25,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /** 编出来的数据，时间和数字照设计图来，用来逐页对照。走的是和真数据一样的计算。 */
@@ -83,8 +87,8 @@ object Fakes {
         fun add(p: Provider, plan: String? = null, readings: List<Reading>) = Tracked("solo$p", p, plan = plan).also { book.put(it); book.record(it.id, readings) }
         fun money(p: Provider, unit: String, vararg points: Pair<Int, Double>) = points.map { (h, left) -> Reading(p, WindowKind.BALANCE, now - h.hours - 1.minutes, Source.OFFICIAL_API, balance = left, unit = unit) }
         val mine = listOf(
-            KeyAccount(add(Provider.COPILOT, "Pro", listOf(one(Provider.COPILOT, WindowKind.MONTH, 0.0, 30.days).copy(usedPercent = null, used = 412.0, limit = 1500.0, unit = "credits"))), tier = Tier.PRO),
-            KeyAccount(add(Provider.MINIMAX, readings = listOf(8.0 to 150, 21.0 to 110, 34.0 to 60, 52.0 to 25, 61.0 to 1).map { (used, ago) -> one(Provider.MINIMAX, WindowKind.FIVE_HOUR, used, 130.minutes, ago.minutes) } + one(Provider.MINIMAX, WindowKind.WEEK, 32.0, 90.hours))),
+            KeyAccount(add(Provider.COPILOT, "Pro", listOf(380.0 to 17.hours, 412.0 to 1.minutes).map { (used, ago) -> one(Provider.COPILOT, WindowKind.MONTH, 0.0, 30.days, ago).copy(usedPercent = null, used = used, limit = 1500.0, unit = "credits") }), tier = Tier.PRO),
+            KeyAccount(add(Provider.MINIMAX, readings = listOf(8.0 to 150, 21.0 to 110, 34.0 to 60, 52.0 to 25, 61.0 to 1).map { (used, ago) -> one(Provider.MINIMAX, WindowKind.FIVE_HOUR, used, 130.minutes, ago.minutes) } + one(Provider.MINIMAX, WindowKind.WEEK, 24.0, 90.hours, 17.hours) + one(Provider.MINIMAX, WindowKind.WEEK, 32.0, 90.hours))),
             KeyAccount(add(Provider.DEEPSEEK, readings = money(Provider.DEEPSEEK, "CNY", 168 to 51.2, 140 to 48.9, 120 to 47.0, 96 to 44.1, 70 to 42.6, 48 to 40.2, 24 to 38.5, 5 to 37.4, 0 to 36.8))),
             KeyAccount(add(Provider.OPENROUTER, readings = money(Provider.OPENROUTER, "USD", 150 to 30.0, 100 to 24.1, 52 to 11.0, 20 to 5.2, 0 to 3.1))),
         )
@@ -119,4 +123,30 @@ object Fakes {
         Draft(Provider.MINIMAX, readings = listOf(one(Provider.MINIMAX, WindowKind.FIVE_HOUR, 40.0, 130.minutes), one(Provider.MINIMAX, WindowKind.WEEK, 12.0, 120.hours))),
     ), keys = listOf(Provider.MOONSHOT, Provider.SILICONFLOW, Provider.OPENROUTER, Provider.DEEPSEEK))
 
+    /** 提醒都打开、夜里不打扰，周末不分额度。 */
+    val careful: Snapshot = Snapshot(solo.settings.copy(line = 20, today = true, quiet = true, workdays = true, floors = mapOf("OPENROUTER/" to 5.0)), solo.ledger, solo.feeds)
+
+    /** 今天的份额用完了的，和快重置了还剩很多的。 */
+    val spent: Snapshot = run {
+        val book = Book()
+        fun add(p: Provider, vararg readings: Reading) = KeyAccount(Tracked("spent$p", p).also { book.put(it); book.record(it.id, readings.toList()) })
+        val mine = listOf(
+            add(Provider.GLM, one(Provider.GLM, WindowKind.FIVE_HOUR, 20.0, 150.minutes), one(Provider.GLM, WindowKind.WEEK, 24.0, 90.hours, 17.hours), one(Provider.GLM, WindowKind.WEEK, 45.0, 90.hours)),
+            add(Provider.KIMI_CODE, one(Provider.KIMI_CODE, WindowKind.FIVE_HOUR, 5.0, 190.minutes), one(Provider.KIMI_CODE, WindowKind.MONTH, 36.0, 50.hours, 17.hours), one(Provider.KIMI_CODE, WindowKind.MONTH, 38.0, 50.hours)),
+        )
+        Snapshot.of(Settings(keys = mine), mapOf(Snapshot.PHONE to book))
+    }
+
+    val calls: List<Pair<Snapshot, Call>> = listOf(
+        home to Call.Line(Account(Provider.CLAUDE_CODE), WindowKind.FIVE_HOUR, now + 85.minutes),
+        spent to Call.Spare(Account(Provider.KIMI_CODE), WindowKind.MONTH, 62, now + 50.hours),
+        spent to Call.Today(Account(Provider.GLM), spent.portion(Account(Provider.GLM), now, zone)!!),
+        solo to Call.Money(Account(Provider.OPENROUTER), 3.1, "USD", 5.0, 17.hours),
+        solo to Call.Money(Account(Provider.DEEPSEEK), 8.4, "CNY", 10.0, null),
+        plans to Call.Dead(Account(Provider.DEEPSEEK)),
+    )
+
+    val visits: List<Visit> = (0 until 40).flatMap { i ->
+        listOf("api.github.com", "api.minimax.cn", "api.deepseek.com", "openrouter.ai").mapIndexed { k, host -> Visit(now - (i * 5).minutes - k.seconds, host, if (i == 2 && k == 1) 0 else if (i == 7 && k == 3) 429 else 200) }
+    }
 }

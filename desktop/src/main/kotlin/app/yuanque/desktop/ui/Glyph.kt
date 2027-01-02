@@ -87,14 +87,12 @@ enum class Glyph(val draw: Pen.() -> Unit) {
             Provider.COPILOT -> SPARK
             Provider.KIRO -> LIST
             Provider.MINIMAX -> WAVE
-            // 这三家电脑版还加不了，图标借用现成的
-            Provider.GLM -> CLOUD
-            Provider.KIMI_CODE -> MOON
-            Provider.MIMO -> GLOBE
             Provider.MOONSHOT -> MOON
             Provider.SILICONFLOW -> CHIP
             Provider.OPENROUTER -> ROUTE
             Provider.DEEPSEEK -> COIN
+            // 别的先只有手机有，电脑版加不了，不会画出来
+            else -> CLOUD
         }
     }
 }

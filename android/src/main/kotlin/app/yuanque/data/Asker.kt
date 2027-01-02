@@ -42,8 +42,8 @@ class Asker(http: HttpClient) {
     private val keys = BalanceApi(this.http)
 
     /** 问一次。网络不通时照样抛异常，由调用的人决定多久再试。 */
-    suspend fun ask(provider: Provider, secret: String, now: Instant, region: Region, tier: Tier?): KeyAnswer =
-        if (provider == Provider.COPILOT) copilot(secret, now, tier ?: Tier.PRO) else keys.ask(provider, secret, now, region)
+    suspend fun ask(provider: Provider, secret: String, now: Instant, region: Region, tier: Tier?, site: String? = null): KeyAnswer =
+        if (provider == Provider.COPILOT) copilot(secret, now, tier ?: Tier.PRO) else keys.ask(provider, secret, now, region, site)
 
     /**
      * 官方说明：docs.github.com/en/rest/billing/usage，令牌只要 Plan 只读权限。
@@ -84,41 +84,4 @@ class Asker(http: HttpClient) {
     @Serializable private data class Login(val login: String)
     @Serializable private data class Bill(val usageItems: List<Item>)
     @Serializable private data class Item(val product: String = "", val unitType: String = "", val grossQuantity: Double = 0.0)
-}
-
-/** 各家新建 Key 的网页，都是官方文档里给的地址。 */
-object Portal {
-    /** Key 发给谁。和真正去问的地址对不对得上，测试里会查。 */
-    fun host(provider: Provider, region: Region): String {
-        val china = region == Region.CHINA
-        return when (provider) {
-            Provider.COPILOT -> "api.github.com"
-            Provider.MINIMAX -> if (china) "api.minimax.cn" else "api.minimax.io"
-            Provider.GLM -> if (china) "open.bigmodel.cn" else "api.z.ai"
-            Provider.KIMI_CODE -> if (china) "api.kimi.com" else "api.kimi.ai"
-            Provider.MIMO -> "token-plan-cn.xiaomimimo.com"
-            Provider.MOONSHOT -> if (china) "api.moonshot.cn" else "api.moonshot.ai"
-            Provider.SILICONFLOW -> if (china) "api.siliconflow.cn" else "api.siliconflow.com"
-            Provider.OPENROUTER -> "openrouter.ai"
-            Provider.DEEPSEEK -> "api.deepseek.com"
-            else -> error("$provider 不用 Key")
-        }
-    }
-
-    fun page(provider: Provider, region: Region): String? {
-        val china = region == Region.CHINA
-        return when (provider) {
-            // 官方说的预先填好的写法：docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
-            Provider.COPILOT -> "https://github.com/settings/personal-access-tokens/new?name=Yuanque&description=Read-only%20Copilot%20usage&expires_in=366&plan=read"
-            Provider.MINIMAX -> "https://platform.minimax.${if (china) "cn" else "io"}/console/plan"
-            Provider.GLM -> if (china) "https://bigmodel.cn/apikey/coding-plan-per" else "https://z.ai/manage-apikey/apikey-list"
-            Provider.KIMI_CODE -> "https://www.kimi.${if (china) "com" else "ai"}/code/console"
-            Provider.MIMO -> "https://mimo.mi.com/platform/console/plan-manage"
-            Provider.MOONSHOT -> if (china) "https://platform.kimi.com/console/api-keys" else "https://platform.kimi.ai/console/api-keys"
-            Provider.SILICONFLOW -> if (china) "https://cloud.siliconflow.cn/account/ak" else "https://cloud.siliconflow.com/account/ak"
-            Provider.OPENROUTER -> "https://openrouter.ai/keys"
-            Provider.DEEPSEEK -> "https://platform.deepseek.com/api_keys"
-            else -> null
-        }
-    }
 }

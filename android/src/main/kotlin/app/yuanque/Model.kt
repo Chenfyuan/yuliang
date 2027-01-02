@@ -6,7 +6,7 @@ import android.provider.Settings
 import app.yuanque.data.Fault
 import app.yuanque.data.KeyResult
 import app.yuanque.data.Lan
-import app.yuanque.data.Store
+import app.yuanque.data.Shelf
 import app.yuanque.data.Tier
 import app.yuanque.data.Watching
 import app.yuanque.data.accountOf
@@ -15,6 +15,7 @@ import app.yuanque.live.Notices
 import app.yuanque.pair.PairLink
 import app.yuanque.ui.Deeds
 import app.yuanque.view.Look
+import app.yuanque.view.Maker
 import app.yuanque.view.WidgetFace
 import app.yuanque.words.A
 import app.yuanque.words.Tongue
@@ -34,7 +35,7 @@ class Model(private val page: MainActivity, private val say: Wording) : Deeds {
     private val app = App.of(page)
     private val hub = app.hub
 
-    private fun edit(block: (Saved) -> Saved) { app.scope.launch { hub.edit(block) } }
+    private fun edit(silent: Boolean = false, block: (Saved) -> Saved) { app.scope.launch { hub.edit(silent, block) } }
     private fun Set<String>.with(id: String, on: Boolean) = if (on) this + id else this - id
 
     override suspend fun refresh() = hub.sync(all = true)
@@ -43,6 +44,17 @@ class Model(private val page: MainActivity, private val say: Wording) : Deeds {
     override fun hide(id: String, hidden: Boolean) = edit { it.copy(hidden = it.hidden.with(id, hidden)) }
     override fun alerts(on: Boolean) = edit { it.copy(alerts = on) }
     override fun back(on: Boolean) = edit { it.copy(back = on) }
+    // 刚定好线就已经过线的，不马上弹
+    override fun line(at: Int) = edit(true) { it.copy(line = Maker.LINES[at]) }
+    override fun floor(id: String, at: Int) = edit(true) { it.copy(floors = if (at == 0) it.floors - id else it.floors + (id to Maker.floors(Provider.valueOf(id.substringBefore('/')))[at - 1])) }
+    override fun workdays(on: Boolean) = edit(true) { it.copy(workdays = on) }
+    override fun spare(on: Boolean) = edit { it.copy(spare = on) }
+    override fun today(on: Boolean) = edit { it.copy(today = on) }
+    override fun money(on: Boolean) = edit { it.copy(money = on) }
+    override fun quiet(on: Boolean) = edit { it.copy(quiet = on) }
+    override fun quietFrom(at: Int) = edit { it.copy(quietFrom = Maker.FROM[at]) }
+    override fun quietTo(at: Int) = edit { it.copy(quietTo = Maker.TO[at]) }
+    override fun clearLog() { app.scope.launch { app.visits.clear(); hub.tick() } }
     override fun look(look: Look) = edit { it.copy(look = look) }
     override fun wallpaper(on: Boolean) = edit { it.copy(wallpaper = on) }
     override fun face(face: WidgetFace) = edit { it.copy(face = face) }
@@ -79,19 +91,20 @@ class Model(private val page: MainActivity, private val say: Wording) : Deeds {
         if (it == Fault.UNREACHABLE && link.at.any(Lan::near)) say[A.LINK_CHECKS] else app.maker().fault(it, link.name ?: say[A.LINK_THIS_COMPUTER])
     }
 
-    override suspend fun saveKey(service: String, account: String?, choice: Int, name: String, key: String): String? {
+    override suspend fun saveKey(service: String, account: String?, choice: Int, name: String, key: String, site: String): String? {
         val provider = Provider.valueOf(service)
-        val regions = Store.regions(provider)
+        val regions = Shelf.regions(provider)
+        val own = if (provider == Provider.NEW_API) Shelf.site(site) ?: return say[A.SITE_BAD] else null
         val region = regions.getOrElse(choice) { regions.first() }
         val tier = if (provider == Provider.COPILOT) Tier.entries[choice] else null
-        return when (val result = hub.saveKey(provider, region, tier, Tracked.clean(name), key, account?.let(::accountOf))) {
+        return when (val result = hub.saveKey(provider, region, tier, Tracked.clean(name), key, account?.let(::accountOf), own)) {
             KeyResult.Saved -> { account?.let { Notices.revived(page, it) }; null }
-            KeyResult.Offline -> say[A.KEY_OFFLINE, "name" to say.name(provider)].tight()
+            KeyResult.Offline -> say[A.KEY_OFFLINE, "name" to (own?.substringAfter("://") ?: say.name(provider))].tight()
             KeyResult.NoVault -> say[A.LINK_VAULT]
             is KeyResult.Refused -> say[when (result.why) {
-                Trouble.BAD_KEY -> if (provider == Provider.COPILOT) A.KEY_COPILOT_BAD else if (regions.size > 1) A.KEY_BAD else A.KEY_BAD_PLAIN
+                Trouble.BAD_KEY -> if (provider == Provider.COPILOT) A.KEY_COPILOT_BAD else if (Shelf.of(provider).limited) A.KEY_TOKEN_BAD else if (regions.size > 1) A.KEY_BAD else A.KEY_BAD_PLAIN
                 Trouble.NO_PLAN -> if (provider == Provider.GLM) A.KEY_GLM_NONE else A.KEY_PLAN
-                else -> A.KEY_FAILED
+                else -> if (own != null) A.KEY_RELAY_FAILED else A.KEY_FAILED
             }]
         }
     }

@@ -26,7 +26,10 @@ enum class Shade { SYSTEM, LIGHT, DARK }
 enum class Tongue { SYSTEM, ZH, EN }
 
 /** 电脑版能加的服务。别的先只有手机有，等手机定稿再加过来，这里先不列出来。 */
-val LISTED: List<Provider> = Provider.entries - setOf(Provider.GLM, Provider.KIMI_CODE, Provider.MIMO)
+val LISTED: List<Provider> = listOf(
+    Provider.CLAUDE_CODE, Provider.CODEX, Provider.GROK, Provider.COPILOT, Provider.KIRO, Provider.MINIMAX,
+    Provider.MOONSHOT, Provider.SILICONFLOW, Provider.OPENROUTER, Provider.DEEPSEEK,
+)
 
 /** 填 Key 就能查的，别的靠官方程序。 */
 val Provider.keyed: Boolean get() = !metered || this == Provider.MINIMAX

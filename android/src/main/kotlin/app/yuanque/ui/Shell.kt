@@ -26,9 +26,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.RadioButton
@@ -59,9 +61,12 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import app.yuanque.R
 import app.yuanque.data.Snapshot
+import app.yuanque.data.Visit
+import app.yuanque.data.key
 import app.yuanque.pair.PairLink
 import app.yuanque.view.AccountDetail
 import app.yuanque.view.Board
+import app.yuanque.view.LogView
 import app.yuanque.view.Look
 import app.yuanque.view.Maker
 import app.yuanque.view.Official
@@ -87,18 +92,23 @@ import kotlinx.serialization.Serializable
 @Serializable data class Linking(val code: String, val name: String?, val at: List<String>, val ask: Boolean, val print: String? = null) : NavKey
 @Serializable data class FillKey(val service: String, val account: String? = null) : NavKey
 @Serializable data class Endpoint(val id: String) : NavKey
+@Serializable data object AlertsPage : NavKey
+@Serializable data object Network : NavKey
 
 /** 界面要看的那一刻的数据。同一份数据不重复算。 */
 @Stable
-class Scene(val shot: Snapshot, private val maker: Maker, private val now: Instant, private val version: String, private val blocked: Boolean, val tongue: Tongue, private val napping: Boolean = false) {
+class Scene(val shot: Snapshot, private val maker: Maker, private val now: Instant, private val version: String, private val blocked: Boolean, val tongue: Tongue, private val napping: Boolean = false, private val visits: () -> List<Visit> = { emptyList() }) {
     val fresh: Boolean get() = shot.fresh
     val board: Board by lazy { maker.board(shot, now) }
     val settings: SettingsView by lazy { maker.settings(shot, now, version, blocked, napping).copy(language = tongue) }
     val services: List<Service> by lazy { maker.services(shot) }
     val official: List<Official> by lazy { maker.official() }
     val nap: Boolean by lazy { maker.nap(shot, napping) }
+    val log: LogView by lazy { maker.log(shot, visits(), now) }
     /** 换 Key 时，原来选的国内版还是国际版、哪一档套餐。 */
     fun choice(account: String?): Int = account?.let { maker.choice(shot, it) } ?: 0
+    /** 换 Key 时，中转站原来的网址。 */
+    fun site(account: String?): String = shot.settings.keys.firstOrNull { it.tracked.account.key == account }?.site.orEmpty()
     /** 同一家已经用掉的名字。 */
     fun names(service: String): List<String> = shot.settings.keys.filter { it.tracked.provider.name == service }.mapNotNull { it.tracked.name }
     private val details = HashMap<String, AccountDetail>()
@@ -117,6 +127,17 @@ interface Deeds {
     fun remove(id: String) {}
     fun alerts(on: Boolean) {}
     fun back(on: Boolean) {}
+    /** 提醒页上的几项，写的是第几个，见 [Maker.LINES] 这几张表。 */
+    fun line(at: Int) {}
+    fun spare(on: Boolean) {}
+    fun today(on: Boolean) {}
+    fun money(on: Boolean) {}
+    fun quiet(on: Boolean) {}
+    fun quietFrom(at: Int) {}
+    fun quietTo(at: Int) {}
+    fun floor(id: String, at: Int) {}
+    fun workdays(on: Boolean) {}
+    fun clearLog() {}
     fun look(look: Look) {}
     fun wallpaper(on: Boolean) {}
     fun face(face: WidgetFace) {}
@@ -129,7 +150,7 @@ interface Deeds {
     suspend fun connect(link: PairLink): String? = null
     /** 打开一个网页。 */
     fun open(page: String) {}
-    suspend fun saveKey(service: String, account: String?, choice: Int, name: String, key: String): String? = null
+    suspend fun saveKey(service: String, account: String?, choice: Int, name: String, key: String, site: String): String? = null
     fun drop(endpoint: String) {}
 }
 
@@ -153,7 +174,7 @@ fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNav
                     if (account != null) AccountPage(
                         account, source.detail(key.id), insets,
                         onWatch = { deeds.watch(key.id, it) }, onAlerts = { deeds.mute(key.id, !it) }, onShown = { deeds.hide(key.id, !it) },
-                        onKey = { go(FillKey(key.id.substringBefore('/'), key.id)) }, onRemove = { sure = true },
+                        onKey = { go(FillKey(key.id.substringBefore('/'), key.id)) }, onRemove = { sure = true }, onFloor = { deeds.floor(key.id, it) },
                     )
                 }
                 if (sure) Sure(say(W.ACCOUNT_REMOVE_TITLE, "name" to account?.title.orEmpty()).tight(), say(W.ACCOUNT_REMOVE_KEY), say(W.BUTTON_REMOVE), { sure = false }) { sure = false; back(); deeds.remove(key.id) }
@@ -168,9 +189,11 @@ fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNav
                 val names = remember { source.names(key.service) }
                 Sub(service?.name ?: say(W.BUTTON_ADD_KEY), back) { insets ->
                     // 第二个账户才要起名字，好和第一个分开
-                    if (service != null) KeyPage(service, key.account == null && service.added > 0, names, source.choice(key.account), insets, deeds::open, { choice, name, text -> deeds.saveKey(key.service, key.account, choice, name, text) }, { if (key.account == null) home() else back() })
+                    if (service != null) KeyPage(service, key.account == null && (service.added > 0 || service.own), names, source.choice(key.account), insets, deeds::open, { choice, name, text, site -> deeds.saveKey(key.service, key.account, choice, name, text, site) }, { if (key.account == null) home() else back() }, source.site(key.account))
                 }
             }
+            entry<AlertsPage> { Sub(say(W.SETTINGS_ALERTS), back) { AlertsPage(source.settings, it, deeds) } }
+            entry<Network> { Sub(say(A.LOG), back) { LogPage(source.log, it, deeds::clearLog) } }
             entry<Endpoint> { key ->
                 val end = source.settings.endpoints.firstOrNull { it.id == key.id }
                 var sure by rememberSaveable { mutableStateOf(false) }
@@ -200,8 +223,8 @@ private fun Front(source: Scene, deeds: Deeds, start: Int, go: (NavKey) -> Unit)
                 0 -> PullToRefreshBox(busy, { scope.launch { busy = true; deeds.refresh(); busy = false } }) { OverviewPage(source.board, insets, { go(OneAccount(it)) }, { go(Add) }, { deeds.sample(false) }, if (source.nap) deeds::background else null, deeds::noBackground) }
                 1 -> UsagePage(source.usage(range), insets) { range = it }
                 else -> SettingsPage(
-                    source.settings, insets, deeds::alerts, deeds::back, deeds::unblock, deeds::background, { choosing = "look" }, deeds::wallpaper, { choosing = "face" }, { choosing = "language" },
-                    { go(Endpoint(it)) }, { go(Scan) }, deeds::about,
+                    source.settings, insets, { go(AlertsPage) }, deeds::workdays, deeds::unblock, deeds::background, { choosing = "look" }, deeds::wallpaper, { choosing = "face" }, { choosing = "language" },
+                    { go(Endpoint(it)) }, { go(Scan) }, { go(Network) }, deeds::about,
                 )
             }
         }
@@ -260,7 +283,7 @@ fun Sure(title: String, body: String, yes: String, onNo: () -> Unit, onYes: () -
 fun Choose(title: String, options: List<String>, on: Int, onNo: () -> Unit, onPick: (Int) -> Unit) = AlertDialog(
     onNo, { TextAct(say(W.BUTTON_CANCEL), onNo, size = 15.sp) }, title = { T(title, 20.sp, weight = 600) }, containerColor = tones.card,
     text = {
-        Column(Modifier.selectableGroup()) {
+        Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
             options.forEachIndexed { i, name ->
                 Row(Modifier.fillMaxWidth().clip(CircleShape).selectable(i == on, role = Role.RadioButton) { onPick(i) }.height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(i == on, null, colors = RadioButtonDefaults.colors(tones.accent, tones.text2))

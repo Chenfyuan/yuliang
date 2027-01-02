@@ -154,6 +154,55 @@ class ParserTest {
         assertTrue(Balances.parseMimo("""{"quota":{}}""", NOW).isEmpty())
     }
 
+    /** 下面几家的样例都照各家官方说明里的写，没用真账号试过。 */
+    @Test fun ollama() {
+        fun read(text: String) = Balances.parseOllama(text, NOW).map { Triple(it.window, it.usedShare, it.resetsAt) }
+        val until = Instant.parse("2027-01-20T00:00:00Z")
+        assertEquals(listOf(Triple(WindowKind.MONTH, 25.0, until)), read("""{"plan":"pro","included":{"balance_usd":15,"allowance_usd":20,"period":{"until":"2027-01-20T00:00:00Z"}},"balance":{"balance_usd":99}}"""))
+        assertEquals(listOf(WindowKind.FIVE_HOUR to 20.0, WindowKind.WEEK to 62.5), read("""{"included":{"session":{"remaining_percent":80,"resets_at":"2027-01-01T10:00:00Z"},"weekly":{"remaining_percent":37.5,"resets_at":"2027-01-04T00:00:00Z"}}}""").map { it.first to it.second })
+        assertTrue(read("""{"included":null,"balance":{"balance_usd":3}}""").isEmpty())
+    }
+
+    @Test fun nanoGpt() {
+        fun body(week: String, state: String = "active") = """{"active":${state == "active"},"state":"$state","dailyImages":{"percentUsed":0.9},"weeklyInputTokens":$week}"""
+        val got = Balances.parseNanoGpt(body("""{"used":1,"remaining":3,"percentUsed":0.25,"resetAt":1799020800000}"""), NOW).single()
+        assertEquals(listOf(WindowKind.WEEK, 25.0, Instant.fromEpochMilliseconds(1799020800000)), listOf(got.window, got.usedShare, got.resetsAt))
+        // 超了算用完，读不到的不当成没用
+        assertEquals(100.0, Balances.parseNanoGpt(body("""{"percentUsed":1.3,"resetAt":1799020800000}"""), NOW).single().usedShare)
+        assertTrue(Balances.parseNanoGpt(body("""{"percentUsed":0,"resetAt":1799020800000,"degraded":true}"""), NOW).isEmpty())
+        assertEquals(listOf(false, true), listOf("active", "inactive").map { Balances.isNanoGptIdle(body("{}", it)) })
+    }
+
+    @Test fun newApi() {
+        fun body(unlimited: Boolean) = """{"code":true,"message":"ok","data":{"object":"token_usage","name":"不该读","total_granted":1000000,"total_used":250000,"total_available":750000,"unlimited_quota":$unlimited,"expires_at":0}}"""
+        assertEquals(listOf(Triple(WindowKind.MONTH, 25.0, null)), Balances.parseNewApi(body(false), NOW).map { Triple(it.window, it.usedShare, it.resetsAt) })
+        assertTrue(Balances.parseNewApi(body(true), NOW).isEmpty())
+        assertEquals(listOf(false, true), listOf(body(false), body(true)).map(Balances::isNewApiUnlimited))
+        assertEquals(listOf(false, true), listOf(body(false), """{"success":false,"message":"No Authorization header"}""").map(Balances::isNewApiRefusal))
+    }
+
+    @Test fun firecrawl() {
+        fun read(left: Int) = Balances.parseFirecrawl("""{"success":true,"data":{"remainingCredits":$left,"planCredits":500000,"billingPeriodStart":"2027-01-01T00:00:00Z","billingPeriodEnd":"2027-02-01T00:00:00Z"}}""", NOW).single()
+        assertEquals(listOf(80.0, Instant.parse("2027-02-01T00:00:00Z")), read(100000).let { listOf(it.usedShare, it.resetsAt) })
+        // 赠送的也算在剩余里，比总数还多时当没用过
+        assertEquals(0.0, read(600000).usedShare)
+        assertTrue(Balances.parseFirecrawl("""{"success":true,"data":{"remainingCredits":5,"planCredits":0}}""", NOW).isEmpty())
+    }
+
+    /** 各家的余额单位都不一样：万分之一、五十万分之一、反着写的、没写是什么钱的、点数。 */
+    @Test fun moreBalances() {
+        fun List<Reading>.money() = single().let { it.balance to it.unit }
+        val detail = """{"availableBalance":"123456","cashBalance":"100000","creditLimit":"0","pendingCharges":"0","outstandingInvoices":"0"}"""
+        assertEquals(listOf(12.3456 to "CNY", 12.3456 to "USD"), listOf(Provider.PPIO, Provider.NOVITA).map { Balances.parsePpio(detail, it, NOW).money() })
+        assertEquals(88.5 to "", Balances.parseStepFun("""{"object":"account","type":"prepaid","balance":88.5,"total_cash_balance":80,"total_voucher_balance":8.5}""", NOW).money())
+        assertEquals(25.0 to "USD", Balances.parseApiyi("""{"success":true,"data":{"username":"不该读","quota":12500000,"used_quota":1}}""", NOW).money())
+        assertEquals(95.5 to "USD", Balances.parseVercel("""{"balance":"95.50","total_used":"4.50"}""", NOW).money())
+        fun deep(balance: String) = Balances.parseDeepInfra("""{"stripe_balance":$balance,"recent":1.5,"limit":null,"suspend_reason":null,"billing_address_info":{"name":"不该读"}}""", NOW).money()
+        assertEquals(listOf(12.5 to "", -3.0 to "", 0.0 to ""), listOf(deep("-12.5"), deep("3"), deep("0")))
+        assertEquals(1500.0 to "points", Balances.parsePoe("""{"current_point_balance":1500}""", NOW).money())
+        assertTrue(listOf(Balances.parsePpio("{}", Provider.PPIO, NOW), Balances.parseStepFun("{}", NOW), Balances.parseApiyi("""{"success":false}""", NOW), Balances.parseVercel("{}", NOW), Balances.parseDeepInfra("{}", NOW), Balances.parsePoe("{}", NOW)).all { it.isEmpty() })
+    }
+
     @Test fun claudeUsageReport() {
         fun out(report: String) = """{"type":"system","claude_code_version":"2.1.358"}
             |{"type":"assistant","message":{"content":[]},"usage_report":$report}""".trimMargin()

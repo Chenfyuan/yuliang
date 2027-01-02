@@ -138,6 +138,88 @@ object Balances {
         return listOf(Reading(Provider.MIMO, WindowKind.MONTH, observedAt, Source.OFFICIAL_API, used = used, limit = limit, unit = "credits", resetsAt = end))
     }
 
+    /**
+     * GET https://ollama.com/api/balance，官方说明：docs.ollama.com/api/balance。给的都是剩余。
+     * 现在的套餐每月含一笔美元，老套餐是会话（几个小时）和每周的百分比，两种不会同时有。另外买的余额不算进来。
+     */
+    fun parseOllama(json: String, observedAt: Instant): List<Reading> {
+        val included = parseObject(json).obj("included")
+        fun old(kind: WindowKind, name: String): Reading? = included.obj(name).let { one -> one.num("remaining_percent")?.let { plan(Provider.OLLAMA, kind, 100 - it, one.time("resets_at"), observedAt) } }
+        val total = included.num("allowance_usd")?.takeIf { it > 0 }
+        val left = included.num("balance_usd")
+        if (total != null && left != null) return listOf(Reading(Provider.OLLAMA, WindowKind.MONTH, observedAt, Source.OFFICIAL_API, used = (total - left).coerceAtLeast(0.0), limit = total, unit = "USD", resetsAt = included.obj("period").time("until")))
+        return listOfNotNull(old(WindowKind.FIVE_HOUR, "session"), old(WindowKind.WEEK, "weekly"))
+    }
+
+    /**
+     * GET /api/management/v1/subscription/usage，官方说明：docs.nano-gpt.com/api-reference/management-api。
+     * 只读每周的输入 token，它才是套餐的额度；每天的和图片的是另外的限制。percentUsed 是 0 到 1，可能超过 1。degraded 是这会儿读不到，不能当成没用。
+     */
+    fun parseNanoGpt(json: String, observedAt: Instant): List<Reading> {
+        val week = parseObject(json).obj("weeklyInputTokens") ?: return emptyList()
+        if (week.str("degraded") == "true") return emptyList()
+        val used = week.num("percentUsed") ?: return emptyList()
+        return listOf(plan(Provider.NANO_GPT, WindowKind.WEEK, used * 100, week.num("resetAt")?.takeIf { it > 0 }?.let { Instant.fromEpochMilliseconds(it.toLong()) }, observedAt))
+    }
+
+    /** NanoGPT 的账号没有订阅，或者订阅停了。 */
+    fun isNanoGptIdle(json: String): Boolean = parseObject(json).let { it.str("state") == "inactive" || it.str("active") == "false" }
+
+    /**
+     * GET {网站}/api/usage/token，官方说明：doc.newapi.pro/en/api/token-usage。
+     * 各站自己定倍率，数字不能换算成钱，所以只算这个 Key 用掉了百分之几。没设上限的没有额度可显示。
+     */
+    fun parseNewApi(json: String, observedAt: Instant): List<Reading> {
+        val data = parseObject(json).obj("data")
+        if (data.str("unlimited_quota") == "true") return emptyList()
+        val total = data.num("total_granted")?.takeIf { it > 0 } ?: return emptyList()
+        val used = data.num("total_used") ?: return emptyList()
+        return listOf(plan(Provider.NEW_API, WindowKind.MONTH, used / total * 100, null, observedAt))
+    }
+
+    /** 这个 Key 没设上限。 */
+    fun isNewApiUnlimited(json: String): Boolean = parseObject(json).obj("data").str("unlimited_quota") == "true"
+
+    /** New API 出错时也可能回 200，这时 success 是 false。 */
+    fun isNewApiRefusal(json: String): Boolean = parseObject(json).let { it.str("success") == "false" && it.obj("data") == null }
+
+    /** GET /v2/team/credit-usage，官方说明：docs.firecrawl.dev/api-reference/endpoint/credit-usage。给的是剩余，含赠送和加购的，可能比套餐的总数还多。 */
+    fun parseFirecrawl(json: String, observedAt: Instant): List<Reading> {
+        val data = parseObject(json).obj("data")
+        val total = data.num("planCredits")?.takeIf { it > 0 } ?: return emptyList()
+        val left = data.num("remainingCredits") ?: return emptyList()
+        return listOf(Reading(Provider.FIRECRAWL, WindowKind.MONTH, observedAt, Source.OFFICIAL_API, used = (total - left).coerceIn(0.0, total), limit = total, unit = "credits", resetsAt = data.time("billingPeriodEnd")))
+    }
+
+    /** PPIO 和 Novita 是同一套接口，单位是万分之一元和万分之一美元。ppio.com/docs/management/reference-billing-get-balance-detail、docs.novita.ai/api-reference/basic-get-user-balance */
+    fun parsePpio(json: String, provider: Provider, observedAt: Instant): List<Reading> =
+        parseObject(json).num("availableBalance")?.let { listOf(reading(provider, it / 10_000, if (provider == Provider.PPIO) "CNY" else "USD", observedAt)) }.orEmpty()
+
+    /** GET /v1/accounts，官方说明：platform.stepfun.com/docs/api-reference/accounts/get。说明里没写是什么钱，所以不写单位。 */
+    fun parseStepFun(json: String, observedAt: Instant): List<Reading> =
+        parseObject(json).num("balance")?.let { listOf(reading(Provider.STEPFUN, it, "", observedAt)) }.orEmpty()
+
+    /** GET /api/user/self，官方说明：docs.apiyi.com/api-capabilities/balance-query。500000 是 1 美元，给的是剩余。回复里有用户名，不读。 */
+    fun parseApiyi(json: String, observedAt: Instant): List<Reading> =
+        parseObject(json).obj("data").num("quota")?.let { listOf(reading(Provider.APIYI, it / 500_000, "USD", observedAt)) }.orEmpty()
+
+    /** GET /v1/credits，官方说明：vercel.com/docs/ai-gateway/sdks-and-apis/rest-api。balance 是剩余的美元，不含 Token Pass。 */
+    fun parseVercel(json: String, observedAt: Instant): List<Reading> =
+        parseObject(json).num("balance")?.let { listOf(reading(Provider.VERCEL, it, "USD", observedAt)) }.orEmpty()
+
+    /**
+     * GET /payment/checklist，官方说明：docs.deepinfra.com/api-reference/billing/get-checklist。
+     * stripe_balance 是反的：负数是还能花的钱，正数是欠的。说明里没写单位。回复里有账单地址和卡的尾号，只取余额，别的不读不存。
+     */
+    fun parseDeepInfra(json: String, observedAt: Instant): List<Reading> =
+        parseObject(json).num("stripe_balance")?.let { listOf(reading(Provider.DEEPINFRA, if (it == 0.0) 0.0 else -it, "", observedAt)) }.orEmpty()
+
+    /** GET /usage/current_balance，官方说明：creator.poe.com/docs/resources/usage-api。是点数，不是钱。 */
+    fun parsePoe(json: String, observedAt: Instant): List<Reading> =
+        parseObject(json).num("current_point_balance")?.let { listOf(reading(Provider.POE, it, "points", observedAt)) }.orEmpty()
+
+    private fun JsonObject?.time(key: String): Instant? = str(key)?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
     private fun plan(provider: Provider, kind: WindowKind, used: Double, reset: Instant?, at: Instant) =
         Reading(provider, kind, at, Source.OFFICIAL_API, usedPercent = used.coerceIn(0.0, 100.0), resetsAt = reset)
 

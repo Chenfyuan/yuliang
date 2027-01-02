@@ -77,9 +77,10 @@ class Wording private constructor(val language: Language) {
         Provider.SILICONFLOW -> get(W.PROVIDER_SILICONFLOW)
         Provider.GLM -> get(W.PROVIDER_GLM)
         Provider.MIMO -> get(W.PROVIDER_MIMO)
+        Provider.STEPFUN -> get(W.PROVIDER_STEPFUN)
         else -> provider.displayName
     }
-    fun shortName(provider: Provider): String = if (provider == Provider.SILICONFLOW) name(provider) else provider.shortName
+    fun shortName(provider: Provider): String = if (provider == Provider.SILICONFLOW || provider == Provider.STEPFUN) name(provider) else provider.shortName
 
     /** Claude Code，起了名字的是 Claude Code · 公司。 */
     fun title(account: Account): String = named(name(account.provider), account.name)
@@ -97,17 +98,17 @@ class Wording private constructor(val language: Language) {
     /** 5 小时、每周、本月、余额。 */
     fun window(kind: WindowKind): String = start(windowWord(kind))
 
-    /** 5 小时额度、每周额度。小米 MiMo 的一期可能是一年，不能说“本月”，所以给得出服务的要给 [of]。 */
+    /** 5 小时额度、每周额度。小米 MiMo 的一期可能是一年，New API 说的是一个 Key 的总数，都不能说“本月”，所以给得出服务的要给 [of]。 */
     fun quota(kind: WindowKind, of: Provider? = null): String = start(quotaWord(kind, of))
 
-    private fun windowWord(kind: WindowKind, of: Provider? = null) = mid(if (of == Provider.MIMO) W.WINDOW_PLAN_QUOTA else when (kind) {
+    private fun windowWord(kind: WindowKind, of: Provider? = null) = mid(if (of in BY_PLAN) W.WINDOW_PLAN_QUOTA else if (of == Provider.NEW_API) W.WINDOW_KEY_QUOTA else when (kind) {
         WindowKind.FIVE_HOUR -> W.WINDOW_FIVE_HOUR
         WindowKind.WEEK -> W.WINDOW_WEEK
         WindowKind.MONTH -> W.WINDOW_MONTH
         WindowKind.BALANCE -> W.QUOTA_BALANCE
     })
 
-    private fun quotaWord(kind: WindowKind, of: Provider? = null) = mid(if (of == Provider.MIMO) W.WINDOW_PLAN_QUOTA else when (kind) {
+    private fun quotaWord(kind: WindowKind, of: Provider? = null) = mid(if (of in BY_PLAN) W.WINDOW_PLAN_QUOTA else if (of == Provider.NEW_API) W.WINDOW_KEY_QUOTA else when (kind) {
         WindowKind.FIVE_HOUR -> W.WINDOW_FIVE_HOUR_QUOTA
         WindowKind.WEEK -> W.WINDOW_WEEK_QUOTA
         WindowKind.MONTH -> W.WINDOW_MONTH_QUOTA
@@ -362,6 +363,8 @@ class Wording private constructor(val language: Language) {
     }
 
     companion object {
+        private val BY_PLAN = setOf(Provider.MIMO, Provider.FIRECRAWL)
+
         val ZH = Wording(Language.ZH)
         val EN = Wording(Language.EN)
 

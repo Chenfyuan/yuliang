@@ -3,6 +3,7 @@ package app.yuanque.words
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import app.yuliang.model.Format
 import app.yuliang.words.Language
 import app.yuliang.words.Word
 import app.yuliang.words.Wording
@@ -24,3 +25,10 @@ fun String.down(): String = replaceFirstChar { it.lowercaseChar() }
 
 /** 句子里给英文名留的空格，碰上“智谱”“小米”这样的中文名就不要了：打开智谱 GLM。 */
 fun String.tight(): String = replace(Regex("(?<=\\p{IsHan}) (?=\\p{IsHan})"), "")
+
+/** 余额怎么写。Poe 给的是点数；阶跃星辰没说是什么钱，只写数字。 */
+fun Wording.amount(amount: Double, unit: String): String = when (unit) {
+    "" -> Format.money(amount, "").trim()
+    "points" -> this[A.POINTS, "n" to Format.grouped(amount.toLong())]
+    else -> Format.money(amount, unit)
+}

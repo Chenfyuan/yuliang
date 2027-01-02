@@ -26,6 +26,8 @@ data class AccountDetail(
     val spent: String? = null,
     /** 手机自己查的账户，Key 只发给哪个网址。 */
     val host: String? = null,
+    /** 余额低于多少提醒：能选的几档，第一个是不设，和现在选的第几个。 */
+    val floors: List<String> = emptyList(), val floor: Int = 0,
 )
 
 /** “盯到重置”按钮。 */
@@ -64,7 +66,9 @@ data class UsageView(
 /** “添加账户”里手机能直接查的服务。 */
 @Immutable
 data class Service(
-    val id: String, val name: String, val note: String, @DrawableRes val glyph: Int, val added: Int,
+    val id: String, val name: String, val note: String?, @DrawableRes val glyph: Int, val added: Int,
+    /** 分在哪一组，和搜索时也认的别的叫法。 */
+    val group: String, val also: String,
     /** 第一步：去哪里新建 Key，和要注意什么。 */
     val step: String, val stepNote: String,
     /** 填错了最常见的原因写在下面。 */
@@ -81,11 +85,19 @@ data class Service(
     val hosts: List<String>,
     /** 接口不是官方公开的，要先说清楚。 */
     val caution: String? = null,
-)
+    /** 网址要用户自己填的中转站。 */
+    val own: Boolean = false,
+    /** 这个 Key 也能花余额，不是只读的。 */
+    val spends: Boolean = false,
+) {
+    fun matches(text: String): Boolean = text.trim().lowercase().split(' ').filter { it.isNotEmpty() }.let { words -> words.all { it in "$name $also".lowercase() } || words.joinToString("") in "$name $also".lowercase().replace(" ", "") }
+}
 
 /** 手机没有官方办法查的服务：说清为什么，给官方用量页的网址。 */
 @Immutable
-data class Official(val id: String, val name: String, @DrawableRes val glyph: Int, val why: String, val page: String)
+data class Official(val id: String, val name: String, @DrawableRes val glyph: Int, val why: String, val page: String, val also: String = "") {
+    fun matches(text: String): Boolean = text.trim().lowercase() in "$name $also".lowercase()
+}
 
 /** 连着的一台电脑或者后端。 */
 @Immutable
@@ -107,7 +119,7 @@ data class EndpointView(
 
 enum class Look(val title: Word) { SYSTEM(W.SETTINGS_THEME_SYSTEM), LIGHT(W.SETTINGS_THEME_LIGHT), DARK(W.SETTINGS_THEME_DARK) }
 
-enum class WidgetFace(val title: Word) { TIME(A.FACE_TIME), LEFT(A.FACE_LEFT) }
+enum class WidgetFace(val title: Word) { TIME(A.FACE_TIME), LEFT(A.FACE_LEFT), TODAY(A.FACE_TODAY) }
 
 @Immutable
 data class SettingsView(
@@ -123,4 +135,34 @@ data class SettingsView(
     val blocked: Boolean = false,
     /** 系统会为了省电推迟后台刷新。 */
     val napping: Boolean = false,
+    val rules: AlertRules = AlertRules(),
+    /** 每周、每月的额度只分给周一到周五。 */
+    val workdays: Boolean = false,
 )
+
+/** 提醒那一页。 */
+@Immutable
+data class AlertRules(
+    /** 剩多少时先提醒一次，和能选的几档。第一个是不用。 */
+    val line: Int = 0, val lines: List<String> = emptyList(),
+    val spare: Boolean = true, val today: Boolean = false, val money: Boolean = true,
+    val quiet: Boolean = false,
+    /** 夜里从几点到几点，和能选的。 */
+    val from: Int = 0, val froms: List<String> = emptyList(),
+    val to: Int = 0, val tos: List<String> = emptyList(),
+    /** 设置页上的一句：开着 4 种，夜里不打扰。 */
+    val brief: String = "",
+)
+
+/** 联网记录那一页。 */
+@Immutable
+data class LogView(
+    /** 今天连了 96 次，2 次没成。 */
+    val title: String = "",
+    val hosts: List<Host> = emptyList(),
+    /** 最近的几十次，新的在前。 */
+    val recent: List<Row> = emptyList(),
+) {
+    @Immutable data class Host(val host: String, /** 是哪家服务，或者哪台电脑。 */ val name: String, val note: String)
+    @Immutable data class Row(val time: String, val host: String, val result: String, val fine: Boolean)
+}

@@ -87,8 +87,8 @@ data class KeyAnswer(val readings: List<Reading>, val trouble: Trouble? = null)
 
 /** 用 Key 查的几家接口。Key 只发给它自己的服务商。 */
 class BalanceApi(private val http: HttpClient) {
-    /** 问一次。网络不通时照样抛异常，由调用的人决定多久再试。 */
-    suspend fun ask(provider: Provider, key: String, now: Instant, region: Region = Region.CHINA): KeyAnswer {
+    /** 问一次。网络不通时照样抛异常，由调用的人决定多久再试。[site] 只有 New API 中转站要，是它的网址。 */
+    suspend fun ask(provider: Provider, key: String, now: Instant, region: Region = Region.CHINA, site: String? = null): KeyAnswer {
         val china = region == Region.CHINA
         val url = when (provider) {
             Provider.OPENROUTER -> "https://openrouter.ai/api/v1/key"
@@ -100,11 +100,28 @@ class BalanceApi(private val http: HttpClient) {
             Provider.KIMI_CODE -> "https://api.kimi.${if (china) "com" else "ai"}/coding/v1/usages"
             // 官方说明里只有这一个地址
             Provider.MIMO -> "https://token-plan-cn.xiaomimimo.com/v1/platform/token_plan"
+            Provider.OLLAMA -> "https://ollama.com/api/balance"
+            Provider.NANO_GPT -> "https://nano-gpt.com/api/management/v1/subscription/usage"
+            Provider.NEW_API -> "${requireNotNull(site).trimEnd('/')}/api/usage/token"
+            Provider.FIRECRAWL -> "https://api.firecrawl.dev/v2/team/credit-usage"
+            Provider.PPIO -> "https://api.ppio.com/openapi/v1/billing/balance/detail"
+            Provider.NOVITA -> "https://api.novita.ai/openapi/v1/billing/balance/detail"
+            Provider.STEPFUN -> "https://api.stepfun.${if (china) "com" else "ai"}/v1/accounts"
+            Provider.APIYI -> "https://api.apiyi.com/api/user/self"
+            Provider.VERCEL -> "https://ai-gateway.vercel.sh/v1/credits"
+            Provider.DEEPINFRA -> "https://api.deepinfra.com/payment/checklist"
+            Provider.POE -> "https://api.poe.com/usage/current_balance"
             else -> error("$provider 不用 Key")
         }
-        val text = try { fetch(url, key, bare = provider == Provider.GLM) } catch (e: ApiException) { return KeyAnswer(emptyList(), if (e.status == 401) Trouble.BAD_KEY else Trouble.FAILED) }
+        val text = try { fetch(url, key, bare = provider == Provider.GLM || provider == Provider.APIYI) } catch (e: ApiException) {
+            // 这几家的只读令牌没勾对权限时回 403，也是要用户换一个
+            val scope = e.status == 403 && (provider == Provider.NANO_GPT || provider == Provider.APIYI || provider == Provider.DEEPINFRA)
+            return KeyAnswer(emptyList(), if (e.status == 401 || scope) Trouble.BAD_KEY else Trouble.FAILED)
+        }
         if (provider == Provider.MINIMAX) Balances.troubleOfMiniMax(text)?.let { return KeyAnswer(emptyList(), it) }
         if (provider == Provider.GLM) Balances.troubleOfGlm(text)?.let { return KeyAnswer(emptyList(), it) }
+        if (provider == Provider.NEW_API && Balances.isNewApiRefusal(text)) return KeyAnswer(emptyList(), Trouble.BAD_KEY)
+        if (provider == Provider.NANO_GPT && Balances.isNanoGptIdle(text)) return KeyAnswer(emptyList(), Trouble.NO_PLAN)
         val readings = when (provider) {
             Provider.OPENROUTER -> Balances.parseOpenRouter(text, now)
             Provider.DEEPSEEK -> Balances.parseDeepSeek(text, now)
@@ -113,10 +130,20 @@ class BalanceApi(private val http: HttpClient) {
             Provider.GLM -> Balances.parseGlm(text, now)
             Provider.KIMI_CODE -> Balances.parseKimiCode(text, now)
             Provider.MIMO -> Balances.parseMimo(text, now)
+            Provider.OLLAMA -> Balances.parseOllama(text, now)
+            Provider.NANO_GPT -> Balances.parseNanoGpt(text, now)
+            Provider.NEW_API -> Balances.parseNewApi(text, now)
+            Provider.FIRECRAWL -> Balances.parseFirecrawl(text, now)
+            Provider.PPIO, Provider.NOVITA -> Balances.parsePpio(text, provider, now)
+            Provider.STEPFUN -> Balances.parseStepFun(text, now)
+            Provider.APIYI -> Balances.parseApiyi(text, now)
+            Provider.VERCEL -> Balances.parseVercel(text, now)
+            Provider.DEEPINFRA -> Balances.parseDeepInfra(text, now)
+            Provider.POE -> Balances.parsePoe(text, now)
             else -> Balances.parseMiniMax(text, now)
         }
-        // OpenRouter 的 Key 没设上限时本来就没有余额可显示，MiniMax 两个窗口都不限量时也是，都不算出错
-        val empty = readings.isEmpty() && provider != Provider.OPENROUTER && provider != Provider.MINIMAX
+        // OpenRouter 和 New API 的 Key 没设上限时本来就没有数可显示，MiniMax 两个窗口都不限量时也是，都不算出错
+        val empty = readings.isEmpty() && provider != Provider.OPENROUTER && provider != Provider.MINIMAX && !(provider == Provider.NEW_API && Balances.isNewApiUnlimited(text))
         return KeyAnswer(readings, if (empty) Trouble.FAILED else null)
     }
 

@@ -19,7 +19,7 @@ import java.io.File
  */
 class DebugApp : App() {
     override fun http(): HttpClient = HttpClient(OkHttp) {
-        named()
+        named(visits)
         engine {
             addInterceptor { chain ->
                 val request = chain.request()

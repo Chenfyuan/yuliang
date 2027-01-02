@@ -16,20 +16,18 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
 import app.yuanque.MainActivity
 import app.yuanque.R
+import app.yuanque.data.Call
 import app.yuanque.data.Snapshot
 import app.yuanque.data.accountOf
 import app.yuanque.data.key
+import app.yuanque.view.Telling
 import app.yuanque.words.A
 import app.yuanque.words.down
 import app.yuanque.words.tight
 import app.yuanque.words.wordingOf
-import app.yuliang.forecast.Alert
 import app.yuliang.forecast.AlertEngine
 import app.yuliang.forecast.Outlook
-import app.yuliang.forecast.Overview
-import app.yuliang.model.Account
 import app.yuliang.model.Format
-import app.yuliang.model.Provider
 import app.yuliang.words.Language
 import app.yuliang.words.W
 import app.yuliang.words.Wording
@@ -56,36 +54,28 @@ object Notices {
     private fun open(context: Context, account: String): PendingIntent =
         PendingIntent.getActivity(context, 0, MainActivity.intent(context, account).setData(Uri.parse("yuanque://account/${Uri.encode(account)}")), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    fun alert(context: Context, s: Snapshot, alerts: List<Alert>, now: Instant) {
-        if (alerts.isEmpty() || !allowed(context)) return
+    fun call(context: Context, s: Snapshot, calls: List<Call>, now: Instant) {
+        if (calls.isEmpty() || !allowed(context)) return
         val say = wordingOf(context)
-        val overview = s.overview(now)
-        // 同一个额度的新提醒盖掉旧的，不堆成一串
-        for (a in alerts) NotificationManagerCompat.from(context).notify("${a.owner.key} ${a.window}", 0, note(context, s, a, overview, say, now))
+        // 同一件事的新提醒盖掉旧的，不堆成一串
+        for (c in calls) NotificationManagerCompat.from(context).notify(tag(c), 0, note(context, s, c, say, now))
     }
 
-    /** Key 不能用了。点开就是那个账户，那里能换。 */
-    fun dead(context: Context, a: Account) { if (allowed(context)) NotificationManagerCompat.from(context).notify("${a.key} key", 0, dead(context, a, wordingOf(context))) }
+    private fun tag(c: Call) = c.account.key + " " + when (c) { is Call.Near -> c.alert.window; is Call.Line -> c.window; is Call.Spare -> "spare"; is Call.Today -> "today"; is Call.Money -> "money"; is Call.Dead -> "key" }
 
     /** 换好了，那条就收起来。 */
     fun revived(context: Context, account: String) = NotificationManagerCompat.from(context).cancel("$account key", 0)
 
-    internal fun dead(context: Context, a: Account, say: Wording): Notification {
-        val title = say[if (a.provider == Provider.COPILOT) A.DEAD_TOKEN else A.DEAD_KEY, "name" to say.title(a)]
-        return NotificationCompat.Builder(context, ALERTS).setSmallIcon(R.drawable.notification).setColor(ACCENT)
-            .setContentTitle(title).setContentText(say[A.DEAD_TEXT]).setContentIntent(open(context, a.key)).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_ERROR).build()
-    }
-
-    internal fun note(context: Context, s: Snapshot, a: Alert, overview: Overview, say: Wording, now: Instant): Notification {
-        val (title, text) = say.alert(a, overview, now).let { it.title to it.text.tight() }
-        val id = a.owner.key
+    internal fun note(context: Context, s: Snapshot, c: Call, say: Wording, now: Instant): Notification {
+        val (title, text) = Telling(say).of(s, c, now)
+        val id = c.account.key
+        val reset = when (c) { is Call.Near -> c.alert.takeIf { it.level != AlertEngine.BACK }?.resetsAt; is Call.Line -> c.resetsAt; else -> null }
         return NotificationCompat.Builder(context, ALERTS).setSmallIcon(R.drawable.notification).setColor(ACCENT)
             .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setContentIntent(open(context, id)).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setContentIntent(open(context, id)).setAutoCancel(true).setCategory(if (c is Call.Dead) NotificationCompat.CATEGORY_ERROR else NotificationCompat.CATEGORY_STATUS)
             .apply {
-                val reset = a.resetsAt
-                if (a.level != AlertEngine.BACK && reset != null && reset > now && reset - now < 12.hours && s.settings.watching?.account != id) addAction(0, say[A.WATCH_START], Actions.pending(context, Actions.WATCH, id))
-                addAction(0, say[A.OPEN], open(context, id))
+                if (reset != null && reset > now && reset - now < 12.hours && s.settings.watching?.account != id) addAction(0, say[A.WATCH_START], Actions.pending(context, Actions.WATCH, id))
+                if (c !is Call.Dead) addAction(0, say[A.OPEN], open(context, id))
             }.build()
     }
 

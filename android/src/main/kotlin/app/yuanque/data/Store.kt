@@ -25,6 +25,8 @@ data class KeyAccount(
     val region: Region = Region.CHINA,
     /** 只有 GitHub Copilot 有：用户说自己是哪一档。 */
     val tier: Tier? = null,
+    /** 只有 New API 中转站有：用户填的网址，见 [Shelf.site]。 */
+    val site: String? = null,
     /** 上次问的时间和连着失败的次数，失败多了就问得慢一点。 */
     val askedAt: Instant? = null,
     val failures: Int = 0,
@@ -58,6 +60,22 @@ data class Settings(
     /** 已经问过要不要允许后台刷新。答应没答应都不再问，设置里还能改。 */
     val askedBackground: Boolean = false,
     val memory: AlertMemory = AlertMemory(),
+    /** 剩百分之几时先提醒一次。5 就是只用共用的那条规则。 */
+    val line: Int = 5,
+    /** 快重置了还剩很多、今天的份额用完、余额快花完，要不要说。 */
+    val spare: Boolean = true,
+    val today: Boolean = false,
+    val money: Boolean = true,
+    /** 查余额的账户低于多少提醒，单位是它自己的币种。没写的只看还够用几天。 */
+    val floors: Map<String, Double> = emptyMap(),
+    /** 夜里不打扰，和从几点到几点。 */
+    val quiet: Boolean = false,
+    val quietFrom: Int = 23,
+    val quietTo: Int = 8,
+    /** 每周、每月的额度只分给周一到周五。 */
+    val workdays: Boolean = false,
+    /** 安卓自己的几种提醒说过哪些，见 [Calls]。 */
+    val told: Map<String, Instant> = emptyMap(),
 )
 
 /** 全部落盘的东西。设置一个文件，每个来源的读数各一个文件，秘密另外加密。 */
@@ -99,21 +117,4 @@ class Store(private val dir: File, private val vault: Vault) {
     }
 
     private fun <T> write(name: String, serializer: KSerializer<T>, value: T) = put(name, wireJson.encodeToString(serializer, value))
-
-    companion object {
-        /** 手机能直接查的几家，顺序同功能清单。 */
-        val KEYED = listOf(Provider.COPILOT, Provider.MINIMAX, Provider.GLM, Provider.KIMI_CODE, Provider.MIMO, Provider.MOONSHOT, Provider.SILICONFLOW, Provider.OPENROUTER, Provider.DEEPSEEK)
-
-        /** 官方没有公开说明接口的，填 Key 的页面上要写明。 */
-        val UNPUBLISHED = setOf(Provider.GLM, Provider.KIMI_CODE)
-
-        /** 手机没有官方办法查的两家，和它们自己的用量页。网址见 support.claude.com/en/articles/9797557 和 developers.openai.com/cookbook/articles/sign-in-with-chatgpt。 */
-        val OFFICIAL = mapOf(Provider.CLAUDE_CODE to "https://claude.ai/settings/usage", Provider.CODEX to "https://chatgpt.com/settings/usage")
-
-        /**
-         * 能选哪几版。国内版和国际版账号不通的，要让用户自己选；只有一个的不用选。
-         * 硅基流动国内版的余额接口 2026-08-14 停了（docs.siliconflow.cn/docs/release-notes/overview），国际版的说明里还在。
-         */
-        fun regions(p: Provider): List<Region> = when (p) { Provider.MINIMAX, Provider.GLM, Provider.KIMI_CODE, Provider.MOONSHOT -> Region.entries; Provider.SILICONFLOW -> listOf(Region.GLOBAL); else -> listOf(Region.CHINA) }
-    }
 }

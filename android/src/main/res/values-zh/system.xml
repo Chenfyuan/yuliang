@@ -8,5 +8,7 @@
     <string name="widget_ahead_note">每个工具什么时候有得用，什么时候要等</string>
     <string name="widget_all">全部账户</string>
     <string name="widget_all_note">每个账户一行，剩多少、什么时候重置</string>
+    <string name="widget_wait">正在读取…</string>
+    <string name="widget_error">这次没画出来，点一下打开圆缺</string>
     <string name="tile">圆缺</string>
 </resources>

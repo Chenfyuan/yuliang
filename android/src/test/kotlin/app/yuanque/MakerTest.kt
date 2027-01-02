@@ -5,6 +5,7 @@ import app.yuanque.view.Maker
 import app.yuanque.view.Mood
 import app.yuanque.view.Range
 import app.yuanque.words.A
+import app.yuanque.words.amount
 import app.yuliang.words.Wording
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -22,7 +23,7 @@ class MakerTest {
         val b = zh.board(Fakes.home)
         assertEquals(listOf("Claude Code", "还能用 1 小时 3 分", "17:41 用完，18:03 重置。中间先换 Codex。"), b.head.run { listOf(first, second, detail) })
         assertEquals("Claude Code 还能用约 1 小时", b.head.rough)
-        assertEquals(listOf("Claude Code 22% 17:41 用完 每周剩 61%", "Codex 64% 周一 21:38 重置 5 小时剩 88%", "Kiro 41% 2 月 1 日重置 剩 410，共 1,000"), b.quotas.map { "${it.title} ${it.main!!.percent} ${it.main!!.fate} ${it.note}" })
+        assertEquals(listOf("Claude Code 22% 17:41 用完 每周剩 61%，今天可用 10%", "Codex 64% 周一 21:38 重置 5 小时剩 88%，今天可用 15%", "Kiro 41% 2 月 1 日重置 今天可用 1.3%"), b.quotas.map { "${it.title} ${it.main!!.percent} ${it.main!!.fate} ${it.note}" })
         assertEquals(listOf("OpenRouter $12.40", "DeepSeek ¥36.80"), b.money.map { "${it.title} ${it.money}" })
         assertEquals(listOf("还能用", "约 1 小时", "17:41 用完，换 Codex"), b.quotas[0].main!!.run { listOf(lead, hero, tail) })
         assertEquals(listOf("撑得到重置", "周一 21:38", "每周额度剩 64%"), b.quotas[1].main!!.run { listOf(lead, hero, tail) })
@@ -111,8 +112,9 @@ class MakerTest {
         // 刚加上，还算不出来
         val head = zh.board(Fakes.onlyMoney, Fakes.now).head
         assertEquals(Triple("OpenRouter", "余额 $3.10", "再用一天，就能算出还能用多久。"), Triple(head.first, head.second, head.detail))
-        // 每一家都要有打开网页的按钮
-        assertTrue(zh.services(Fakes.fresh).all { s -> s.pages.size == s.hosts.size && s.pages.isNotEmpty() && s.pages.all { it.startsWith("https://") } && (s.hosts.size == 1 || s.hosts.size == s.choices.size) })
+        // 每一家都要有打开网页的按钮；中转站的网址是用户自己填的，没有
+        assertEquals(listOf("NEW_API"), zh.services(Fakes.fresh).filter { it.own }.map { it.id })
+        assertTrue(zh.services(Fakes.fresh).filter { !it.own }.all { s -> s.pages.size == s.hosts.size && s.pages.isNotEmpty() && s.pages.all { it.startsWith("https://") } && (s.hosts.size == 1 || s.hosts.size == s.choices.size) })
         assertEquals("api.deepseek.com", zh.detail(Fakes.solo, "DEEPSEEK/", Fakes.now).host)
         // 硅基流动国内版的余额接口停了，不让人白填
         assertEquals(listOf("api.siliconflow.com") to emptyList<String>(), zh.services(Fakes.fresh).single { it.id == "SILICONFLOW" }.let { it.hosts to it.choices })
@@ -134,11 +136,36 @@ class MakerTest {
         assertEquals(listOf(true, false, false, false), listOf(zh.nap(Fakes.plans, true), zh.nap(Fakes.plans, false), zh.nap(Fakes.fresh, true), zh.nap(Fakes.example, true)))
     }
 
+    /** 小组件上写明几点读的；读不到的写几个字的原因，数字还当真的不写。 */
+    @Test fun widgets() {
+        val board = zh.board(Fakes.plans)
+        assertEquals("16:37 读到", board.read)
+        assertEquals(listOf(null, null, null, "Key 不能用了"), listOf("GLM/", "KIMI_CODE/", "MIMO/", "DEEPSEEK/").map { board.account(it)!!.why })
+        assertEquals("在用其他供应商" to "16:12 读到", zh.board(Fakes.switched).account("CLAUDE_CODE/")!!.let { it.why to it.read })
+        // 全都旧了，写的是最后一次
+        assertEquals("电脑没有消息", zh.board(Fakes.offline).account("CODEX/")!!.why)
+        assertEquals("Read 16:37", en.board(Fakes.solo).read)
+        assertEquals(listOf("今天还能放开用", "每周剩 61%"), zh.board(Fakes.home).account("CLAUDE_CODE/")!!.today!!.let { listOf(it.title, it.tail) })
+    }
+
+    /** 二十家分四组，名字、别的叫法都搜得到。能建只读令牌的不说“也能花余额”。 */
+    @Test fun services() {
+        val all = zh.services(Fakes.fresh)
+        assertEquals(listOf("编程套餐" to 7, "API 余额" to 10, "中转站" to 2, "网页抓取" to 1), all.groupBy { it.group }.map { it.key to it.value.size })
+        assertEquals(listOf("COPILOT", "NANO_GPT", "DEEPINFRA", "APIYI"), all.filter { !it.spends }.map { it.id })
+        fun find(text: String) = all.filter { it.matches(text) }.map { it.id }
+        assertEquals(listOf("GLM"), find("zhipu"))
+        assertEquals(listOf("KIMI_CODE", "MOONSHOT"), find("月之暗面"))
+        assertEquals(listOf("NEW_API", "APIYI"), find("中转"))
+        assertEquals(emptyList<String>(), find("没有这一家"))
+        assertEquals(listOf("$5.50", "1,500 点", "88.50"), listOf("USD" to 5.5, "points" to 1500.0, "" to 88.5).map { (unit, n) -> Wording.ZH.amount(n, unit) })
+    }
+
     /** 英文界面里不能漏出一个汉字。用户自己起的名字除外。 */
     @Test fun englishIsEnglish() {
         val own = listOf("书房电脑", "公司笔记本", "公司", "开源项目维护用的")
         for (s in listOf(Fakes.home, Fakes.switched, Fakes.offline, Fakes.out, Fakes.many, Fakes.money, Fakes.example, Fakes.watching, Fakes.fresh, Fakes.solo, Fakes.onlyMoney, Fakes.plans)) {
-            val all = listOf(en.board(s), en.services(s), en.official(), en.settings(s, Fakes.now, "2.0.0", false).endpoints, Range.entries.map { en.usage(s, it, Fakes.now) }, s.ledger.lines.map { en.detail(s, "${it.account.provider}/${it.account.name.orEmpty()}", Fakes.now) })
+            val all = listOf(en.board(s), en.services(s).map { it.copy(also = "") }, en.official(), en.settings(s, Fakes.now, "2.0.0", false).endpoints, Range.entries.map { en.usage(s, it, Fakes.now) }, s.ledger.lines.map { en.detail(s, "${it.account.provider}/${it.account.name.orEmpty()}", Fakes.now) })
             val text = own.fold(all.toString()) { t, name -> t.replace(name, "") }
             assertEquals("", Regex("""\p{IsHan}[^,)]*""").findAll(text).joinToString { it.value })
         }

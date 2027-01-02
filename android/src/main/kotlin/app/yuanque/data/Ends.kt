@@ -62,11 +62,11 @@ data class End(
 data class Secret(val token: String, val at: List<String>, /** 电脑证书的指纹，见 [PairLink.print]。 */ val print: String? = null)
 
 /** 和端说话：配对、拿数据。一个端可能有几个地址，挨个试，第一个通的就用它。 */
-class EndClient(base: HttpClient, private val allows: (String) -> Boolean = { true }) {
+class EndClient(base: HttpClient, private val visits: Visits? = null, private val allows: (String) -> Boolean = { true }) {
     private fun near(base: HttpClient) = yuliangHttp(base).config { install(HttpTimeout) { connectTimeoutMillis = 4_000; requestTimeoutMillis = 25_000; socketTimeoutMillis = 15_000 } }
     private val open = near(base)
     private val pinned = ConcurrentHashMap<String, HttpClient>()
-    private fun http(print: String?) = if (print == null) open else pinned.getOrPut(print) { near(only(print)) }
+    private fun http(print: String?) = if (print == null) open else pinned.getOrPut(print) { near(only(print, visits)) }
 
     /** 用配对码换令牌。返回令牌，和真正通了的那个地址。 */
     suspend fun claim(link: PairLink, phone: String): Pair<String, String> {

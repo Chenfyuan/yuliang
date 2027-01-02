@@ -5,7 +5,9 @@ import app.yuanque.data.Fault
 import app.yuanque.data.Hub
 import app.yuanque.data.KeyResult
 import app.yuanque.data.Phone
-import app.yuanque.data.Portal
+import app.yuanque.data.Call
+import app.yuanque.data.Shelf
+import app.yuanque.data.Visits
 import app.yuanque.data.Snapshot
 import app.yuanque.data.Store
 import app.yuanque.data.Vault
@@ -46,6 +48,8 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -102,11 +106,14 @@ class HubTest {
     private var online = true
     private var allowed = true
     private val phone = object : Phone { override val name = "我的手机"; override val online get() = this@HubTest.online; override fun allows(address: String) = allowed }
-    private val alerts = mutableListOf<Alert>()
+    private val calls = mutableListOf<Call>()
+    private val alerts get() = calls.filterIsInstance<Call.Near>().map { it.alert }
+
+    private val log = Visits(File(dir, "visits.log")) { now }
 
     /** 各家服务的网址换成假的回答，端照常走网络。 */
     private fun hub() = Hub(Store(dir, Plain), HttpClient(OkHttp) {
-        named()
+        named(log)
         engine {
             addInterceptor { chain ->
                 if (chain.request().url.host == "127.0.0.1") return@addInterceptor chain.proceed(chain.request())
@@ -116,7 +123,7 @@ class HubTest {
                 Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("").body(text.toResponseBody()).build()
             }
         }
-    }, phone) { now }.also { it.onChange = { _, some -> alerts += some } }
+    }, phone) { now }.also { it.onChange = { _, some -> calls += some } }
 
     @After fun stop() { servers.forEach { it.stop(0, 0) }; dir.deleteRecursively() }
 
@@ -340,13 +347,45 @@ class HubTest {
         val hub = hub()
         github = { 200 to """{"login":"some-one"}""" }
         keys = { 401 to "" }
-        assertEquals(Provider.entries.filter { it !in Store.OFFICIAL && it != Provider.GROK && it != Provider.KIRO }, Store.KEYED)
-        for (p in Store.KEYED) for (region in Store.regions(p)) {
+        assertEquals(Provider.entries.toSet() - Shelf.official.keys - setOf(Provider.GROK, Provider.KIRO), Shelf.all.map { it.provider }.toSet())
+        for (p in Shelf.all.map { it.provider }) for (region in Shelf.regions(p)) {
             requests.clear()
-            hub.saveKey(p, region, null, null, "k")
-            assertEquals("$p $region", setOf(Portal.host(p, region)), requests.map { it.url.host }.toSet())
+            val site = "https://relay.example.com".takeIf { p == Provider.NEW_API }
+            hub.saveKey(p, region, null, null, "k", site = site)
+            assertEquals("$p $region", setOf(Shelf.host(p, region, site)), requests.map { it.url.host }.toSet())
             assertTrue(requests.all { it.url.isHttps })
         }
+    }
+
+    /** 中转站：网址跟着 Key 一起存，以后都问它；名字一样的当换 Key。没设上限的加得上，只是没有数字。 */
+    @Test fun relay(): Unit = runBlocking {
+        val hub = hub()
+        fun body(used: Int, unlimited: Boolean = false) = 200 to """{"code":true,"data":{"total_granted":1000,"total_used":$used,"total_available":${1000 - used},"unlimited_quota":$unlimited}}"""
+        keys = { body(250) }
+        assertEquals(KeyResult.Saved, hub.saveKey(Provider.NEW_API, Region.CHINA, null, "公司中转", "sk-1", site = "https://relay.example.com:8443"))
+        assertEquals("https://relay.example.com:8443/api/usage/token" to "Bearer sk-1", requests.last().let { it.url.toString() to it.header("Authorization") })
+        val account = Account(Provider.NEW_API, "公司中转")
+        keys = { body(900) }; now += 15.minutes; hub.sync()
+        assertEquals("relay.example.com", requests.last().url.host)
+        assertEquals(10.0, hub.state.value!!.overview(now).tool(account)!!.windows.single().leftPercent)
+        // 站点说 Key 不对，也可能回 200
+        keys = { 200 to """{"success":false,"message":"invalid token"}""" }
+        assertEquals(KeyResult.Refused(Trouble.BAD_KEY), hub.saveKey(Provider.NEW_API, Region.CHINA, null, "另一家", "sk-2", site = "https://other.example.com"))
+        keys = { body(0, unlimited = true) }
+        assertEquals(KeyResult.Saved, hub.saveKey(Provider.NEW_API, Region.CHINA, null, "没上限", "sk-3", site = "https://other.example.com"))
+        assertEquals(listOf("https://relay.example.com:8443", "https://other.example.com"), hub.state.value!!.settings.keys.map { it.site })
+    }
+
+    /** 只读令牌没勾对权限时回 403，也说成要换一个；别家的 403 只当没读到。 */
+    @Test fun wrongScope(): Unit = runBlocking {
+        val hub = hub()
+        keys = { 403 to """{"success":false,"code":"ACCESS_TOKEN_SCOPE_DENIED"}""" }
+        assertEquals(KeyResult.Refused(Trouble.BAD_KEY), hub.saveKey(Provider.APIYI, Region.CHINA, null, null, "pat"))
+        assertEquals("pat", requests.last().header("Authorization"))
+        assertEquals(KeyResult.Refused(Trouble.BAD_KEY), hub.saveKey(Provider.DEEPINFRA, Region.CHINA, null, null, "k"))
+        assertEquals(KeyResult.Refused(Trouble.FAILED), hub.saveKey(Provider.POE, Region.CHINA, null, null, "k"))
+        keys = { 200 to """{"active":false,"state":"inactive"}""" }
+        assertEquals(KeyResult.Refused(Trouble.NO_PLAN), hub.saveKey(Provider.NANO_GPT, Region.CHINA, null, null, "k"))
     }
 
     /** 照各家的回答记成窗口。请求里如实写自己是圆缺，智谱的 Key 前面没有 Bearer。 */
@@ -374,26 +413,55 @@ class HubTest {
 
     /** Key 不能用了：连着两次才算，只说一次，之后六个小时才看一眼；换了新的就恢复。 */
     @Test fun deadKey(): Unit = runBlocking {
-        val told = mutableListOf<Account>()
-        val hub = hub().also { it.onDead = { _, a -> told += a } }
+        fun told() = calls.filterIsInstance<Call.Dead>().map { it.account }
+        val hub = hub()
         val account = Account(Provider.DEEPSEEK)
         val good = keys
         hub.saveKey(Provider.DEEPSEEK, Region.CHINA, null, null, "sk-1")
         suspend fun sync(gap: Duration): Int { now += gap; val before = requests.size; hub.sync(every = 15.minutes); return requests.size - before }
         keys = { 401 to "" }
-        assertEquals(1, sync(15.minutes)); assertEquals(emptyList<Account>(), told)
+        assertEquals(1, sync(15.minutes)); assertEquals(emptyList<Account>(), told())
         // 中间断网不算数，也不清掉
         keys = { 0 to "" }; assertEquals(1, sync(1.hours))
-        keys = { 401 to "" }; assertEquals(1, sync(1.hours)); assertEquals(listOf(account), told)
+        keys = { 401 to "" }; assertEquals(1, sync(1.hours)); assertEquals(listOf(account), told())
         assertEquals(0, sync(1.hours)); assertEquals(0, sync(4.hours)); assertEquals(1, sync(2.hours))
-        assertEquals(listOf(account), told)
+        assertEquals(listOf(account), told())
         keys = good
         assertEquals(KeyResult.Saved, hub.saveKey(Provider.DEEPSEEK, Region.CHINA, null, null, "sk-2", account))
         assertEquals(1, sync(15.minutes)); assertEquals(0, hub.state.value!!.settings.keys.single().refused)
         // 关了提醒的不说
         hub.edit { it.copy(muted = setOf(account.key)) }
         keys = { 401 to "" }; sync(1.hours); sync(1.hours)
-        assertEquals(1, told.size)
+        assertEquals(1, told().size)
+    }
+
+    /** 夜里一件也不说，到了早上还成立的再说；不再成立的就不说了。 */
+    @Test fun quietNight(): Unit = runBlocking {
+        val hub = hub()
+        now = Instant.parse("2027-01-01T18:00:00Z")
+        keys = { 401 to "" }
+        fun hour(at: Instant) = at.toLocalDateTime(TimeZone.currentSystemDefault()).hour
+        hub.edit { it.copy(quiet = true, quietFrom = hour(now), quietTo = (hour(now) + 6) % 24) }
+        keys = { 200 to """{"is_available":true,"balance_infos":[{"currency":"CNY","total_balance":"36.80"}]}""" }
+        hub.saveKey(Provider.DEEPSEEK, Region.CHINA, null, null, "sk-1")
+        keys = { 401 to "" }
+        repeat(3) { now += 1.hours; hub.sync() }
+        assertEquals(emptyList<Call>(), calls.toList())
+        now += 4.hours; hub.sync()
+        assertEquals(listOf<Call>(Call.Dead(Account(Provider.DEEPSEEK))), calls.toList())
+    }
+
+    /** 每连一次网就记一笔，只有时间、域名和成没成；文件里没有 Key。 */
+    @Test fun visits(): Unit = runBlocking {
+        val hub = hub()
+        keys = { 0 to "" }
+        hub.saveKey(Provider.POE, Region.CHINA, null, null, "sk-secret")
+        keys = { 401 to "" }
+        hub.saveKey(Provider.NEW_API, Region.CHINA, null, "中转", "sk-secret", site = "https://relay.example.com:8443")
+        assertEquals(listOf("relay.example.com:8443" to 401, "api.poe.com" to 0), log.all().map { it.host to it.code })
+        assertTrue(File(dir, "visits.log").readText().let { "secret" !in it && "usage" !in it })
+        log.clear()
+        assertEquals(0, log.all().size); assertTrue(!File(dir, "visits.log").exists())
     }
 
     /** 余额每天少一点：手机自己记花了多少，充值不算，第二天就能说还能用多久。 */

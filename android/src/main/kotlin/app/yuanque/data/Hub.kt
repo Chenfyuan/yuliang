@@ -6,7 +6,6 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.provider.Settings.Global
 import app.yuanque.pair.PairLink
-import app.yuliang.forecast.Alert
 import app.yuliang.forecast.AlertEngine
 import app.yuliang.forecast.AlertMemory
 import app.yuliang.model.Account
@@ -49,8 +48,8 @@ interface Phone {
  * 全部数据的家：存盘、向各个端和各家服务要数据、算提醒。
  * 界面、小组件、通知、快捷设置和后台任务都用同一个，改动一次只做一个，做完就发一份新的 [Snapshot]。
  */
-class Hub(private val store: Store, http: HttpClient, private val phone: Phone, private val clock: () -> Instant = { Clock.System.now() }) {
-    private val client = EndClient(http, phone::allows)
+class Hub(private val store: Store, http: HttpClient, private val phone: Phone, visits: Visits? = null, private val clock: () -> Instant = { Clock.System.now() }) {
+    private val client = EndClient(http, visits, phone::allows)
     private val asker = Asker(http)
     private val lock = Mutex()
     private val asking = Mutex()
@@ -64,10 +63,7 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
     val state: StateFlow<Snapshot?> = flow.asStateFlow()
 
     /** 数据变了以后要做的事：刷新小组件、通知、快捷设置。由 App 接上。 */
-    var onChange: suspend (Snapshot, List<Alert>) -> Unit = { _, _ -> }
-
-    /** 一个 Key 刚刚不能用了，只说这一次。由 App 接上。 */
-    var onDead: (Snapshot, Account) -> Unit = { _, _ -> }
+    var onChange: suspend (Snapshot, List<Call>) -> Unit = { _, _ -> }
 
     suspend fun ready(): Snapshot = flow.value ?: change { }
 
@@ -96,20 +92,20 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
         (settings.ends.map { it.id } + Snapshot.PHONE).forEach { books[it] = Book(store.book(it)) }
     }
 
-    /** 每台设备自己算提醒。问不到的账户只说“回来了”，别的话拿旧数字说不准。 */
-    private fun evaluate(s: Snapshot, now: Instant, silent: Boolean): List<Alert> {
+    /** 每台设备自己算提醒。问不到的账户只说“回来了”，别的话拿旧数字说不准。夜里不打扰时先不说也不记，到早上还成立的再说。 */
+    private fun evaluate(s: Snapshot, now: Instant, silent: Boolean): List<Call> {
         val overview = s.overview(now)
+        settings = settings.copy(watching = settings.watching?.takeIf { it.reset > now })
+        if (!silent && settings.hushed(now)) return emptyList()
         val (memory, alerts) = AlertEngine.evaluate(settings.memory, overview, now)
-        val watching = settings.watching?.takeIf { it.reset > now }
-        settings = settings.copy(memory = AlertMemory(memory.entries.filter { e -> s.ledger.lines.any { it.account == e.owner } }), watching = watching)
+        val (told, more) = Calls.evaluate(s, overview, alerts, settings.told, now)
+        settings = settings.copy(memory = AlertMemory(memory.entries.filter { e -> s.ledger.lines.any { it.account == e.owner } }), told = told)
         if (silent) return emptyList()
-        return alerts.filter { a ->
-            val key = a.owner.key
-            key !in settings.muted && key !in settings.hidden && if (a.level == AlertEngine.BACK) settings.back else settings.alerts && a.owner !in overview.unreadable
-        }
+        return (alerts.filter { it.level == AlertEngine.BACK || it.owner !in overview.unreadable }.map { Call.Near(it) } + more).filter { Calls.wanted(it, settings) }
     }
 
-    suspend fun edit(block: (Settings) -> Settings): Snapshot = change { settings = block(settings) }
+    /** [silent] 是改了提醒的规则：已经到线的记下来，不马上弹。 */
+    suspend fun edit(silent: Boolean = false, block: (Settings) -> Settings): Snapshot = change(silent) { settings = block(settings) }
 
     /** 时间到了但没有新数据：重新算一遍提醒和界面。 */
     suspend fun tick(): Snapshot = change { }
@@ -127,9 +123,7 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
             val ends = before.settings.ends.filter { it.fault != Fault.REVOKED }.map { end -> async(Dispatchers.IO) { pull(end) } }
             val keys = before.settings.keys.filter { all || it.due(now, every) }.map { key -> async(Dispatchers.IO) { ask(key) } }
             val done = (ends + keys).awaitAll()
-            val dead = before.settings.keys.filter { it.dead }.map { it.tracked.id }
-            val after = change { done.forEach { it() } }
-            after.settings.keys.filter { it.dead && it.tracked.id !in dead }.map { it.tracked.account }.filter { after.settings.alerts && it.key !in after.settings.muted && it.key !in after.settings.hidden }.forEach { onDead(after, it) }
+            change { done.forEach { it() } }
         }
         Unit
     }
@@ -159,7 +153,7 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
     private suspend fun ask(key: KeyAccount): () -> Unit {
         val now = clock()
         val answer = store.key(key.tracked.id)?.let { secret ->
-            try { asker.ask(key.tracked.provider, secret, now, key.region, key.tier) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            try { asker.ask(key.tracked.provider, secret, now, key.region, key.tier, key.site) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
         }
         return {
             val book = books.getValue(Snapshot.PHONE)
@@ -220,21 +214,21 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
     // ---- 手机自己拿 Key 查的 ----
 
     /** 存 Key 之前先查一次。返回查到的原因，成了就是 null；[Trouble.FAILED] 之外的都要用户改。 */
-    suspend fun saveKey(provider: Provider, region: Region, tier: Tier?, name: String?, key: String, replacing: Account? = null): KeyResult {
+    suspend fun saveKey(provider: Provider, region: Region, tier: Tier?, name: String?, key: String, replacing: Account? = null, site: String? = null): KeyResult {
         val now = clock()
         try { withContext(Dispatchers.IO) { store.check() } } catch (_: FaultException) { return KeyResult.NoVault }
-        val answer = withContext(Dispatchers.IO) { try { asker.ask(provider, key, now, region, tier) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } } ?: return KeyResult.Offline
+        val answer = withContext(Dispatchers.IO) { try { asker.ask(provider, key, now, region, tier, site) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } } ?: return KeyResult.Offline
         answer.trouble?.let { return KeyResult.Refused(it) }
         change(silent = true) {
             sampling = false
             val old = settings.keys.firstOrNull { it.tracked.account == replacing }
             val tracked = (old?.tracked ?: Tracked(Tracked.newId(), provider, name)).copy(plan = tier?.label ?: old?.tracked?.plan, trouble = null)
             store.saveKey(tracked.id, key)
-            val account = KeyAccount(tracked, region, tier, now)
+            val account = KeyAccount(tracked, region, tier, site, now)
             settings = settings.copy(keys = if (old == null) settings.keys + account else settings.keys.map { if (it.tracked.id == tracked.id) account else it })
             val book = books.getOrPut(Snapshot.PHONE) { Book() }
             // 换了套餐或者国内版、国际版，旧的数就对不上了，走势从头记
-            if (old != null && (old.tier != tier || old.region != region)) book.remove(tracked.id)
+            if (old != null && (old.tier != tier || old.region != region || old.site != site)) book.remove(tracked.id)
             book.put(tracked)
             book.record(tracked.id, answer.readings)
             store.save(Snapshot.PHONE, book.data)

@@ -89,8 +89,8 @@ object Forecaster {
 
     /** 样本不够时，用整个窗口到目前为止的平均速度。窗口刚开始的一成时间里不猜。 */
     private fun averageRate(latest: Reading, now: Instant): Double? {
-        // 小米 MiMo 的一期可能是一年，不知道从哪天开始的，按一个月算会把速度说得太快
-        if (latest.provider == Provider.MIMO) return null
+        // 这两家的一期可能是一年，不知道从哪天开始的，按一个月算会把速度说得太快
+        if (latest.provider == Provider.MIMO || latest.provider == Provider.FIRECRAWL) return null
         val length = latest.window.length ?: return null
         val reset = latest.resetsAt ?: return null
         val elapsed = now - (reset - length)

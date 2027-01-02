@@ -8,5 +8,7 @@
     <string name="widget_ahead_note">When each tool is available, and when you\'ll have to wait</string>
     <string name="widget_all">All accounts</string>
     <string name="widget_all_note">One line per account: what\'s left and when it resets</string>
+    <string name="widget_wait">Loading…</string>
+    <string name="widget_error">Something went wrong. Tap to open Yuanque</string>
     <string name="tile">Yuanque</string>
 </resources>

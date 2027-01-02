@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import androidx.annotation.DrawableRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -60,6 +61,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.yuanque.R
 import app.yuanque.data.Lan
+import app.yuanque.data.Shelf
 import app.yuanque.pair.PairLink
 import app.yuanque.pair.Scanner
 import app.yuanque.view.EndpointView
@@ -166,9 +168,10 @@ fun LinkPage(link: PairLink, ask: Boolean, insets: PaddingValues, onConnect: sus
 
 fun Context.openSettings() = startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 
-/** 填 Key，分两步：去它的网页拿，回来粘贴。先查一次，查得到才存。[used] 是同一家已经有的名字，[picked] 是换 Key 时原来选的。 */
+/** 填 Key，分两步：去它的网页拿，回来粘贴。先查一次，查得到才存。[used] 是同一家已经有的名字，[picked] 和 [at] 是换 Key 时原来选的和原来的网址。 */
 @Composable
-fun KeyPage(s: Service, named: Boolean, used: List<String>, picked: Int, insets: PaddingValues, onOpen: (String) -> Unit, onSave: suspend (choice: Int, name: String, key: String) -> String?, onDone: () -> Unit) = Page(insets) {
+fun KeyPage(s: Service, named: Boolean, used: List<String>, picked: Int, insets: PaddingValues, onOpen: (String) -> Unit, onSave: suspend (choice: Int, name: String, key: String, site: String) -> String?, onDone: () -> Unit, at: String = "") = Page(insets) {
+    var site by rememberSaveable { mutableStateOf(at) }
     var choice by rememberSaveable { mutableIntStateOf(picked) }
     var name by rememberSaveable { mutableStateOf("") }
     // 不存进页面状态：Key 只在内存里留到存好为止
@@ -185,7 +188,7 @@ fun KeyPage(s: Service, named: Boolean, used: List<String>, picked: Int, insets:
         problem = if (named && name.isBlank()) unnamed else if (named && name.trim().length > 12) long else if (named && name.trim() in used) taken else null
         if (problem != null) return
         busy = true
-        scope.launch { problem = onSave(choice, name.trim(), key.trim()); busy = false; if (problem == null) onDone() }
+        scope.launch { problem = onSave(choice, name.trim(), key.trim(), site.trim()); busy = false; if (problem == null) onDone() }
     }
     if (s.choices.isNotEmpty()) {
         T(s.choiceTitle, 14.sp, Modifier.padding(start = 16.dp, bottom = 8.dp), tones.accent, 600)
@@ -193,8 +196,12 @@ fun KeyPage(s: Service, named: Boolean, used: List<String>, picked: Int, insets:
         Spacer(Modifier.height(18.dp))
     }
     if (named) {
-        Field(say(W.ACCOUNT_NAME), name, { name = it; problem = null }, say(W.ACCOUNT_NAME_EXAMPLE))
-        GroupNote(say(W.ACCOUNT_NAME_NEEDED))
+        Field(say(W.ACCOUNT_NAME), name, { name = it; problem = null }, say(if (s.own) A.SITE_NAME else W.ACCOUNT_NAME_EXAMPLE))
+        GroupNote(say(if (s.own) A.SITE_NAME_NOTE else W.ACCOUNT_NAME_NEEDED))
+        Spacer(Modifier.height(18.dp))
+    }
+    if (s.own) {
+        Field(say(A.SITE), site, { site = it; problem = null }, "https://", KeyboardType.Uri)
         Spacer(Modifier.height(18.dp))
     }
     val page = s.pages.getOrNull(choice) ?: s.pages.firstOrNull()
@@ -202,7 +209,7 @@ fun KeyPage(s: Service, named: Boolean, used: List<String>, picked: Int, insets:
         { Entry(s.step, s.stepNote, lead = { Number(1) }) },
         { Entry(say(A.KEY_BACK), lead = { Number(2) }) },
     ))
-    Spacer(Modifier.height(16.dp))
+    if (page != null) Spacer(Modifier.height(16.dp))
     if (page != null) Act(say(A.KEY_OPEN, "name" to s.site).tight(), { onOpen(page) }, main = key.isEmpty() && problem == null && !busy, wide = true)
     Spacer(Modifier.height(18.dp))
     Field(s.secret, key, { key = it; problem = null }, s.paste, KeyboardType.Password, secret = true)
@@ -217,7 +224,8 @@ fun KeyPage(s: Service, named: Boolean, used: List<String>, picked: Int, insets:
     }, main = key.isNotEmpty() || problem != null || busy, wide = true, enabled = !busy)
     s.help?.let { GroupNote(it) }
     s.caution?.let { GroupNote(it) }
-    GroupNote(say(A.KEY_ONLY, "host" to (s.hosts.getOrNull(choice) ?: s.hosts.first())))
+    val host = if (s.own) Shelf.site(site)?.substringAfter("://") else s.hosts.getOrNull(choice) ?: s.hosts.first()
+    GroupNote(if (host == null) say(A.KEY_ONLY_SITE) else say(if (s.spends) A.KEY_ONLY_SPENDS else A.KEY_ONLY, "host" to host))
 }
 
 @Composable
@@ -249,15 +257,16 @@ fun EndpointPage(e: EndpointView, insets: PaddingValues, onRefresh: () -> Unit, 
 }
 
 @Composable
-fun Field(label: String, value: String, onChange: (String) -> Unit, hint: String, keyboard: KeyboardType = KeyboardType.Text, secret: Boolean = false, caps: Boolean = false) = Column {
-    T(label, 14.sp, Modifier.padding(start = 16.dp, bottom = 6.dp), tones.accent, 600)
+fun Field(label: String?, value: String, onChange: (String) -> Unit, hint: String, keyboard: KeyboardType = KeyboardType.Text, secret: Boolean = false, caps: Boolean = false, @DrawableRes lead: Int? = null) = Column {
+    if (label != null) T(label, 14.sp, Modifier.padding(start = 16.dp, bottom = 6.dp), tones.accent, 600)
     BasicTextField(
-        value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = label },
+        value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = label ?: hint },
         textStyle = styleOf(16.sp, tones.text), singleLine = true, cursorBrush = SolidColor(tones.accent),
         keyboardOptions = KeyboardOptions(if (caps) KeyboardCapitalization.Characters else KeyboardCapitalization.None, false, keyboard, ImeAction.Done),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         decorationBox = { inner ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(tones.card).heightIn(min = 56.dp).padding(horizontal = 18.dp), Arrangement.Start, Alignment.CenterVertically) {
+                if (lead != null) { Glyph(lead, tones.text2, 19.dp); Spacer(Modifier.size(12.dp)) }
                 Box(Modifier.weight(1f)) { if (value.isEmpty()) T(hint, 16.sp, color = tones.text3, maxLines = 1); inner() }
                 if (value.isNotEmpty()) Box(Modifier.size(40.dp).clickNamed(say(A.CLEAR)) { onChange("") }, Alignment.Center) { Glyph(R.drawable.g_close, tones.text2, 16.dp) }
             }
