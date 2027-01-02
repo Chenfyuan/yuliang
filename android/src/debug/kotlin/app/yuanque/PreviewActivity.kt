@@ -15,6 +15,12 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import app.yuanque.data.Slip
 import app.yuanque.data.Snapshot
+import app.yuanque.ui.Restoring
+import app.yuanque.ui.BackingUp
+import app.yuanque.ui.Sorting
+import app.yuanque.data.Restored
+import app.yuanque.data.Lapse
+import app.yuanque.data.Haul
 import app.yuanque.data.Stage
 import app.yuanque.ui.Add
 import app.yuanque.ui.AlertsPage
@@ -121,6 +127,14 @@ object Previews {
             "deskOut" -> Triple(Fakes.out, 0, listOf(DeskPlace))
             "deskCalm" -> Triple(Fakes.plans, 0, listOf(DeskPlace))
             "deskMoney" -> Triple(Fakes.onlyMoney, 0, listOf(DeskPlace))
+            "sorting" -> Triple(Fakes.solo.with(Fakes.solo.settings.copy(order = listOf("MINIMAX/", "DEEPSEEK/"))), 0, listOf(Sorting))
+            "backup", "backupBusy", "backupDone" -> Triple(Fakes.home, 2, listOf(BackingUp))
+            "restore", "restoreFile", "restoreWrong", "restoreDone" -> Triple(Fakes.fresh, 0, listOf(Restoring))
+            "veil" -> Triple(Fakes.veiled, 0, emptyList())
+            "veilMoney" -> Triple(Fakes.veiled, 0, listOf(OneAccount("DEEPSEEK/")))
+            "veilUsage" -> Triple(Fakes.veiled, 1, emptyList())
+            "veilSettings" -> Triple(Fakes.veiled, 2, emptyList())
+            "news" -> Triple(Fakes.solo.with(Fakes.solo.settings.copy(newest = "2.1.0")), 0, emptyList())
             "first" -> Triple(Fakes.fresh, 0, emptyList())
             "example" -> Triple(Fakes.example, 0, emptyList())
             "switched" -> Triple(Fakes.switched, 0, emptyList())
@@ -138,5 +152,10 @@ object Previews {
     fun deeds(page: String) = object : Deeds {
         override suspend fun past() = Fakes.past
         override val stage = MutableStateFlow(when (page) { "loginWait" -> Stage.Waiting("https://uts.kiloapps.io/authorize"); "loginFail" -> Stage.Failed(Slip.DENIED); else -> Stage.Idle })
+        override val haul = MutableStateFlow(when (page) {
+            "backupBusy" -> Haul.Busy; "backupDone" -> Haul.Saved
+            "restoreFile" -> Haul.Picked("圆缺备份 2027-01-01.yuanque"); "restoreWrong" -> Haul.Failed(Lapse.LOCKED, "圆缺备份 2027-01-01.yuanque"); "restoreDone" -> Haul.Back(Restored(4, 1))
+            else -> Haul.Idle
+        })
     }
 }

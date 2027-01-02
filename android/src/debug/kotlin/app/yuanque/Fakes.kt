@@ -154,6 +154,8 @@ object Fakes {
         return Snapshot.of(Settings(keys = listOf(KeyAccount(t, signedAt = now - if (dead) 91.days else 85.days, refused = if (dead) 2 else 0))), mapOf(Snapshot.PHONE to book))
     }
     val signed = kilo(false)
+    /** 余额遮住，也锁着。 */
+    val veiled: Snapshot = solo.with(solo.settings.copy(veil = true, lock = true))
     val signedOut = kilo(true)
 
     /** 30 天的走势：MiniMax 的每周额度用了又重置，Copilot 一个月慢慢用完，余额充过一次值。 */
