@@ -215,7 +215,7 @@ fun KeyPage(s: Service, named: Boolean, used: List<String>, picked: Int, insets:
         }
     }, main = key.isNotEmpty() || problem != null || busy, wide = true, enabled = !busy)
     s.help?.let { GroupNote(it) }
-    GroupNote(s.stored)
+    GroupNote(say(A.KEY_ONLY, "host" to (s.hosts.getOrNull(choice) ?: s.hosts.first())))
 }
 
 @Composable

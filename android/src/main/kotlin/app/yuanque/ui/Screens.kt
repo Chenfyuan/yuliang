@@ -156,6 +156,7 @@ fun AccountPage(
         d.spent?.let { { Entry(say(A.MONEY_SPENT), end = { T(it, 15.sp, color = tones.text2) }) } },
         a.plan?.let { { Entry(say(A.PLAN), end = { T(it, 15.sp, color = tones.text2) }) } },
         { Entry(say(A.DATA_FROM), end = { T(a.from, 15.sp, color = tones.text2) }) },
+        d.host?.let { { Entry(say(if (a.id.startsWith("COPILOT/")) A.TOKEN_GOES else A.KEY_GOES), end = { T(it, 15.sp, color = tones.text2) }) } },
         if (a.quotas.isEmpty()) null else ({ SwitchEntry(say(A.ACCOUNT_ALERT), d.alerts && d.alertsAllowed, onAlerts, if (d.alertsAllowed) null else say(A.ACCOUNT_ALERT_OFF), d.alertsAllowed) }),
         { SwitchEntry(say(W.ACCOUNT_SHOW_IN_OVERVIEW), d.shown, onShown) },
         if (a.keyed) ({ Entry(say(A.CHANGE_KEY), onClick = onKey, end = { Next() }) }) else null,

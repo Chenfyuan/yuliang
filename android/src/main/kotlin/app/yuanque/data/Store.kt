@@ -99,7 +99,10 @@ class Store(private val dir: File, private val vault: Vault) {
         /** 手机没有官方办法查的两家，和它们自己的用量页。网址见 support.claude.com/en/articles/9797557 和 developers.openai.com/cookbook/articles/sign-in-with-chatgpt。 */
         val OFFICIAL = mapOf(Provider.CLAUDE_CODE to "https://claude.ai/settings/usage", Provider.CODEX to "https://chatgpt.com/settings/usage")
 
-        /** 国内版和国际版账号不通的几家，要让用户自己选。 */
-        val REGIONAL = setOf(Provider.MINIMAX, Provider.MOONSHOT, Provider.SILICONFLOW)
+        /**
+         * 能选哪几版。国内版和国际版账号不通的，要让用户自己选；只有一个的不用选。
+         * 硅基流动国内版的余额接口 2026-08-14 停了（docs.siliconflow.cn/docs/release-notes/overview），国际版的说明里还在。
+         */
+        fun regions(p: Provider): List<Region> = when (p) { Provider.MINIMAX, Provider.MOONSHOT -> Region.entries; Provider.SILICONFLOW -> listOf(Region.GLOBAL); else -> listOf(Region.CHINA) }
     }
 }

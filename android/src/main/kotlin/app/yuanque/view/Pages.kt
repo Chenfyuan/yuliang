@@ -24,6 +24,8 @@ data class AccountDetail(
     val watch: Watch? = null,
     /** 查余额的账户最近 7 天花了多少。 */
     val spent: String? = null,
+    /** 手机自己查的账户，Key 只发给哪个网址。 */
+    val host: String? = null,
 )
 
 /** “盯到重置”按钮。 */
@@ -75,8 +77,8 @@ data class Service(
     val site: String = name,
     /** 要填的东西叫什么，和空着时写什么。 */
     val secret: String = "Key", val paste: String,
-    /** 存在哪、发给谁。 */
-    val stored: String,
+    /** Key 只发给谁，写出域名，和 [choices] 一一对应。 */
+    val hosts: List<String>,
 )
 
 /** 手机没有官方办法查的服务：说清为什么，给官方用量页的网址。 */

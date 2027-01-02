@@ -70,14 +70,15 @@ class Model(private val page: MainActivity, private val say: Wording) : Deeds {
 
     override suspend fun saveKey(service: String, account: String?, choice: Int, name: String, key: String): String? {
         val provider = Provider.valueOf(service)
-        val region = if (provider in Store.REGIONAL) Region.entries[choice] else Region.CHINA
+        val regions = Store.regions(provider)
+        val region = regions.getOrElse(choice) { regions.first() }
         val tier = if (provider == Provider.COPILOT) Tier.entries[choice] else null
         return when (val result = hub.saveKey(provider, region, tier, Tracked.clean(name), key, account?.let(::accountOf))) {
             KeyResult.Saved -> null
             KeyResult.Offline -> say[A.KEY_OFFLINE, "name" to say.name(provider)]
             KeyResult.NoVault -> say[A.LINK_VAULT]
             is KeyResult.Refused -> say[when (result.why) {
-                Trouble.BAD_KEY -> if (provider == Provider.COPILOT) A.KEY_COPILOT_BAD else if (provider in Store.REGIONAL) A.KEY_BAD else A.KEY_BAD_PLAIN
+                Trouble.BAD_KEY -> if (provider == Provider.COPILOT) A.KEY_COPILOT_BAD else if (regions.size > 1) A.KEY_BAD else A.KEY_BAD_PLAIN
                 Trouble.NO_PLAN -> A.KEY_PLAN
                 else -> A.KEY_FAILED
             }]

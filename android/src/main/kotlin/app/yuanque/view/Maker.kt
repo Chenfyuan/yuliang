@@ -295,7 +295,9 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
 
     // ---- 账户页 ----
 
-    fun detail(s: Snapshot, id: String, now: Instant): AccountDetail {
+    fun detail(s: Snapshot, id: String, now: Instant): AccountDetail = shape(s, id, now).copy(host = accountOf(id)?.let(s::keyed)?.let { Portal.host(it.tracked.provider, it.region) })
+
+    private fun shape(s: Snapshot, id: String, now: Instant): AccountDetail {
         val all = s.overview(now)
         val line = s.ledger.lines.firstOrNull { it.account.key == id } ?: return AccountDetail()
         val tool = all.tool(line.account)
@@ -429,25 +431,25 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
 
     fun services(s: Snapshot): List<Service> = Store.KEYED.map { p ->
         val added = s.settings.keys.count { it.tracked.provider == p }
-        val what = say[when (p) { Provider.COPILOT -> A.SERVICE_MONTH; Provider.MINIMAX -> A.SERVICE_PLAN; Provider.MOONSHOT -> A.SERVICE_API_BALANCE; else -> A.SERVICE_BALANCE }]
+        val what = say[when (p) { Provider.COPILOT -> A.SERVICE_MONTH; Provider.MINIMAX -> A.SERVICE_PLAN; Provider.MOONSHOT -> A.SERVICE_API_BALANCE; Provider.SILICONFLOW -> A.SERVICE_GLOBAL; else -> A.SERVICE_BALANCE }]
         val copilot = p == Provider.COPILOT
-        val regional = p in Store.REGIONAL
+        val regions = Store.regions(p)
         Service(
             p.name, say.name(p), if (added > 0) say[A.SERVICE_ADDED, "what" to what, "n" to added] else what, glyphOf(p), added,
             step = if (copilot) say[A.KEY_STEP_COPILOT] else say[if (p == Provider.MINIMAX) A.KEY_STEP_PLAN else A.KEY_STEP, "name" to say.name(p)],
             stepNote = say[when (p) { Provider.COPILOT -> A.KEY_STEP_COPILOT_NOTE; Provider.MINIMAX -> A.KEY_STEP_PLAN_NOTE; else -> A.KEY_STEP_NOTE }],
-            help = when (p) { Provider.COPILOT -> say[A.KEY_COPILOT_OWN]; Provider.MINIMAX -> say[W.ACCOUNT_KEY_MINIMAX]; Provider.MOONSHOT -> say[W.ACCOUNT_KEY_MOONSHOT]; Provider.OPENROUTER -> say[A.KEY_OPENROUTER]; else -> null },
-            choices = if (copilot) Tier.entries.map { it.label } else if (regional) Region.entries.map(say::region) else emptyList(),
-            choiceTitle = if (copilot) say[A.KEY_TIER] else if (regional) say[W.ACCOUNT_KEY_REGION] else "",
-            pages = (if (regional) Region.entries else listOf(Region.CHINA)).mapNotNull { Portal.page(p, it) },
+            help = when (p) { Provider.COPILOT -> say[A.KEY_COPILOT_OWN]; Provider.MINIMAX -> say[W.ACCOUNT_KEY_MINIMAX]; Provider.MOONSHOT -> say[W.ACCOUNT_KEY_MOONSHOT]; Provider.OPENROUTER -> say[A.KEY_OPENROUTER]; Provider.SILICONFLOW -> say[A.KEY_SILICONFLOW]; else -> null },
+            choices = if (copilot) Tier.entries.map { it.label } else if (regions.size > 1) regions.map(say::region) else emptyList(),
+            choiceTitle = if (copilot) say[A.KEY_TIER] else if (regions.size > 1) say[W.ACCOUNT_KEY_REGION] else "",
+            pages = regions.mapNotNull { Portal.page(p, it) },
             site = if (copilot) "GitHub" else say.name(p),
             secret = if (copilot) say[A.KEY_TOKEN] else "Key", paste = if (copilot) say[A.KEY_TOKEN_PASTE] else say[W.ACCOUNT_KEY_PASTE],
-            stored = if (copilot) say[A.KEY_TOKEN_STORED] else say[W.ACCOUNT_KEY_STORED],
+            hosts = regions.map { Portal.host(p, it) },
         )
     }
 
     /** 换 Key 时，原来选的是第几个。 */
-    fun choice(s: Snapshot, id: String): Int = accountOf(id)?.let(s::keyed)?.let { k -> k.tier?.ordinal ?: if (k.tracked.provider in Store.REGIONAL) k.region.ordinal else 0 } ?: 0
+    fun choice(s: Snapshot, id: String): Int = accountOf(id)?.let(s::keyed)?.let { k -> (k.tier?.ordinal ?: Store.regions(k.tracked.provider).indexOf(k.region)).coerceAtLeast(0) } ?: 0
 
     /** Claude Code 和 Codex：手机不能直接查，去官方用量页看。 */
     fun official(): List<Official> = Store.OFFICIAL.map { (p, page) -> Official(p.name, say.name(p), glyphOf(p), say[if (p == Provider.CODEX) A.OFFICIAL_CODEX else A.OFFICIAL_CLAUDE], page) }

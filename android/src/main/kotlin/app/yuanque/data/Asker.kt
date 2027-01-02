@@ -88,6 +88,20 @@ class Asker(http: HttpClient) {
 
 /** 各家新建 Key 的网页，都是官方文档里给的地址。 */
 object Portal {
+    /** Key 发给谁。和真正去问的地址对不对得上，测试里会查。 */
+    fun host(provider: Provider, region: Region): String {
+        val china = region == Region.CHINA
+        return when (provider) {
+            Provider.COPILOT -> "api.github.com"
+            Provider.MINIMAX -> if (china) "api.minimax.cn" else "api.minimax.io"
+            Provider.MOONSHOT -> if (china) "api.moonshot.cn" else "api.moonshot.ai"
+            Provider.SILICONFLOW -> if (china) "api.siliconflow.cn" else "api.siliconflow.com"
+            Provider.OPENROUTER -> "openrouter.ai"
+            Provider.DEEPSEEK -> "api.deepseek.com"
+            else -> error("$provider 不用 Key")
+        }
+    }
+
     fun page(provider: Provider, region: Region): String? {
         val china = region == Region.CHINA
         return when (provider) {

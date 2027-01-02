@@ -170,5 +170,9 @@
   "direct.on": {"zh": "正在从“{computer}”接收", "en": "Coming from “{computer}”"},
   "key.token": {"zh": "只读令牌", "en": "Read-only token"},
   "key.token.paste": {"zh": "粘贴令牌", "en": "Paste the token"},
-  "key.token.stored": {"zh": "令牌加密后存在这台手机里，只发给 GitHub。", "en": "The token is encrypted on this phone and only sent to GitHub."}
+  "key.only": {"zh": "加密后存在这台手机里，只发给 {host}。", "en": "Encrypted on this phone and only sent to {host}."},
+  "key.goes": {"zh": "Key 只发给", "en": "Key only goes to"},
+  "token.goes": {"zh": "令牌只发给", "en": "Token only goes to"},
+  "service.global": {"zh": "国际版余额", "en": "International balance"},
+  "key.siliconflow": {"zh": "只支持国际版（siliconflow.com）。国内版的余额接口，官方在 2026 年 8 月 14 日停了，还没有新的。", "en": "Only for siliconflow.com accounts. The China site shut down its balance API on August 14, 2026, and hasn't replaced it yet."}
 }

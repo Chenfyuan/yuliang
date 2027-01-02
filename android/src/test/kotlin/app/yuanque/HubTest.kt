@@ -5,6 +5,7 @@ import app.yuanque.data.Fault
 import app.yuanque.data.Hub
 import app.yuanque.data.KeyResult
 import app.yuanque.data.Phone
+import app.yuanque.data.Portal
 import app.yuanque.data.Snapshot
 import app.yuanque.data.Store
 import app.yuanque.data.Vault
@@ -330,6 +331,19 @@ class HubTest {
         hub.removeKey(Account(Provider.COPILOT))
         assertTrue(hub.state.value!!.fresh)
         dir.walk().filter { it.isFile }.forEach { f -> assertTrue(f.name, "github_pat" !in f.readText()) }
+    }
+
+    /** 界面上写的“只发给谁”，要和真的发出去的地址一模一样。 */
+    @Test fun whereKeysGo(): Unit = runBlocking {
+        val hub = hub()
+        github = { 200 to """{"login":"some-one"}""" }
+        keys = { 401 to "" }
+        for (p in Store.KEYED) for (region in Store.regions(p)) {
+            requests.clear()
+            hub.saveKey(p, region, null, null, "k")
+            assertEquals("$p $region", setOf(Portal.host(p, region)), requests.map { it.url.host }.toSet())
+            assertTrue(requests.all { it.url.isHttps })
+        }
     }
 
     /** 余额每天少一点：手机自己记花了多少，充值不算，第二天就能说还能用多久。 */

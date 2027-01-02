@@ -112,7 +112,10 @@ class MakerTest {
         val head = zh.board(Fakes.onlyMoney, Fakes.now).head
         assertEquals(Triple("OpenRouter", "余额 $3.10", "再用一天，就能算出还能用多久。"), Triple(head.first, head.second, head.detail))
         // 每一家都要有打开网页的按钮
-        assertTrue(zh.services(Fakes.fresh).all { s -> s.pages.isNotEmpty() && s.pages.all { it.startsWith("https://") } })
+        assertTrue(zh.services(Fakes.fresh).all { s -> s.pages.size == s.hosts.size && s.pages.isNotEmpty() && s.pages.all { it.startsWith("https://") } && (s.hosts.size == 1 || s.hosts.size == s.choices.size) })
+        assertEquals("api.deepseek.com", zh.detail(Fakes.solo, "DEEPSEEK/", Fakes.now).host)
+        // 硅基流动国内版的余额接口停了，不让人白填
+        assertEquals(listOf("api.siliconflow.com") to emptyList<String>(), zh.services(Fakes.fresh).single { it.id == "SILICONFLOW" }.let { it.hosts to it.choices })
     }
 
     /** 英文界面里不能漏出一个汉字。用户自己起的名字除外。 */
