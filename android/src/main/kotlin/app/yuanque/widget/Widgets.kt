@@ -217,7 +217,11 @@ private fun Glimpse.face(a: AccountView): Face {
 
 /** 圆环，中间是服务的图标。只有余额的没有圆环，是一块圆的底色。 */
 @Composable
-private fun Round(a: AccountView, size: Int, stroke: Float, p: Paint) = Ring(a.main?.left, size, stroke, p, p.of(a.mood, a.faded)) { Glyph(a.glyph, (size * .42f).toInt(), if (a.faded || a.dead) p.text3 else p.text) }
+private fun Round(a: AccountView, size: Int, stroke: Float, p: Paint) {
+    val dim = a.faded || a.dead
+    val inside: @Composable () -> Unit = { Glyph(a.glyph, (size * .42f).toInt(), if (dim) p.text3 else p.text) }
+    if (a.money != null && a.main == null) Disc(size, if (dim || a.mood != Mood.OK) p.track else p.calm, inside) else Ring(a.main?.left, size, stroke, p, p.of(a.mood, a.faded), inside)
+}
 
 /** 几点读的，最小的一行字。 */
 @Composable
@@ -354,9 +358,9 @@ private fun Cell(g: Glimpse, a: AccountView, width: Float, height: Float, modifi
     }
 }
 
-/** 最上面那张大卡片：首页那句话，说的是谁就带上谁的圆环。[lane] 是下面再画它接下来 6 小时。 */
+/** 最上面那张大卡片：首页那句话，说的是谁就带上谁的圆环。[lane] 是下面再画它接下来 6 小时，[roomy] 是多放得下一行小字。 */
 @Composable
-private fun Star(g: Glimpse, width: Float, lane: Boolean, modifier: GlanceModifier) {
+private fun Star(g: Glimpse, width: Float, lane: Boolean, roomy: Boolean, modifier: GlanceModifier) {
     val p = paint(g.wall)
     val about = g.board.star
     val q = about?.main
@@ -384,7 +388,7 @@ private fun Star(g: Glimpse, width: Float, lane: Boolean, modifier: GlanceModifi
             val title = g.board.head.rough
             Say(title, fit(title, 20, across, 15), p.text, FontWeight.Medium)
             val two = wide(g.board.head.detail, 12) > across
-            if (two) { Say(g.board.head.detail, 12, p.text2, lines = 2); if (lane) Read(g.board.read, p) } else Top(g.board.head.detail, 12, p.text2, across, g.board.read, p)
+            if (two) { Say(g.board.head.detail, 12, p.text2, lines = 2); if (roomy) Read(g.board.read, p) } else Top(g.board.head.detail, 12, p.text2, across, g.board.read, p)
         }
     }
 }
@@ -405,11 +409,12 @@ internal fun Cards(g: Glimpse) {
     // 一张小卡片至少 62 高，大卡片 84；Glance 一列最多放 10 样，所以小卡片最多 4 排
     val rows = ((height - 84) / (62 + CRACK)).toInt().coerceIn(0, 4).coerceAtMost(need)
     val spare = height - 84 - rows * (62 + CRACK)
-    val lane = spare >= 34 && g.board.star?.main != null
+    // 下面没有别的卡片时，大卡片有多高占多高
+    val lane = g.board.star?.main != null && (if (rows == 0) height >= 100 else spare >= 34)
     val head = if (lane) 118 else if (spare >= 16) 92 else 84
     Frame(paint(g.wall).page) {
         Column(GlanceModifier.fillMaxSize().padding(EDGE.dp)) {
-            Star(g, width, lane || spare >= 16, if (rows == 0) GlanceModifier.fillMaxWidth().defaultWeight() else GlanceModifier.fillMaxWidth().height(head.dp))
+            Star(g, width, lane, lane || spare >= 16, if (rows == 0) GlanceModifier.fillMaxWidth().defaultWeight() else GlanceModifier.fillMaxWidth().height(head.dp))
             val each = if (rows == 0) 0f else (height - head) / rows - CRACK
             val shown = pressing(rest, rows * columns)
             repeat(rows) { r ->

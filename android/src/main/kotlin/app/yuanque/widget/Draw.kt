@@ -93,6 +93,16 @@ internal fun Ring(left: Int?, size: Int, stroke: Float, p: Paint, color: ColorPr
     }
 }
 
+/** 一块圆的底色，中间放图标。只有余额的账户用它，和首页一样。 */
+@Composable
+internal fun Disc(size: Int, color: ColorProvider, inside: @Composable () -> Unit) {
+    val density = LocalContext.current.resources.displayMetrics.density
+    Box(GlanceModifier.size(size.dp), Alignment.Center) {
+        Image(draw(size, size, density) { c, pen -> pen.style = Pen.Style.FILL; c.drawCircle(size / 2f, size / 2f, size / 2f, pen) }, null, GlanceModifier.size(size.dp), colorFilter = ColorFilter.tint(color))
+        inside()
+    }
+}
+
 /** 时间线上面的钟点，居中对着竖线；和前一个挨太近的不写。 */
 @Composable
 internal fun Hours(now: String, ticks: List<Mark>, width: Int, p: Paint) {
