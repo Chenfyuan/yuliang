@@ -14,8 +14,6 @@ import app.yuliang.model.Book
 import app.yuliang.model.Provider
 import app.yuliang.model.Tracked
 import app.yuliang.model.Trouble
-import app.yuliang.net.BalanceApi
-import app.yuliang.net.yuliangHttp
 import app.yuliang.parse.Region
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
@@ -51,11 +49,12 @@ interface Phone {
  */
 class Hub(private val store: Store, http: HttpClient, private val phone: Phone, private val clock: () -> Instant = { Clock.System.now() }) {
     private val client = EndClient(http, phone::allows)
-    private val balances = BalanceApi(yuliangHttp(http))
+    private val asker = Asker(http)
     private val lock = Mutex()
     private val asking = Mutex()
     private var settings = Settings()
     private val books = LinkedHashMap<String, Book>()
+    private var purse = Purse()
     private var sampling = false
     private val flow = MutableStateFlow<Snapshot?>(null)
 
@@ -74,7 +73,7 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
                 if (flow.value == null) load()
                 block()
                 val now = clock()
-                val real = Snapshot.of(settings, books, !phone.online)
+                val real = Snapshot.of(settings, books, !phone.online, purse)
                 val alerts = if (sampling) emptyList() else evaluate(real, now, silent)
                 store.save(settings)
                 val shown = if (sampling) Snapshot.sample(settings, now) else real.with(settings)
@@ -88,6 +87,7 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
 
     private fun load() {
         settings = store.settings()
+        purse = store.purse()
         (settings.ends.map { it.id } + Snapshot.PHONE).forEach { books[it] = Book(store.book(it)) }
     }
 
@@ -152,7 +152,7 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
     private suspend fun ask(key: KeyAccount): () -> Unit {
         val now = clock()
         val answer = store.key(key.tracked.id)?.let { secret ->
-            try { balances.ask(key.tracked.provider, secret, now, key.region) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            try { asker.ask(key.tracked.provider, secret, now, key.region, key.tier) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
         }
         return {
             val book = books.getValue(Snapshot.PHONE)
@@ -161,7 +161,11 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
             settings = settings.copy(keys = settings.keys.map { if (it.tracked.id == key.tracked.id) it.copy(askedAt = now, failures = if (answer == null || answer.trouble != null) it.failures + 1 else 0) else it })
             settings.keys.firstOrNull { it.tracked.id == key.tracked.id }?.let { kept ->
                 book.put(kept.tracked.copy(trouble = trouble))
-                if (answer != null) book.record(key.tracked.id, answer.readings)
+                if (answer != null) {
+                    val before = book.data.readings.filter { it.account == key.tracked.id }.map { it.of(key.tracked.provider) }
+                    purse.note(key.tracked.id, before, answer.readings).let { if (it !== purse) { purse = it; store.save(it) } }
+                    book.record(key.tracked.id, answer.readings)
+                }
                 book.prune(now)
                 store.save(Snapshot.PHONE, book.data)
             }
@@ -206,17 +210,17 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
     // ---- 手机自己拿 Key 查的 ----
 
     /** 存 Key 之前先查一次。返回查到的原因，成了就是 null；[Trouble.FAILED] 之外的都要用户改。 */
-    suspend fun saveKey(provider: Provider, region: Region, name: String?, key: String, replacing: Account? = null): KeyResult {
+    suspend fun saveKey(provider: Provider, region: Region, tier: Tier?, name: String?, key: String, replacing: Account? = null): KeyResult {
         val now = clock()
         try { withContext(Dispatchers.IO) { store.check() } } catch (_: FaultException) { return KeyResult.NoVault }
-        val answer = withContext(Dispatchers.IO) { try { balances.ask(provider, key, now, region) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } } ?: return KeyResult.Offline
+        val answer = withContext(Dispatchers.IO) { try { asker.ask(provider, key, now, region, tier) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } } ?: return KeyResult.Offline
         answer.trouble?.let { return KeyResult.Refused(it) }
         change(silent = true) {
             sampling = false
             val old = settings.keys.firstOrNull { it.tracked.account == replacing }
-            val tracked = old?.tracked ?: Tracked(Tracked.newId(), provider, name)
+            val tracked = (old?.tracked ?: Tracked(Tracked.newId(), provider, name)).copy(plan = tier?.label ?: old?.tracked?.plan, trouble = null)
             store.saveKey(tracked.id, key)
-            val account = KeyAccount(tracked, region, now)
+            val account = KeyAccount(tracked, region, tier, now)
             settings = settings.copy(keys = if (old == null) settings.keys + account else settings.keys.map { if (it.tracked.id == tracked.id) account else it })
             val book = books.getOrPut(Snapshot.PHONE) { Book() }
             book.put(tracked)
@@ -229,7 +233,8 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
     suspend fun removeKey(account: Account): Snapshot = change {
         val gone = settings.keys.filter { it.tracked.account == account }.map { it.tracked.id }
         settings = settings.copy(keys = settings.keys.filter { it.tracked.id !in gone })
-        gone.forEach { store.dropKey(it); books[Snapshot.PHONE]?.remove(it) }
+        gone.forEach { store.dropKey(it); books[Snapshot.PHONE]?.remove(it); purse = purse.without(it) }
+        store.save(purse)
         books[Snapshot.PHONE]?.let { store.save(Snapshot.PHONE, it.data) }
     }
 }

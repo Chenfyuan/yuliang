@@ -7,6 +7,7 @@ import app.yuanque.data.Fault
 import app.yuanque.data.KeyResult
 import app.yuanque.data.Lan
 import app.yuanque.data.Store
+import app.yuanque.data.Tier
 import app.yuanque.data.Watching
 import app.yuanque.data.accountOf
 import app.yuanque.data.key
@@ -59,7 +60,8 @@ class Model(private val page: MainActivity, private val say: Wording) : Deeds {
     }
 
     override fun unblock() = page.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, page.packageName))
-    override fun about() { runCatching { page.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SOURCE))) } }
+    override fun about() = open(SOURCE)
+    override fun open(page: String) { runCatching { this.page.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page))) } }
 
     override fun check(address: String): String? = YuliangApi.check(address)?.let(say::addressProblem)
     override suspend fun connect(link: PairLink): String? = hub.connect(link)?.let {
@@ -67,14 +69,16 @@ class Model(private val page: MainActivity, private val say: Wording) : Deeds {
         if (it == Fault.UNREACHABLE && link.at.any(Lan::near)) say[A.LINK_CHECKS] else app.maker().fault(it, link.name ?: say[A.LINK_THIS_COMPUTER])
     }
 
-    override suspend fun saveKey(service: String, account: String?, region: Int, name: String, key: String): String? {
+    override suspend fun saveKey(service: String, account: String?, choice: Int, name: String, key: String): String? {
         val provider = Provider.valueOf(service)
-        return when (val result = hub.saveKey(provider, Region.entries[region], Tracked.clean(name), key, account?.let(::accountOf))) {
+        val region = if (provider in Store.REGIONAL) Region.entries[choice] else Region.CHINA
+        val tier = if (provider == Provider.COPILOT) Tier.entries[choice] else null
+        return when (val result = hub.saveKey(provider, region, tier, Tracked.clean(name), key, account?.let(::accountOf))) {
             KeyResult.Saved -> null
             KeyResult.Offline -> say[A.KEY_OFFLINE, "name" to say.name(provider)]
             KeyResult.NoVault -> say[A.LINK_VAULT]
             is KeyResult.Refused -> say[when (result.why) {
-                Trouble.BAD_KEY -> if (provider in Store.REGIONAL) A.KEY_BAD else A.KEY_BAD_PLAIN
+                Trouble.BAD_KEY -> if (provider == Provider.COPILOT) A.KEY_COPILOT_BAD else if (provider in Store.REGIONAL) A.KEY_BAD else A.KEY_BAD_PLAIN
                 Trouble.NO_PLAN -> A.KEY_PLAN
                 else -> A.KEY_FAILED
             }]

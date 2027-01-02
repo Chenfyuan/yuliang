@@ -2,8 +2,10 @@ package app.yuanque
 
 import app.yuanque.data.End
 import app.yuanque.data.KeyAccount
+import app.yuanque.data.Purse
 import app.yuanque.data.Settings
 import app.yuanque.data.Snapshot
+import app.yuanque.data.Tier
 import app.yuanque.data.Watching
 import app.yuliang.model.Book
 import app.yuliang.model.Provider
@@ -17,6 +19,7 @@ import app.yuliang.model.WindowKind
 import app.yuliang.net.DeviceInfo
 import kotlinx.datetime.TimeZone
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -73,6 +76,24 @@ object Fakes {
     val offline = shot(listOf(claude, codex, kiro), old = 3.hours + 2.minutes, server = false)
     val out = shot(listOf(Draft(Provider.CLAUDE_CODE, plan = "Max", readings = claude.readings.filter { it.observedAt < now - 12.minutes } + one(Provider.CLAUDE_CODE, WindowKind.FIVE_HOUR, 100.0, 85.minutes, Duration.ZERO)), codex, kiro))
     val money = shot(emptyList(), keys = listOf(Provider.OPENROUTER, Provider.DEEPSEEK, Provider.MOONSHOT))
+
+    /** 只有手机、没有电脑：Copilot 和 MiniMax 有窗口，两个余额用了一个星期，花得一快一慢。 */
+    val solo: Snapshot = run {
+        val book = Book()
+        fun add(p: Provider, plan: String? = null, readings: List<Reading>) = Tracked("solo$p", p, plan = plan).also { book.put(it); book.record(it.id, readings) }
+        fun money(p: Provider, unit: String, vararg points: Pair<Int, Double>) = points.map { (h, left) -> Reading(p, WindowKind.BALANCE, now - h.hours - 1.minutes, Source.OFFICIAL_API, balance = left, unit = unit) }
+        val mine = listOf(
+            KeyAccount(add(Provider.COPILOT, "Pro", listOf(one(Provider.COPILOT, WindowKind.MONTH, 0.0, 30.days).copy(usedPercent = null, used = 412.0, limit = 1500.0, unit = "credits"))), tier = Tier.PRO),
+            KeyAccount(add(Provider.MINIMAX, readings = listOf(8.0 to 150, 21.0 to 110, 34.0 to 60, 52.0 to 25, 61.0 to 1).map { (used, ago) -> one(Provider.MINIMAX, WindowKind.FIVE_HOUR, used, 130.minutes, ago.minutes) } + one(Provider.MINIMAX, WindowKind.WEEK, 32.0, 90.hours))),
+            KeyAccount(add(Provider.DEEPSEEK, readings = money(Provider.DEEPSEEK, "CNY", 168 to 51.2, 140 to 48.9, 120 to 47.0, 96 to 44.1, 70 to 42.6, 48 to 40.2, 24 to 38.5, 5 to 37.4, 0 to 36.8))),
+            KeyAccount(add(Provider.OPENROUTER, readings = money(Provider.OPENROUTER, "USD", 150 to 30.0, 100 to 24.1, 52 to 11.0, 20 to 5.2, 0 to 3.1))),
+        )
+        val zone = Fakes.zone
+        val purse = mine.fold(Purse()) { purse, k -> book.data.readings.filter { it.account == k.tracked.id && it.balance != null }.map { it.of(k.tracked.provider) }.sortedBy { it.observedAt }.zipWithNext().fold(purse) { p, (a, b) -> p.note(k.tracked.id, listOf(a), listOf(b), zone) } }
+        Snapshot.of(Settings(keys = mine), mapOf(Snapshot.PHONE to book), purse = purse)
+    }
+    /** 只加了查余额的，还没记够一天。 */
+    val onlyMoney: Snapshot = Snapshot.of(Settings(keys = solo.settings.keys.filter { !it.tracked.provider.metered }), mapOf(Snapshot.PHONE to Book(app.yuliang.model.BookData(solo.settings.keys.map { it.tracked }.filter { !it.provider.metered }, listOf(Provider.DEEPSEEK to 36.8, Provider.OPENROUTER to 3.1).map { (p, left) -> app.yuliang.model.TrackedReading("solo$p", WindowKind.BALANCE, now - 1.minutes, Source.OFFICIAL_API, balance = left, unit = if (p == Provider.DEEPSEEK) "CNY" else "USD") }))))
 
     val many = shot(listOf(
         claude,

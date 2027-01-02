@@ -7,6 +7,7 @@ import app.yuliang.model.Ledger
 import app.yuliang.model.Line
 import app.yuliang.model.Provider
 import app.yuliang.model.SampleData
+import kotlinx.datetime.LocalDate
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
@@ -22,6 +23,7 @@ class Snapshot(
     val sample: Boolean = false,
     /** 手机自己没有网。 */
     val offline: Boolean = false,
+    private val purse: Purse = Purse(),
 ) {
     /** 什么都还没连过。 */
     val fresh: Boolean get() = !sample && settings.ends.isEmpty() && settings.keys.isEmpty()
@@ -36,9 +38,12 @@ class Snapshot(
         feeds.values.flatten().forEach { f -> f.computer?.let { seen(it, f.readAt) } }
     }
 
-    internal fun with(settings: Settings) = Snapshot(settings, ledger, feeds, sample, offline)
+    internal fun with(settings: Settings) = Snapshot(settings, ledger, feeds, sample, offline, purse)
 
     fun aliveAt(computer: String): Instant? = alive[computer]
+
+    /** 手机记下来的每天花了多少。[unit] 是币种。 */
+    fun spent(account: Account, unit: String?): Map<LocalDate, Double> = keyed(account)?.let { purse.of(it.tracked.id, unit) }.orEmpty()
 
     fun keyed(account: Account): KeyAccount? = settings.keys.firstOrNull { it.tracked.account == account }
 
@@ -65,7 +70,7 @@ class Snapshot(
         const val PHONE = "phone"
 
         /** [books] 每个端一本，手机自己查的那本叫 [PHONE]。 */
-        fun of(settings: Settings, books: Map<String, Book>, offline: Boolean = false): Snapshot {
+        fun of(settings: Settings, books: Map<String, Book>, offline: Boolean = false, purse: Purse = Purse()): Snapshot {
             val feeds = HashMap<Account, MutableList<Feed>>()
             val mine = settings.keys.mapTo(HashSet()) { it.tracked.id }
             books.forEach { (id, book) ->
@@ -74,7 +79,7 @@ class Snapshot(
                 val last = data.readings.groupBy { it.account }.mapValues { (_, some) -> some.maxOf { it.observedAt } }
                 data.accounts.forEach { t -> feeds.getOrPut(t.account) { mutableListOf() } += Feed(t.id, if (t.id in mine) null else t.from ?: end?.name.orEmpty(), last[t.id]) }
             }
-            return Snapshot(settings, Ledger.of(books.values.toList()), feeds, offline = offline)
+            return Snapshot(settings, Ledger.of(books.values.toList()), feeds, offline = offline, purse = purse)
         }
 
         fun sample(settings: Settings, now: Instant): Snapshot {

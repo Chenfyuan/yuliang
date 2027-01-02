@@ -22,6 +22,8 @@ data class AccountDetail(
     val alertsAllowed: Boolean = true,
     /** 能不能盯到重置：快用完或者已经用完，而且知道几点重置。 */
     val watch: Watch? = null,
+    /** 查余额的账户最近 7 天花了多少。 */
+    val spent: String? = null,
 )
 
 /** “盯到重置”按钮。 */
@@ -50,14 +52,25 @@ data class UsageView(
     val ranOutNote: String? = null,
     val busiest: String? = null,
     val busiestNote: String? = null,
+    /** 这段时间每个查余额的账户花了多少。 */
+    val spent: List<Pair<String, String>> = emptyList(),
+    val spentNote: String? = null,
+    /** 没有额度窗口的账户不说用完过几次。 */
+    val metered: Boolean = true,
 )
 
-/** “添加账户”里能填 Key 直接查的服务。 */
+/** “添加账户”里手机能直接查的服务。 */
 @Immutable
 data class Service(
-    val id: String, val name: String, val note: String, @DrawableRes val glyph: Int, val added: Int, val help: String,
-    /** 分国内版和国际版，要让用户自己选。空的就是不分。 */
-    val regions: List<String> = emptyList(),
+    val id: String, val name: String, val note: String, @DrawableRes val glyph: Int, val added: Int,
+    /** 第一步：去哪里新建 Key，和要注意什么。 */
+    val step: String, val stepNote: String,
+    /** 填错了最常见的原因写在下面。 */
+    val help: String? = null,
+    /** 要用户自己选的：国内版还是国际版，或者是哪一档套餐。空的就是不用选。 */
+    val choices: List<String> = emptyList(), val choiceTitle: String = "",
+    /** 新建 Key 的网页，和 [choices] 一一对应；不用选的只有一个。 */
+    val pages: List<String> = emptyList(),
 )
 
 /** 连着的一台电脑或者后端。 */

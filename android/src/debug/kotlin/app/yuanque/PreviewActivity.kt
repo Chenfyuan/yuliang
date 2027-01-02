@@ -15,6 +15,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import app.yuanque.data.Snapshot
 import app.yuanque.ui.Add
+import app.yuanque.ui.Bring
 import app.yuanque.ui.Deeds
 import app.yuanque.ui.Endpoint
 import app.yuanque.ui.FillKey
@@ -62,7 +63,7 @@ class PreviewActivity : ComponentActivity() {
 }
 
 object Previews {
-    val names = listOf("home", "account", "usage", "add", "settings", "first", "switched", "offline", "out", "many", "money", "balance", "manual", "link", "key", "endpoint")
+    val names = listOf("home", "account", "usage", "add", "settings", "first", "bring", "copilot", "solo", "soloUsage", "soloMoney", "onlyMoney", "switched", "offline", "out", "many", "money", "balance", "manual", "link", "key", "endpoint")
 
     /** 页面名换成：看哪份数据、停在哪个标签、走到哪一页。 */
     fun of(page: String): Triple<Snapshot, Int, List<NavKey>> {
@@ -81,6 +82,12 @@ object Previews {
             "link" -> at(Linking("K7QMR2XW9D", "书房电脑", listOf("http://192.168.1.5:8787", "http://DESKTOP-ABC.local:8787"), true))
             "key" -> at(FillKey("MINIMAX"))
             "key2" -> at(FillKey("DEEPSEEK"))
+            "copilot" -> Triple(Fakes.fresh, 0, listOf(FillKey("COPILOT")))
+            "bring" -> Triple(Fakes.fresh, 0, listOf(Bring))
+            "solo" -> Triple(Fakes.solo, 0, emptyList())
+            "soloUsage" -> Triple(Fakes.solo, 1, emptyList())
+            "soloMoney" -> Triple(Fakes.solo, 0, listOf(OneAccount("OPENROUTER/")))
+            "onlyMoney" -> Triple(Fakes.onlyMoney, 0, emptyList())
             "endpoint" -> at(Endpoint("server"))
             "first" -> Triple(Fakes.fresh, 0, emptyList())
             "example" -> Triple(Fakes.example, 0, emptyList())

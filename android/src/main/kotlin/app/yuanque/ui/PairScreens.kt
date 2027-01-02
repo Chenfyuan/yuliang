@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -185,41 +186,61 @@ fun ManualPage(insets: PaddingValues, check: (String) -> String?, onLink: (PairL
     }, wide = true, enabled = address.isNotBlank() && code.isNotBlank())
 }
 
-/** 填 Key。先查一次，查得到才存。[used] 是同一家已经有的名字。 */
+/** 填 Key，分两步：去它的网页拿，回来粘贴。先查一次，查得到才存。[used] 是同一家已经有的名字，[picked] 是换 Key 时原来选的。 */
 @Composable
-fun KeyPage(s: Service, named: Boolean, used: List<String>, insets: PaddingValues, onSave: suspend (region: Int, name: String, key: String) -> String?, onDone: () -> Unit) = Page(insets) {
-    var region by rememberSaveable { mutableIntStateOf(0) }
+fun KeyPage(s: Service, named: Boolean, used: List<String>, picked: Int, insets: PaddingValues, onOpen: (String) -> Unit, onSave: suspend (choice: Int, name: String, key: String) -> String?, onDone: () -> Unit) = Page(insets) {
+    var choice by rememberSaveable { mutableIntStateOf(picked) }
     var name by rememberSaveable { mutableStateOf("") }
     // 不存进页面状态：Key 只在内存里留到存好为止
     var key by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboard.current
     val long = say(W.ACCOUNT_NAME_TOO_LONG)
     val taken = say(W.ACCOUNT_NAME_TAKEN, "name" to name.trim())
-    T(s.help, 15.sp, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 18.dp), tones.text2, line = 1.5f)
-    if (s.regions.isNotEmpty()) {
-        T(say(W.ACCOUNT_KEY_REGION), 14.sp, Modifier.padding(start = 16.dp, bottom = 6.dp), tones.accent, 600)
-        Segments(s.regions, region) { region = it; problem = null }
+    val nothing = say(A.KEY_PASTE_EMPTY)
+    val unnamed = say(W.ACCOUNT_NAME_NEEDED)
+    fun save() {
+        problem = if (named && name.isBlank()) unnamed else if (named && name.trim().length > 12) long else if (named && name.trim() in used) taken else null
+        if (problem != null) return
+        busy = true
+        scope.launch { problem = onSave(choice, name.trim(), key.trim()); busy = false; if (problem == null) onDone() }
+    }
+    if (s.choices.isNotEmpty()) {
+        T(s.choiceTitle, 14.sp, Modifier.padding(start = 16.dp, bottom = 8.dp), tones.accent, 600)
+        Segments(s.choices, choice) { choice = it; problem = null }
         Spacer(Modifier.height(18.dp))
     }
-    Field("Key", key, { key = it; problem = null }, say(W.ACCOUNT_KEY_PASTE), KeyboardType.Password, secret = true)
     if (named) {
-        Spacer(Modifier.height(14.dp))
         Field(say(W.ACCOUNT_NAME), name, { name = it; problem = null }, say(W.ACCOUNT_NAME_EXAMPLE))
         GroupNote(say(W.ACCOUNT_NAME_NEEDED))
+        Spacer(Modifier.height(18.dp))
     }
-    if (problem != null) T(problem!!, 14.sp, Modifier.padding(start = 16.dp, top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, tones.critical)
-    Spacer(Modifier.height(24.dp))
-    Act(say(if (busy) A.KEY_CHECKING else A.KEY_CHECK), {
-        problem = if (named && name.trim().length > 12) long else if (named && name.trim() in used) taken else null
-        if (problem == null) {
-            busy = true
-            scope.launch { problem = onSave(region, name.trim(), key.trim()); busy = false; if (problem == null) onDone() }
+    val page = s.pages.getOrNull(choice) ?: s.pages.firstOrNull()
+    Group(listOf<@Composable () -> Unit>(
+        { Entry(s.step, s.stepNote, lead = { Number(1) }) },
+        { Entry(say(A.KEY_BACK), lead = { Number(2) }) },
+    ))
+    Spacer(Modifier.height(16.dp))
+    if (page != null) Act(say(A.KEY_OPEN, "name" to s.name), { onOpen(page) }, main = key.isEmpty() && problem == null && !busy, wide = true)
+    Spacer(Modifier.height(18.dp))
+    Field("Key", key, { key = it; problem = null }, say(W.ACCOUNT_KEY_PASTE), KeyboardType.Password, secret = true)
+    if (problem != null) T(problem!!, 14.sp, Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, tones.critical)
+    Spacer(Modifier.height(16.dp))
+    Act(say(if (busy) A.KEY_CHECKING else if (key.isBlank()) A.KEY_PASTE_CHECK else A.KEY_CHECK), {
+        // 只在用户点了“粘贴”时才看剪贴板
+        if (key.isNotBlank()) save() else scope.launch {
+            val text = clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
+            if (text.isEmpty()) problem = nothing else { key = text; save() }
         }
-    }, wide = true, enabled = !busy && key.isNotBlank() && (!named || name.isNotBlank()))
+    }, main = key.isNotEmpty() || problem != null || busy, wide = true, enabled = !busy)
+    s.help?.let { GroupNote(it) }
     GroupNote(say(W.ACCOUNT_KEY_STORED))
 }
+
+@Composable
+private fun Number(n: Int) = tones.let { t -> Box(Modifier.size(34.dp).clipCircle(t.tonal), Alignment.Center) { T("$n", 16.sp, color = t.onTonal, weight = 600) } }
 
 @Composable
 fun EndpointPage(e: EndpointView, insets: PaddingValues, onRefresh: () -> Unit, onRescan: () -> Unit, onDrop: () -> Unit) = Page(insets) {

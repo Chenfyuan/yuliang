@@ -56,6 +56,11 @@ data class AccountView(
     /** 最先卡住你的排在最前面。 */
     val quotas: List<QuotaView> = emptyList(),
     val money: String? = null,
+    /** 余额下面的短句：约 12 天。记得不够久、没怎么花的是空的。 */
+    val moneyFate: String? = null,
+    /** 账户页和概览里的全句：照最近 7 天的花法，还能用约 12 天。 */
+    val moneyStory: String = "",
+    val moneyMood: Mood = Mood.OK,
     /** 名字下面那行：每周剩 61%、余额、13:36 读到的。 */
     val note: String = "",
     /** 数字旧了或者问不到，整行变淡。 */

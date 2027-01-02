@@ -81,7 +81,10 @@ fun AccountRow(a: AccountView, onClick: () -> Unit) {
         lead = { Gauge(q?.left, q?.mood ?: Mood.OK, a.glyph, faded = a.faded) },
         onClick = onClick, clickLabel = say(A.OPEN_ACCOUNT, "name" to a.title), below = Alignment.End,
     ) {
-        if (a.money != null) T(a.money, 20.sp, color = if (a.faded) tones.text2 else tones.text, weight = 600, maxLines = 1)
+        if (a.money != null) Column(horizontalAlignment = Alignment.End) {
+            T(a.money, 20.sp, color = if (a.faded) tones.text2 else tones.text, weight = 600, maxLines = 1)
+            if (a.moneyFate != null) T(a.moneyFate, 13.sp, color = if (a.moneyMood == Mood.OK) tones.text2 else a.moneyMood.color(), maxLines = 1)
+        }
         else if (q != null) Column(horizontalAlignment = Alignment.End) {
             val calm = q.mood == Mood.OK || a.faded
             T(q.percent, 22.sp, color = if (a.faded) tones.text2 else tones.text, weight = 600, line = 1.2f, maxLines = 1)
@@ -119,7 +122,8 @@ fun AccountPage(
             Gauge(null, Mood.OK, a.glyph, 92.dp, 6.dp, a.faded)
             Column(Modifier.padding(start = 22.dp)) {
                 T(say(A.SERVICE_BALANCE), 15.sp, color = tones.text2)
-                T(a.money, 40.sp, weight = 600, line = 1.15f)
+                T(a.money, 40.sp, color = if (a.faded) tones.text2 else tones.text, weight = 600, line = 1.15f)
+                if (a.moneyStory.isNotEmpty()) T(a.moneyStory.byClause(), 15.sp, color = if (a.moneyMood == Mood.OK) tones.text2 else a.moneyMood.color(), weight = if (a.moneyMood == Mood.OK) 400 else 500)
             }
         }
     }
@@ -143,6 +147,7 @@ fun AccountPage(
     }
     Spacer(Modifier.height(12.dp))
     Group(listOfNotNull(
+        d.spent?.let { { Entry(say(A.MONEY_SPENT), end = { T(it, 15.sp, color = tones.text2) }) } },
         a.plan?.let { { Entry(say(A.PLAN), end = { T(it, 15.sp, color = tones.text2) }) } },
         { Entry(say(A.DATA_FROM), end = { T(a.from, 15.sp, color = tones.text2) }) },
         if (a.quotas.isEmpty()) null else ({ SwitchEntry(say(A.ACCOUNT_ALERT), d.alerts && d.alertsAllowed, onAlerts, if (d.alertsAllowed) null else say(A.ACCOUNT_ALERT_OFF), d.alertsAllowed) }),
@@ -160,7 +165,8 @@ fun UsagePage(u: UsageView, insets: PaddingValues, onRange: (Range) -> Unit) = P
     PageTitle(say(W.PAGE_USAGE))
     Segments(Range.entries.map { say(it.title) }, u.range.ordinal) { onRange(Range.entries[it]) }
     Spacer(Modifier.height(14.dp))
-    Card {
+    // 没连电脑就没有 token 数。有花费或者走势可看时，不用空卡片占地方
+    if (u.total != null || u.spent.isEmpty() && u.trends.isEmpty()) Card {
         if (u.total != null) {
             T(u.totalTitle, 14.sp, color = tones.text2)
             T(u.total, 28.sp, weight = 600, line = 1.25f)
@@ -175,8 +181,13 @@ fun UsagePage(u: UsageView, insets: PaddingValues, onRange: (Range) -> Unit) = P
             T(u.totalNote, 14.sp, Modifier.padding(top = 4.dp), tones.text2)
         }
     }
+    if (u.spent.isNotEmpty()) {
+        GroupTitle(say(A.USAGE_SPENT), if (u.total != null) 18.dp else 4.dp)
+        Group(u.spent.map { (name, amount) -> @Composable { Entry(name, end = { T(amount, 16.sp, color = tones.text2) }) } })
+        u.spentNote?.let { GroupNote(it) }
+    }
     if (u.trends.isNotEmpty()) {
-        Spacer(Modifier.height(12.dp))
+        if (u.total != null || u.spent.isNotEmpty()) Spacer(Modifier.height(12.dp))
         Card {
             T(u.trendTitle, 15.sp, weight = 600)
             Spacer(Modifier.height(12.dp))
@@ -185,8 +196,8 @@ fun UsagePage(u: UsageView, insets: PaddingValues, onRange: (Range) -> Unit) = P
                 FlowRow(Modifier.padding(top = 12.dp), Arrangement.spacedBy(18.dp), Arrangement.spacedBy(4.dp)) { u.trends.forEach { KeyDot(tones.series[it.color % tones.series.size], it.name) } }
         }
     }
-    Spacer(Modifier.height(12.dp))
-    Group(listOfNotNull(
+    if (u.metered) Spacer(Modifier.height(12.dp))
+    if (u.metered) Group(listOfNotNull(
         { Entry(say(W.USAGE_RAN_OUT), u.ranOutNote, end = { T(u.ranOut, 16.sp, color = tones.text2) }) },
         u.busiest?.let { { Entry(say(W.USAGE_BUSIEST), u.busiestNote, end = { T(it, 16.sp, color = tones.text2) }) } },
     ))
@@ -196,29 +207,28 @@ fun UsagePage(u: UsageView, insets: PaddingValues, onRange: (Range) -> Unit) = P
 // ---- 添加账户 ----
 
 @Composable
-fun AddPage(board: Board, services: List<Service>, insets: PaddingValues, onAccount: (String) -> Unit, onPair: () -> Unit, onKey: (String) -> Unit) = Page(insets) {
-    val synced = board.all.filter { !it.keyed }
-    GroupTitle(say(A.ADD_SYNCED), 4.dp)
-    Group(
-        synced.map { a -> @Composable { Entry(a.title, a.origin, lead = Lead(a.glyph), onClick = { onAccount(a.id) }) { Added() } } } +
-            @Composable { Entry(say(if (synced.isEmpty()) A.ADD_COMPUTER else A.ADD_COMPUTER_MORE), say(A.ADD_COMPUTER_NOTE), lead = Lead(R.drawable.g_qr), onClick = onPair) { Next() } },
-    )
-    GroupNote(say(A.ADD_SYNCED_NOTE))
-    GroupTitle(say(A.ADD_KEYS))
-    Group(services.map { s ->
-        @Composable {
-            Entry(s.name, s.note, lead = Lead(s.glyph)) {
-                Act(say(if (s.added > 0) W.BUTTON_ADD_ANOTHER else W.BUTTON_ADD_KEY), { onKey(s.id) }, main = false)
-            }
-        }
-    })
-    GroupNote(say(W.ACCOUNT_KEY_STORED))
+fun AddPage(services: List<Service>, brought: String, insets: PaddingValues, onKey: (String) -> Unit, onBring: () -> Unit) = Page(insets) { ServiceList(services, brought, onKey, onBring) }
+
+/** 手机能直接查的排成一组，点一家就去填；查不到的那几家在最下面占一行。 */
+@Composable
+private fun ServiceList(services: List<Service>, brought: String, onKey: (String) -> Unit, onBring: () -> Unit) {
+    Group(services.map { s -> @Composable { Entry(s.name, s.note, lead = Lead(s.glyph), onClick = { onKey(s.id) }) { if (s.added > 0) Added() else Next() } } })
+    GroupNote(say(A.ADD_DIRECT_NOTE))
+    Spacer(Modifier.height(22.dp))
+    Group(listOf { Entry(brought, say(A.ADD_BRING_NOTE), lead = Lead(R.drawable.g_laptop), onClick = onBring) { Next() } })
 }
 
 @Composable
-private fun Added() = Row(verticalAlignment = Alignment.CenterVertically) {
-    Glyph(R.drawable.g_check, tones.accent, 15.dp)
-    T(say(W.STATE_ADDED), 14.sp, Modifier.padding(start = 6.dp), tones.text2)
+private fun Added() = Glyph(R.drawable.g_check, tones.accent, 17.dp)
+
+/** 手机没有官方办法查的几家：说清为什么，再连电脑。 */
+@Composable
+fun BringPage(insets: PaddingValues, onScan: () -> Unit, onManual: () -> Unit) = Page(insets) {
+    T(say(A.BRING_WHY), 15.sp, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 20.dp), tones.text2, line = 1.5f)
+    Steps()
+    Spacer(Modifier.height(24.dp))
+    Act(say(A.SCAN), onScan, wide = true, glyph = R.drawable.g_qr)
+    Box(Modifier.fillMaxWidth().padding(top = 6.dp), Alignment.Center) { TextAct(say(W.SYNC_TYPE_INSTEAD), onManual) }
 }
 
 // ---- 设置 ----
@@ -244,10 +254,10 @@ fun SettingsPage(
         { Entry(say(A.SETTINGS_FACE), say(s.face.title), lead = Lead(R.drawable.g_widget), onClick = onFace) },
         { Entry(say(W.SETTINGS_LANGUAGE), say(s.language.title), lead = Lead(R.drawable.g_globe), onClick = onLanguage) },
     ))
-    GroupTitle(say(A.SETTINGS_CONNECTIONS))
-    Group(
+    if (s.endpoints.isNotEmpty()) GroupTitle(say(A.SETTINGS_CONNECTIONS))
+    if (s.endpoints.isNotEmpty()) Group(
         s.endpoints.map { e -> @Composable { Entry(e.name, e.problem ?: e.note, lead = Lead(if (e.server) R.drawable.g_cloud else R.drawable.g_laptop), onClick = { onEndpoint(e.id) }) { Next() } } } +
-            @Composable { Entry(say(if (s.endpoints.isEmpty()) A.ADD_COMPUTER else A.ADD_COMPUTER_MORE), say(A.ADD_COMPUTER_NOTE), lead = Lead(R.drawable.g_qr), onClick = onPair) { Next() } },
+            @Composable { Entry(say(A.ADD_COMPUTER_MORE), say(A.ADD_COMPUTER_NOTE), lead = Lead(R.drawable.g_qr), onClick = onPair) { Next() } },
     )
     GroupTitle(say(W.SETTINGS_ABOUT))
     Group(listOf { Entry(say(W.APP_NAME), say(A.ABOUT_LINE, "version" to s.version), lead = { Logo(34.dp) }, onClick = onAbout, clickLabel = say(W.SETTINGS_SOURCE)) { Next() } })
@@ -256,18 +266,13 @@ fun SettingsPage(
 // ---- 第一次打开 ----
 
 @Composable
-fun FirstPage(insets: PaddingValues, onScan: () -> Unit, onKeys: () -> Unit, onSample: () -> Unit) = Page(insets) {
-    Spacer(Modifier.height(36.dp))
-    Box(Modifier.padding(horizontal = 4.dp)) { Logo(72.dp, dark = !tones.dark) }
-    Spacer(Modifier.height(26.dp))
+fun FirstPage(services: List<Service>, brought: String, insets: PaddingValues, onKey: (String) -> Unit, onBring: () -> Unit, onSample: () -> Unit) = Page(insets) {
+    Spacer(Modifier.height(28.dp))
+    Box(Modifier.padding(horizontal = 4.dp)) { Logo(56.dp, dark = !tones.dark) }
+    Spacer(Modifier.height(20.dp))
     Hero(say(A.FIRST_TITLE_A), say(A.FIRST_TITLE_B), say(A.FIRST_DETAIL))
-    Spacer(Modifier.height(4.dp))
-    Steps()
-    Spacer(Modifier.height(32.dp))
-    Act(say(A.SCAN), onScan, wide = true, glyph = R.drawable.g_qr)
-    Spacer(Modifier.height(10.dp))
-    Act(say(A.FIRST_KEYS), onKeys, main = false, wide = true)
-    Box(Modifier.fillMaxWidth().padding(top = 6.dp), Alignment.Center) { TextAct(say(W.BUTTON_TRY_SAMPLE), onSample) }
+    ServiceList(services, brought, onKey, onBring)
+    Box(Modifier.fillMaxWidth().padding(top = 14.dp), Alignment.Center) { TextAct(say(W.BUTTON_TRY_SAMPLE), onSample) }
 }
 
 @Composable

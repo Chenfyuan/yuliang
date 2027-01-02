@@ -21,6 +21,8 @@ import kotlin.time.Instant
 data class KeyAccount(
     val tracked: Tracked,
     val region: Region = Region.CHINA,
+    /** 只有 GitHub Copilot 有：用户说自己是哪一档。 */
+    val tier: Tier? = null,
     /** 上次问的时间和连着失败的次数，失败多了就问得慢一点。 */
     val askedAt: Instant? = null,
     val failures: Int = 0,
@@ -59,6 +61,9 @@ class Store(private val dir: File, private val vault: Vault) {
 
     fun book(id: String): BookData = read("book-$id.json", BookData.serializer()) ?: BookData()
     fun save(id: String, book: BookData) = write("book-$id.json", BookData.serializer(), book)
+    fun purse(): Purse = read("purse.json", Purse.serializer()) ?: Purse()
+    fun save(purse: Purse) = write("purse.json", Purse.serializer(), purse)
+
     fun dropBook(id: String) { File(dir, "book-$id.json").delete() }
 
     /** 系统密钥库偶尔会坏，先试一下能不能存，免得白用掉配对码。 */
@@ -87,8 +92,11 @@ class Store(private val dir: File, private val vault: Vault) {
     private fun <T> write(name: String, serializer: KSerializer<T>, value: T) = put(name, wireJson.encodeToString(serializer, value))
 
     companion object {
-        /** 手机上能填 Key 的几家，顺序同功能清单。 */
-        val KEYED = listOf(Provider.MINIMAX, Provider.MOONSHOT, Provider.SILICONFLOW, Provider.OPENROUTER, Provider.DEEPSEEK)
+        /** 手机能直接查的几家，顺序同功能清单。 */
+        val KEYED = listOf(Provider.COPILOT, Provider.MINIMAX, Provider.MOONSHOT, Provider.SILICONFLOW, Provider.OPENROUTER, Provider.DEEPSEEK)
+
+        /** 手机没有官方办法查的几家，只能从电脑带过来。 */
+        val BROUGHT = listOf(Provider.CLAUDE_CODE, Provider.CODEX, Provider.GROK, Provider.KIRO)
 
         /** 国内版和国际版账号不通的几家，要让用户自己选。 */
         val REGIONAL = setOf(Provider.MINIMAX, Provider.MOONSHOT, Provider.SILICONFLOW)
