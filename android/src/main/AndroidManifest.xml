@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- 用户点了“允许后台刷新”时，请系统不要为了省电推迟。上 Google Play 前要照它的规定再看一遍，不行就换成只打开那一页设置 -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- 网页登录时在后面等着，不然系统会把圆缺冻住，网页跳不回来 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- 只用来扫电脑上的二维码，不扫也能用 -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
@@ -48,6 +50,7 @@
         </activity>
 
         <receiver android:name=".live.Actions" android:exported="false" />
+        <service android:name=".live.LoginKeeper" android:exported="false" android:foregroundServiceType="shortService" />
 
         <receiver android:name=".widget.OneReceiver" android:exported="true" android:label="@string/widget_one">
             <intent-filter>
