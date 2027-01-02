@@ -493,7 +493,9 @@ class Maker(private val say: Wording, val zone: TimeZone = TimeZone.currentSyste
         val recent = listOfNotNull(all.lastOrNull { it.observedAt < from }?.copy(observedAt = from)) + all.filter { it.observedAt >= from }
         val top = recent.maxOfOrNull { it.balance!! } ?: 0.0
         if (recent.size < 3 || top <= 0) return emptyList()
-        return recent.map { ((it.observedAt - from) / WEEK).toFloat() to (it.balance!! / top * 100).toFloat().coerceAtLeast(0f) } + (1f to (recent.last().balance!! / top * 100).toFloat().coerceAtLeast(0f))
+        // 记了才两三天的，也从头画到尾，不挤在最右边一小截
+        val start = recent.first().observedAt
+        return recent.map { ((it.observedAt - start) / (now - start)).toFloat() to (it.balance!! / top * 100).toFloat().coerceAtLeast(0f) } + (1f to (recent.last().balance!! / top * 100).toFloat().coerceAtLeast(0f))
     }
 
     // ---- 账户页 ----
