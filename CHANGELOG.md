@@ -24,6 +24,10 @@ Versions up to 2.0.0 are trial builds from before the first public release, so t
 - **Android:** paste a key and Yuanque tells which service it's for. It works that out on your phone, without trying the key anywhere, and asks you when it isn't sure.
 - **Android:** Kilo signs in on its own website, no key needed. The page opens in your browser and asks for one permission, to read your balance. A sign-in lasts up to 90 days, and you're told before it ends.
 - **Android:** trends for 12 hours, 7 days and 30 days, and an export to a spreadsheet file with no keys in it.
+- **Android:** put your accounts in the order you like. Widgets, the timeline and the desk display follow it.
+- **Android:** move to a new phone without entering every key again: set a password, export an encrypted backup, and restore it there. Yuanque doesn't keep the password, so the backup can't be opened without it.
+- **Android:** you can ask for your fingerprint to open Yuanque, and hide balances. With the lock on, amounts in widgets, notifications and the screen saver are hidden too.
+- **Android:** the overview tells you when a new version is out. It checks the version number on GitHub once a day, sends no data, and can be turned off.
 - **Android:** weekly and monthly limits are split by day, so you see how much you can freely use today. Use more today and there's less tomorrow. You can leave out weekends.
 - **Android:** choose your own alerts: an early one at the level you pick, plenty left before a reset, today's share used up, or a balance below an amount. You can also set quiet hours at night.
 - **Android:** a network log shows when Yuanque connected to which address and whether it worked. It stays on your phone for 7 days, never includes keys, and can be cleared.
