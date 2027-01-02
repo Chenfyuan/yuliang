@@ -271,10 +271,12 @@ private fun Axis(g: Glimpse, rows: Int, hours: Boolean) {
     val label = if (across < 224) 76 else 92
     val busy = g.board.lanes.filter { it.stretches.size > 1 }
     val lanes = g.board.lanes.filter { it in busy.take(rows) || it in (g.board.lanes - busy.toSet()).take((rows - busy.size).coerceAtLeast(0)) }
-    if (hours) Row(GlanceModifier.height(18.dp)) { Spacer(GlanceModifier.width(label.dp)); Hours(g.say[A.NOW], g.board.ticks, across - label, p) }
-    Row(GlanceModifier.fillMaxWidth().semantics { contentDescription = g.board.lanes.joinToString { it.spoken } }, verticalAlignment = Alignment.CenterVertically) {
-        Column(GlanceModifier.width(label.dp)) { lanes.forEach { Box(GlanceModifier.height(21.dp), Alignment.CenterStart) { Say(it.name, 12, p.text) } } }
-        Lanes(lanes, g.board.ticks, across - label, 21, p)
+    Column {
+        if (hours) Row(GlanceModifier.height(18.dp)) { Spacer(GlanceModifier.width(label.dp)); Hours(g.say[A.NOW], g.board.ticks, across - label, p) }
+        Row(GlanceModifier.fillMaxWidth().semantics { contentDescription = g.board.lanes.joinToString { it.spoken } }, verticalAlignment = Alignment.CenterVertically) {
+            Column(GlanceModifier.width(label.dp)) { lanes.forEach { Box(GlanceModifier.height(21.dp), Alignment.CenterStart) { Say(it.name, 12, p.text) } } }
+            Lanes(lanes, g.board.ticks, across - label, 21, p)
+        }
     }
 }
 
@@ -327,7 +329,8 @@ internal fun All(g: Glimpse) {
     val money = if (g.board.quotas.isEmpty()) emptyList() else g.board.money.take(3).filter { a -> left -= wide(a.label ?: a.name, 13) + wide(a.why ?: a.money!!, 13) + 24; left > -18 }
     val two = wide(g.board.head.detail, 13) > across
     val room = size.height.value - 32 - (if (two) 68 else 50) - (if (money.isEmpty()) 0 else 24)
-    val rows = (room / 50).toInt().coerceAtLeast(0)
+    // Glance 一个格子里最多放 10 样，多了会被悄悄丢掉
+    val rows = (room / 50).toInt().coerceIn(0, 10)
     // 窄的时候右边只留百分比，什么时候用完写到名字下面
     val narrow = size.width < 300.dp
     Column(GlanceModifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)) {
@@ -338,41 +341,45 @@ internal fun All(g: Glimpse) {
         val lanes = g.board.lanes.size
         if (lanes > 0 && room - minOf(rows, g.board.quotas.size) * 50 > lanes * 21 + 18 + 24) { Spacer(GlanceModifier.height(14.dp)); Axis(g, lanes, hours = true) }
         Spacer(GlanceModifier.defaultWeight())
-        g.board.quotas.take(rows).forEach { a ->
-            val q = a.main!!
-            val day = g.day(a)
-            val under = g.say[A.TODAY_SHORT]
-            val big = day?.value ?: q.percent
-            val right = maxOf(wide(big, 19), if (narrow) 0f else if (day != null) wide(under, 13) else wide(if (a.faded) a.read else q.fate, 13))
-            Row(GlanceModifier.fillMaxWidth().height(50.dp).opens(a.id), verticalAlignment = Alignment.CenterVertically) {
-                Ring(if (day != null) day.left else q.left, 32, 2.6f, p, p.of(day?.mood ?: q.mood, a.faded)) { Glyph(a.glyph, 14, if (a.faded) p.text3 else p.text) }
-                Spacer(GlanceModifier.width(13.dp))
-                Column(GlanceModifier.defaultWeight()) {
-                    Say(if (wide(a.title, 15) > across - 32 - 13 - 8 - right) a.short ?: a.title else a.title, 15, if (a.faded) p.text2 else p.text, FontWeight.Medium)
-                    if (a.why != null) Say(a.why, 13, p.caution)
-                    else if (day != null) Say(if (narrow) under else day.tail, 13, p.text2)
-                    else if (narrow) Fate(a, q, p) else Say(a.note, 13, p.text2)
-                }
-                Spacer(GlanceModifier.width(8.dp))
-                Column(horizontalAlignment = Alignment.End) {
-                    Say(big, 19, if (a.faded) p.text2 else p.text, FontWeight.Medium)
-                    if (!narrow) { if (day != null) Say(under, 13, p.text2) else Fate(a, q, p) }
+        Column {
+            g.board.quotas.take(rows).forEach { a ->
+                val q = a.main!!
+                val day = g.day(a)
+                val under = g.say[A.TODAY_SHORT]
+                val big = day?.value ?: q.percent
+                val right = maxOf(wide(big, 19), if (narrow) 0f else if (day != null) wide(under, 13) else wide(if (a.faded) a.read else q.fate, 13))
+                Row(GlanceModifier.fillMaxWidth().height(50.dp).opens(a.id), verticalAlignment = Alignment.CenterVertically) {
+                    Ring(if (day != null) day.left else q.left, 32, 2.6f, p, p.of(day?.mood ?: q.mood, a.faded)) { Glyph(a.glyph, 14, if (a.faded) p.text3 else p.text) }
+                    Spacer(GlanceModifier.width(13.dp))
+                    Column(GlanceModifier.defaultWeight()) {
+                        Say(if (wide(a.title, 15) > across - 32 - 13 - 8 - right) a.short ?: a.title else a.title, 15, if (a.faded) p.text2 else p.text, FontWeight.Medium)
+                        if (a.why != null) Say(a.why, 13, p.caution)
+                        else if (day != null) Say(if (narrow) under else day.tail, 13, p.text2)
+                        else if (narrow) Fate(a, q, p) else Say(if (wide(a.note, 13) > across - 32 - 13 - 8 - right) a.note.substringBefore('，').substringBefore(", ") else a.note, 13, p.text2)
+                    }
+                    Spacer(GlanceModifier.width(8.dp))
+                    Column(horizontalAlignment = Alignment.End) {
+                        Say(big, 19, if (a.faded) p.text2 else p.text, FontWeight.Medium)
+                        if (!narrow) { if (day != null) Say(under, 13, p.text2) else Fate(a, q, p) }
+                    }
                 }
             }
         }
         // 只查余额的，余额自己占一行
-        if (g.board.quotas.isEmpty()) g.board.money.take(rows).forEach { a ->
-            Row(GlanceModifier.fillMaxWidth().height(50.dp).opens(a.id), verticalAlignment = Alignment.CenterVertically) {
-                Ring(null, 32, 2.6f, p, p.accent) { Glyph(a.glyph, 14, if (a.faded) p.text3 else p.text) }
-                Spacer(GlanceModifier.width(13.dp))
-                Column(GlanceModifier.defaultWeight()) {
-                    Say(a.title, 15, if (a.faded) p.text2 else p.text, FontWeight.Medium)
-                    a.why?.let { Say(it, 13, p.caution) }
-                }
-                Spacer(GlanceModifier.width(8.dp))
-                Column(horizontalAlignment = Alignment.End) {
-                    Say(a.money!!, 19, if (a.faded) p.text2 else p.text, FontWeight.Medium)
-                    a.moneyFate?.let { Say(it, 13, p.worth(a)) }
+        if (g.board.quotas.isEmpty()) Column {
+            g.board.money.take(rows).forEach { a ->
+                Row(GlanceModifier.fillMaxWidth().height(50.dp).opens(a.id), verticalAlignment = Alignment.CenterVertically) {
+                    Ring(null, 32, 2.6f, p, p.accent) { Glyph(a.glyph, 14, if (a.faded) p.text3 else p.text) }
+                    Spacer(GlanceModifier.width(13.dp))
+                    Column(GlanceModifier.defaultWeight()) {
+                        Say(a.title, 15, if (a.faded) p.text2 else p.text, FontWeight.Medium)
+                        a.why?.let { Say(it, 13, p.caution) }
+                    }
+                    Spacer(GlanceModifier.width(8.dp))
+                    Column(horizontalAlignment = Alignment.End) {
+                        Say(a.money!!, 19, if (a.faded) p.text2 else p.text, FontWeight.Medium)
+                        a.moneyFate?.let { Say(it, 13, p.worth(a)) }
+                    }
                 }
             }
         }

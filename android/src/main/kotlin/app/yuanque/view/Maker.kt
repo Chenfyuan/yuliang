@@ -233,7 +233,7 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
                 seenAt == null -> trouble?.title ?: if (a.provider == Provider.OPENROUTER || a.provider == Provider.NEW_API) say[A.NO_CAP] else say[A.NO_NUMBER]
                 faded || now - seenAt > Reading.STALE_AFTER -> say.lastRead(seenAt, now, zone)
                 tool != null -> note(tool, today)
-                else -> say.quota(WindowKind.BALANCE)
+                else -> if (a.provider == Provider.POE) say[A.SERVICE_POINTS] else say.quota(WindowKind.BALANCE)
             },
             faded = faded,
             from = if (origin == null) say[A.FROM_PHONE, "ago" to ago] else say[A.FROM_COMPUTER, "computer" to origin, "ago" to ago],
