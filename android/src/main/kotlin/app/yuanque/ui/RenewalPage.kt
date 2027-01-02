@@ -79,5 +79,5 @@ private fun PickDay(on: LocalDate, onNo: () -> Unit, onPick: (LocalDate) -> Unit
     DatePickerDialog(
         onNo, { TextAct(say(A.DONE), { state.selectedDateMillis?.let { onPick(Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).date) } ?: onNo() }, size = 15.sp) },
         dismissButton = { TextAct(say(W.BUTTON_CANCEL), onNo, size = 15.sp) }, colors = colors,
-    ) { Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) { DatePicker(state, title = null, showModeToggle = false, colors = colors) } }
+    ) { Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) { DatePicker(state, title = { T(say(A.RENEW_DATE), 14.sp, Modifier.padding(start = 24.dp, top = 18.dp), tones.text2) }, showModeToggle = false, colors = colors) } }
 }
