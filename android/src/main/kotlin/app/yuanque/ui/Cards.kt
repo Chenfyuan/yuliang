@@ -189,7 +189,7 @@ private fun Tile(a: AccountView, modifier: Modifier, onClick: () -> Unit) {
             if (a.money != null) Badge(a.glyph, a.mood, dim) else Gauge(q?.left, a.mood, a.glyph, 50.dp, 4.5.dp, dim)
             if (a.spark.isNotEmpty() && !dim) Spark(a.spark, a.mood.color(), Modifier.padding(start = 14.dp).weight(1f).height(38.dp))
             else Column(Modifier.padding(start = 8.dp).weight(1f), horizontalAlignment = Alignment.End) {
-                T(if (a.money != null) a.note.takeIf { !dim }.orEmpty() else q?.title.orEmpty(), 13.sp, color = tones.text2, align = TextAlign.End, line = 1.3f, maxLines = 2)
+                T(if (a.money != null) a.note.takeIf { !dim && it != a.foot }.orEmpty() else q?.title.orEmpty(), 13.sp, color = tones.text2, align = TextAlign.End, line = 1.3f, maxLines = 2)
                 val day = a.today?.takeIf { !dim && a.mood != Mood.OUT }
                 if (day?.brief != null) T(day.brief.byClause(), 13.sp, color = if (day.mood == Mood.OK) tones.text2 else day.mood.color(), align = TextAlign.End, line = 1.3f, maxLines = 2)
             }

@@ -207,7 +207,7 @@ private fun Glimpse.face(a: AccountView): Face {
     val q = a.main
     val day = day(a)
     return when {
-        q == null -> Face(if (a.money == null) "" else a.note.takeIf { !a.faded && a.why == null }.orEmpty(), a.money ?: a.note, if (a.money == null) a.why.orEmpty() else a.foot)
+        q == null -> Face(if (a.money == null) "" else a.note.takeIf { !a.faded && a.why == null && it != a.foot }.orEmpty(), a.money ?: a.note, if (a.money == null) a.why.orEmpty() else a.foot)
         a.faded || a.why != null -> Face(q.title, q.percent, a.foot)
         day != null -> Face(say[A.TODAY_SHORT], day.value, day.tail)
         face == WidgetFace.TIME -> Face(q.lead, q.hero, q.tail)
@@ -503,7 +503,8 @@ private fun Strip(g: Glimpse, a: AccountView, across: Float, high: Int, narrow: 
     val day = g.day(a)
     val under = g.say[A.TODAY_SHORT]
     val big = day?.value ?: a.money ?: q?.percent.orEmpty()
-    val fate = if (day != null) under else a.foot
+    // 左边写过的，右边不再写一遍
+    val fate = if (day != null) under else if (!narrow && a.foot == a.note && q == null) "" else a.foot
     val color = if (a.mood == Mood.OK || day != null) p.text2 else p.of(a.mood, false)
     val right = maxOf(wide(big, 18), if (narrow) 0f else wide(fate, 12))
     val room = across - 30 - 11 - 8 - right
