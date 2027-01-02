@@ -84,7 +84,9 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(dark) { clearBars(dark) }
             CompositionLocalProvider(LocalWording provides say) {
                 YuanqueTheme(dark, s.settings.wallpaper) {
-                    val now by clock()
+                    val tick by clock()
+                    // 数据一变也要重看时间：不然刚读到的数比上一次看的时间还新，会当成没有，刚加的账户要过半分钟才有数字
+                    val now = remember(s, tick) { Clock.System.now() }
                     // 从二维码、通知或小组件点进来的，一打开就在那一页，不先闪一下首页
                     val first = remember { asked.value.also { asked.value = null } }
                     val stack = rememberNavBackStack(*listOfNotNull(Home, first.takeIf { it != Home }).toTypedArray())
