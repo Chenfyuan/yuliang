@@ -22,6 +22,7 @@ import app.yuanque.data.Store
 import app.yuanque.data.Visits
 import app.yuanque.data.named
 import app.yuanque.live.Bells
+import app.yuanque.live.LoginKeeper
 import app.yuanque.live.Notices
 import app.yuanque.live.QuotaTile
 import app.yuanque.live.SyncWorker
@@ -42,6 +43,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 open class App : Application() {
@@ -62,7 +64,11 @@ open class App : Application() {
     /** 网页登录在这里等，页面转屏、退到后台都不断。 */
     fun login(door: Door, name: String?, replacing: Account?, page: (Boolean) -> String, onDone: () -> Unit) {
         login?.cancel()
-        login = scope.launch { hub.login(door, name, replacing, page); if (hub.stage.value is Stage.Done) onDone() }
+        login = scope.launch {
+            val keep = launch { hub.stage.first { it is Stage.Waiting }; LoginKeeper.start(this@App, wordingOf(this@App).name(door.provider)) }
+            try { hub.login(door, name, replacing, page) } finally { keep.cancel(); LoginKeeper.stop(this@App) }
+            if (hub.stage.value is Stage.Done) onDone()
+        }
     }
 
     fun forgetLogin() { login?.cancel(); login = null; hub.idle() }

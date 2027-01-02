@@ -40,6 +40,7 @@ import kotlin.time.Instant
 object Notices {
     private const val ALERTS = "alerts"
     private const val WATCH = "watch"
+    internal const val LOGIN = "login"
     private const val LIVE = 1
 
     fun channels(context: Context) {
@@ -48,6 +49,7 @@ object Notices {
         manager.createNotificationChannel(NotificationChannel(ALERTS, say[A.CHANNEL_ALERTS], NotificationManager.IMPORTANCE_DEFAULT).apply { description = say[A.CHANNEL_ALERTS_NOTE] })
         // 倒计时一直在更新，不出声
         manager.createNotificationChannel(NotificationChannel(WATCH, say[A.CHANNEL_WATCH], NotificationManager.IMPORTANCE_LOW).apply { description = say[A.CHANNEL_WATCH_NOTE]; setShowBadge(false) })
+        manager.createNotificationChannel(NotificationChannel(LOGIN, say[A.CHANNEL_LOGIN], NotificationManager.IMPORTANCE_LOW).apply { description = say[A.CHANNEL_LOGIN_NOTE]; setShowBadge(false) })
     }
 
     private fun allowed(context: Context) = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -128,7 +130,7 @@ object Notices {
             .addAction(0, say[A.WATCH_STOP], Actions.pending(context, Actions.UNWATCH, w.account)).build()
     }
 
-    private const val ACCENT = 0xFF36618E.toInt()
+    internal const val ACCENT = 0xFF36618E.toInt()
     private const val AMBER = 0xFFB06A00.toInt()
     private const val GREY = 0xFF8D9199.toInt()
 }
