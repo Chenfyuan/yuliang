@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import app.yuanque.data.Snapshot
@@ -129,12 +130,13 @@ class MainActivity : ComponentActivity() {
                         // 从二维码、通知或小组件点进来的，一打开就在那一页，不先闪一下首页
                         val first = remember { asked.value.also { asked.value = null } }
                         val stack = rememberNavBackStack(*listOfNotNull(Home, first.takeIf { it != Home }).toTypedArray())
+                        // 锁上以前走到过别的页面的，记着的是那一页，要换成这次点的
+                        remember { if (first != null && stack.last() != first) stack.lead(first) }
                         Shell(remember(s, now, blocked.value, napping.value, secure.value) { Scene(s, maker, now, version, blocked.value, tongue, napping.value, app.visits::all, secure = secure.value) }, model, stack, nudge = nudged.longValue)
                         LaunchedEffect(asked.value) {
                             val key = asked.value ?: return@LaunchedEffect
                             asked.value = null
-                            while (stack.size > 1) stack.removeAt(stack.lastIndex)
-                            if (key != Home) stack.add(key)
+                            stack.lead(key)
                         }
                         // 加了账户以后才问要不要通知，这时候用户知道通知是干什么的
                         LaunchedEffect(worth(s)) { if (worth(s)) askNotifications() }
@@ -142,6 +144,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** 不管走到哪，直接去 [key]，返回就是首页。 */
+    private fun NavBackStack<NavKey>.lead(key: NavKey) {
+        while (size > 1) removeAt(lastIndex)
+        if (key != Home) add(key)
     }
 
     private fun worth(s: Snapshot) = s.working && s.settings.alerts
@@ -227,6 +235,8 @@ class MainActivity : ComponentActivity() {
     private fun open(intent: Intent) {
         val link = intent.dataString?.let(PairLink::parse)
         val account = intent.getStringExtra(ACCOUNT)
+        // 点的是通知上的“打开”，系统不会自己把那条收起来
+        intent.getStringExtra(NOTE)?.let { NotificationManagerCompat.from(this).cancel(it, 0) }
         asked.value = when {
             link != null -> Linking(link.code, link.name, link.at, true, link.print)
             account != null -> OneAccount(account)
@@ -239,6 +249,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACCOUNT = "account"
+        /** 从哪条通知点进来的。 */
+        const val NOTE = "note"
         /** 长按图标出来的几样。 */
         const val REFRESH = "app.yuanque.REFRESH"
         const val ADD = "app.yuanque.ADD"

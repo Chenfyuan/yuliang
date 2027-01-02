@@ -54,8 +54,8 @@ object Notices {
 
     private fun allowed(context: Context) = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    private fun open(context: Context, account: String): PendingIntent =
-        PendingIntent.getActivity(context, 0, MainActivity.intent(context, account).setData(Uri.parse("yuanque://account/${Uri.encode(account)}")), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    private fun open(context: Context, account: String, note: String? = null): PendingIntent =
+        PendingIntent.getActivity(context, 0, MainActivity.intent(context, account).putExtra(MainActivity.NOTE, note).setData(Uri.parse("yuanque://account/${Uri.encode(account)}?${Uri.encode(note.orEmpty())}")), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     fun call(context: Context, s: Snapshot, calls: List<Call>, now: Instant) {
         if (calls.isEmpty() || !allowed(context)) return
@@ -75,10 +75,10 @@ object Notices {
         val reset = when (c) { is Call.Near -> c.alert.takeIf { it.level != AlertEngine.BACK }?.resetsAt; is Call.Line -> c.resetsAt; else -> null }
         return NotificationCompat.Builder(context, ALERTS).setSmallIcon(R.drawable.notification).setColor(ACCENT)
             .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setContentIntent(open(context, id)).setAutoCancel(true).setCategory(if (c is Call.Dead) NotificationCompat.CATEGORY_ERROR else NotificationCompat.CATEGORY_STATUS)
+            .setContentIntent(open(context, id, tag(c))).setAutoCancel(true).setCategory(if (c is Call.Dead) NotificationCompat.CATEGORY_ERROR else NotificationCompat.CATEGORY_STATUS)
             .apply {
                 if (reset != null && reset > now && reset - now < 12.hours && s.settings.watching?.account != id) addAction(0, say[A.WATCH_START], Actions.pending(context, Actions.WATCH, id))
-                if (c !is Call.Dead) addAction(0, say[A.OPEN], open(context, id))
+                if (c !is Call.Dead) addAction(0, say[A.OPEN], open(context, id, tag(c)))
             }.build()
     }
 
