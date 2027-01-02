@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -21,6 +22,7 @@ import androidx.glance.LocalSize
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.LocalAppWidgetOptions
 import androidx.glance.appwidget.PreviewSizeMode
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
@@ -80,15 +82,25 @@ abstract class Widget(preview: DpSize) : GlanceAppWidget(R.layout.widget_error) 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = App.of(context)
         app.hub.ready()
+        val usual = usual(context, id)
         provideContent {
+            // 有的桌面刚放上去时不说放了多大。Glance 会按能缩到的最小来画，大块地方里只有几行小字，所以按刚添加时的大小画
+            val told = LocalAppWidgetOptions.current.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH) > 0
+            val size = if (told || usual == null) LocalSize.current else usual
             // 数据一变就加一；数据没变、时间走了，“还能用约 1 小时”也要重算。不直接看着数据，不然一次要画两遍
             val at by turn.collectAsState()
             // 算出来和上次一样，就还用上次那份，不用重画：小组件是在主线程上画的
             val last = remember { arrayOfNulls<Glimpse>(1) }
             val g = remember(at) { glimpse(app.hub.state.value!!, Clock.System.now(), app.maker(), wordingOf(app)).let { new -> last[0].takeIf { it == new } ?: new.also { last[0] = it } } }
-            if (g.empty) Wait(g) else Body(g)
+            CompositionLocalProvider(LocalSize provides size) { if (g.empty) Wait(g) else Body(g) }
         }
     }
+
+    /** 刚添加时该有多大，写在 res/xml 里的那个。 */
+    private fun usual(context: Context, id: GlanceId): DpSize? =
+        AppWidgetManager.getInstance(context).getAppWidgetInfo(GlanceAppWidgetManager(context).getAppWidgetId(id))?.let { info ->
+            with(context.resources.displayMetrics) { DpSize((info.minWidth / density).dp, (info.minHeight / density).dp) }
+        }
 
     @Composable abstract fun Body(g: Glimpse)
 
