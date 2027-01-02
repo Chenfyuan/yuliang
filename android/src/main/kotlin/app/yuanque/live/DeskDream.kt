@@ -54,7 +54,7 @@ class DeskDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
             setContent {
                 val shot by app.hub.state.collectAsState()
                 // 屏保出来时圆缺可能没在运行，先把存着的读出来，再照常每分钟看看该不该查
-                LaunchedEffect(Unit) { app.hub.ready(); while (true) { app.hub.sync(); delay(1.minutes) } }
+                LaunchedEffect(Unit) { app.hub.ready(); while (true) { app.hub.sync(calm = true); delay(1.minutes) } }
                 val now by produceState(Clock.System.now(), shot) { while (true) { value = Clock.System.now(); delay(30.seconds) } }
                 val s = shot ?: return@setContent
                 CompositionLocalProvider(LocalWording provides say) {

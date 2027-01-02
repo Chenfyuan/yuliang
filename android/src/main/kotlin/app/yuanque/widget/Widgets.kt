@@ -70,7 +70,7 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 /** 小组件要的东西都在这里。[empty] 是还没连过；正在看示例也算，编的数字不放到桌面上。 */
-class Glimpse(val board: Board, val face: WidgetFace, val wall: Boolean, val empty: Boolean, val say: Wording)
+data class Glimpse(val board: Board, val face: WidgetFace, val wall: Boolean, val empty: Boolean, val say: Wording)
 
 fun glimpse(s: Snapshot, now: Instant, maker: Maker, say: Wording) = Glimpse(maker.board(s, now), s.settings.face, s.settings.wallpaper, s.fresh || s.sample, say)
 
@@ -83,10 +83,11 @@ abstract class Widget(preview: DpSize) : GlanceAppWidget(R.layout.widget_error) 
         val app = App.of(context)
         app.hub.ready()
         provideContent {
-            val s by app.hub.state.collectAsState()
-            // 数据没变、时间走了，“还能用约 1 小时”也要重算
+            // 数据一变就加一；数据没变、时间走了，“还能用约 1 小时”也要重算。不直接看着数据，不然一次要画两遍
             val at by turn.collectAsState()
-            val g = remember(s, at) { glimpse(s!!, Clock.System.now(), app.maker(), wordingOf(app)) }
+            // 算出来和上次一样，就还用上次那份，不用重画：小组件是在主线程上画的
+            val last = remember { arrayOfNulls<Glimpse>(1) }
+            val g = remember(at) { glimpse(app.hub.state.value!!, Clock.System.now(), app.maker(), wordingOf(app)).let { new -> last[0].takeIf { it == new } ?: new.also { last[0] = it } } }
             Frame(g) { Body(g) }
         }
     }

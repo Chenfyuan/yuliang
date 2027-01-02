@@ -34,6 +34,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -72,6 +73,8 @@ class LoginTest {
     /** 换令牌时出什么事：null 是正常，"lost" 是收到了但回信丢了，"down" 是根本连不上，"busy" 是 503。 */
     private var trouble: String? = null
     private var credits = 12.5
+    /** 问余额时，头几次连不上。 */
+    private var deaf = 0
 
     private fun form(r: Request): Map<String, String> = Buffer().also { r.body!!.writeTo(it) }.readUtf8().split('&').associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8") }
 
@@ -101,7 +104,7 @@ class LoginTest {
                 answer
             }
             "/revoke" -> { if (form(r)["token"] == "refresh-$turn") ended = true; 200 to "" }
-            "/api/v1/profile" -> if (ended || r.header("Authorization") != "Bearer $access" || now - accessAt > 10.minutes) 401 to "" else 200 to """{"id":"u_1","name":"某人","email":"someone@example.com","balance":{"credits":$credits,"isDepleted":false}}"""
+            "/api/v1/profile" -> if (deaf-- > 0) throw ConnectException("连不上") else if (ended || r.header("Authorization") != "Bearer $access" || now - accessAt > 10.minutes) 401 to "" else 200 to """{"id":"u_1","name":"某人","email":"someone@example.com","balance":{"credits":$credits,"isDepleted":false}}"""
             else -> 404 to ""
         }
     }
@@ -131,6 +134,15 @@ class LoginTest {
         challenge = url.parameters["code_challenge"]!!
         assertEquals(200, browser("$redirect?code=code-1&state=${url.parameters["state"]}").first)
         assertEquals(Stage.Done, end())
+    }
+
+    /** 登录成了，头一下没查到余额：自己再试，不让用户重新登录一遍。 */
+    @Test fun balanceComesLate(): Unit = runBlocking {
+        val hub = hub()
+        deaf = 2
+        hub.signIn()
+        assertEquals(1, hub.state.value!!.settings.keys.size)
+        assertFalse(ended)
     }
 
     @Test fun signIn(): Unit = runBlocking {

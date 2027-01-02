@@ -48,6 +48,7 @@ import java.nio.file.Files
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /** 换手机、排序、遮住余额、指纹锁和看新版。 */
@@ -59,6 +60,7 @@ class MoveTest {
     private val requests = mutableListOf<Request>()
     private var release: () -> Pair<Int, String> = { 404 to """{"message":"Not Found"}""" }
     private var balance = 36.8
+    private var wired = true
 
     @After fun stop() { dir.deleteRecursively() }
 
@@ -76,7 +78,21 @@ class MoveTest {
                 Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("").body(text.toResponseBody()).build()
             }
         }
-    }, object : Phone { override val name = "手机"; override val online = true; override fun allows(address: String) = true }) { now }
+    }, object : Phone { override val name = "手机"; override val online get() = wired; override fun allows(address: String) = true }) { now }
+
+    /** 开着时每分钟看一次：没到该问的时候，什么也不动，小组件不用跟着重画。断网、连上时要马上说。 */
+    @Test fun nothingNewNothingDrawn(): Unit = runBlocking {
+        val hub = hub("calm"); hub.add(null, "sk-1")
+        var changes = 0; hub.onChange = { _, _ -> changes++ }; requests.clear()
+        repeat(4) { now += 1.minutes; hub.sync(calm = true) }
+        assertEquals(0 to 0, changes to requests.size)
+        wired = false; now += 10.seconds; hub.sync(calm = true); hub.sync(calm = true)
+        assertEquals(1 to true, changes to hub.state.value!!.offline)
+        wired = true; hub.sync(calm = true)
+        assertEquals(2 to false, changes to hub.state.value!!.offline)
+        now += 1.minutes; hub.sync(calm = true)
+        assertEquals(3 to 1, changes to requests.size)
+    }
 
     private suspend fun Hub.add(name: String?, key: String) = assertEquals(KeyResult.Saved, saveKey(Provider.DEEPSEEK, Region.CHINA, null, name, key))
     private fun why(block: () -> Unit): Sealed = assertThrows(SealedException::class.java) { block() }.why

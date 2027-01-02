@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
         val app = App.of(this)
         lifecycleScope.launch {
             // 打开着就每分钟拿一次
-            repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { app.hub.sync(); app.hub.news(); delay(1.minutes) } }
+            repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { app.hub.sync(calm = true); app.hub.news(); delay(1.minutes) } }
         }
         setContent {
             val shot by app.hub.state.collectAsStateWithLifecycle()

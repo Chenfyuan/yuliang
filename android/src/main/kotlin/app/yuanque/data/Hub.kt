@@ -21,12 +21,14 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -141,14 +143,17 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
 
     // ---- 拿数据 ----
 
-    /** 问一圈。[all] 是用户自己下拉的，不管上次什么时候问过；[every] 是同一个账户最少隔多久。 */
-    suspend fun sync(all: Boolean = false, every: Duration = 5.minutes) = asking.withLock {
+    /** 问一圈。[all] 是用户自己下拉的，不管上次什么时候问过；[every] 是同一个账户最少隔多久；[calm] 是没有该问的就什么也不动，开着时每分钟看一次用它。 */
+    suspend fun sync(all: Boolean = false, every: Duration = 5.minutes, calm: Boolean = false) = asking.withLock {
         val before = ready()
         if (before.sample) { change { }; return@withLock }
         val now = clock()
+        val near = before.settings.ends.filter { it.fault != Fault.REVOKED }
+        val due = before.settings.keys.filter { all || it.due(now, every) }
+        if (calm && near.isEmpty() && due.isEmpty() && before.offline != phone.online) return@withLock
         coroutineScope {
-            val ends = before.settings.ends.filter { it.fault != Fault.REVOKED }.map { end -> async(Dispatchers.IO) { pull(end) } }
-            val keys = before.settings.keys.filter { all || it.due(now, every) }.map { key -> async(Dispatchers.IO) { ask(key) } }
+            val ends = near.map { end -> async(Dispatchers.IO) { pull(end) } }
+            val keys = due.map { key -> async(Dispatchers.IO) { ask(key) } }
             val done = (ends + keys).awaitAll()
             change { done.forEach { it() } }
         }
@@ -309,10 +314,13 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
             val ticket = porter.login(door, { logging.value = Stage.Waiting(it) }, { logging.value = Stage.Checking }, page)
             val now = clock()
             val fresh = KeyAccount(Tracked(Tracked.newId(), door.provider, name), askedAt = now, signedAt = now)
-            val answer = ask(fresh, ticket.access, now)
-            if (answer?.trouble != null || answer == null) { porter.revoke(door, ticket); throw SlipException(if (answer == null) Slip.OFFLINE else Slip.REFUSED) }
+            var answer = ask(fresh, ticket.access, now)
+            // 刚从浏览器回来，网可能一时不通。再试两次，别让用户白登录一遍
+            repeat(2) { if (answer == null) { delay(2.seconds); answer = ask(fresh, ticket.access, now) } }
+            val got = answer?.takeIf { it.trouble == null }
+            if (got == null) { porter.revoke(door, ticket); throw SlipException(if (answer == null) Slip.OFFLINE else Slip.REFUSED) }
             val old = ready().settings.keys.firstOrNull { it.tracked.account == replacing }?.let { store.ticket(it.tracked.id) }
-            keep(fresh, replacing, answer) { store.saveTicket(it, ticket) }
+            keep(fresh, replacing, got) { store.saveTicket(it, ticket) }
             logging.value = Stage.Done
             // 重新登录以后，上一次的登录就不留着了
             if (old != null) porter.revoke(door, old)
