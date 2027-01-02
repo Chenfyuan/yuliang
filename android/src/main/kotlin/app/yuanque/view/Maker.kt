@@ -440,14 +440,16 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
             choices = if (copilot) Tier.entries.map { it.label } else if (regional) Region.entries.map(say::region) else emptyList(),
             choiceTitle = if (copilot) say[A.KEY_TIER] else if (regional) say[W.ACCOUNT_KEY_REGION] else "",
             pages = (if (regional) Region.entries else listOf(Region.CHINA)).mapNotNull { Portal.page(p, it) },
+            site = if (copilot) "GitHub" else say.name(p),
+            secret = if (copilot) say[A.KEY_TOKEN] else "Key", paste = if (copilot) say[A.KEY_TOKEN_PASTE] else say[W.ACCOUNT_KEY_PASTE],
         )
     }
 
     /** 换 Key 时，原来选的是第几个。 */
     fun choice(s: Snapshot, id: String): Int = accountOf(id)?.let(s::keyed)?.let { k -> k.tier?.ordinal ?: if (k.tracked.provider in Store.REGIONAL) k.region.ordinal else 0 } ?: 0
 
-    /** 要从电脑带过来的几家写成一行：Claude Code、Codex、Grok、Kiro。 */
-    fun brought(): String = Store.BROUGHT.joinToString(if (zh) "、" else ", ") { say.name(it) }
+    /** Claude Code 和 Codex：手机不能直接查，去官方用量页看。 */
+    fun official(): List<Official> = Store.OFFICIAL.map { (p, page) -> Official(p.name, say.name(p), glyphOf(p), say[if (p == Provider.CODEX) A.OFFICIAL_CODEX else A.OFFICIAL_CLAUDE], page) }
 
     // ---- 设置 ----
 

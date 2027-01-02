@@ -125,7 +125,7 @@ class MainActivity : ComponentActivity() {
     private fun open(intent: Intent) {
         val link = intent.dataString?.let(PairLink::parse)
         val account = intent.getStringExtra(ACCOUNT)
-        asked.value = if (link != null) Linking(link.code, link.name, link.at, true) else if (account != null) OneAccount(account) else return
+        asked.value = if (link != null) Linking(link.code, link.name, link.at, true, link.print) else if (account != null) OneAccount(account) else return
     }
 
     companion object {

@@ -16,6 +16,10 @@ import app.yuliang.model.Tracked
 import app.yuliang.model.Trouble
 import app.yuliang.parse.Region
 import io.ktor.client.HttpClient
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -27,8 +31,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlin.time.Clock
-import kotlin.time.Instant
 
 /** 手机和外面打交道时要知道的事，测试时换成假的。 */
 interface Phone {
@@ -113,14 +115,14 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
 
     // ---- 拿数据 ----
 
-    /** 问一圈。[all] 是用户自己下拉的，不管上次什么时候问过。 */
-    suspend fun sync(all: Boolean = false) = asking.withLock {
+    /** 问一圈。[all] 是用户自己下拉的，不管上次什么时候问过；[every] 是同一个账户最少隔多久。 */
+    suspend fun sync(all: Boolean = false, every: Duration = 5.minutes) = asking.withLock {
         val before = ready()
         if (before.sample) { change { }; return@withLock }
         val now = clock()
         coroutineScope {
             val ends = before.settings.ends.filter { it.fault != Fault.REVOKED }.map { end -> async(Dispatchers.IO) { pull(end) } }
-            val keys = before.settings.keys.filter { all || it.due(now) }.map { key -> async(Dispatchers.IO) { ask(key) } }
+            val keys = before.settings.keys.filter { all || it.due(now, every) }.map { key -> async(Dispatchers.IO) { ask(key) } }
             val done = (ends + keys).awaitAll()
             change { done.forEach { it() } }
         }
@@ -179,7 +181,7 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
         try {
             withContext(Dispatchers.IO) { store.check() }
             val (token, at) = withContext(Dispatchers.IO) { client.claim(link, phone.name) }
-            val secret = Secret(token, listOf(at) + (link.at - at))
+            val secret = Secret(token, listOf(at) + (link.at - at), link.print)
             val fresh = End(Tracked.newId(), link.name ?: EndClient.host(at), "", host = EndClient.host(at))
             // 配对码只能用一次，令牌一到手就先存好，第一份数据没拿到也不用重新扫
             withContext(Dispatchers.IO) { store.saveSecret(fresh.id, secret) }

@@ -31,7 +31,7 @@ import kotlin.time.Instant
 /** 没打开时也去拿数据。15 分钟是系统允许的最短间隔，省电模式下会更久。 */
 class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
-        App.of(applicationContext).hub.sync()
+        App.of(applicationContext).hub.sync(every = 15.minutes)
         return Result.success()
     }
 

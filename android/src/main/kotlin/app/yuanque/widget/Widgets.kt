@@ -155,6 +155,7 @@ internal fun One(g: Glimpse, a: AccountView?) {
         Spacer(GlanceModifier.defaultWeight())
         Say(a.note, 13, p.text2)
         a.money?.let { Say(it, fit(it, 25, room, 15), p.text, FontWeight.Medium) }
+        a.moneyFate?.let { Say(it, 13, p.worth(a)) }
     } else if (g.face == WidgetFace.LEFT) Column(box, Alignment.Vertical.CenterVertically, Alignment.Horizontal.CenterHorizontally) {
         val ring = minOf(size.width.value - 48, size.height.value - 68).coerceIn(48f, 120f).toInt()
         Ring(q.left, ring, ring / 13f, p, p.of(q.mood, a.faded)) { Say(q.percent, ring / 4, p.text, FontWeight.Medium, center = true) }
@@ -300,7 +301,10 @@ internal fun All(g: Glimpse) {
                 Spacer(GlanceModifier.width(13.dp))
                 Say(a.title, 15, if (a.faded) p.text2 else p.text, FontWeight.Medium, GlanceModifier.defaultWeight())
                 Spacer(GlanceModifier.width(8.dp))
-                Say(a.money!!, 19, if (a.faded) p.text2 else p.text, FontWeight.Medium)
+                Column(horizontalAlignment = Alignment.End) {
+                    Say(a.money!!, 19, if (a.faded) p.text2 else p.text, FontWeight.Medium)
+                    a.moneyFate?.let { Say(it, 13, p.worth(a)) }
+                }
             }
         }
         if (money.isNotEmpty()) {
@@ -310,12 +314,15 @@ internal fun All(g: Glimpse) {
                     if (i > 0) Spacer(GlanceModifier.width(18.dp))
                     Say(a.label ?: a.name, 13, p.text2)
                     Spacer(GlanceModifier.width(6.dp))
-                    Say(a.money!!, 13, p.text, FontWeight.Medium)
+                    Say(a.money!!, 13, if (a.moneyMood == Mood.OK) p.text else p.worth(a), FontWeight.Medium)
                 }
             }
         }
     }
 }
+
+/** 余额下面那句的颜色：快花完了才变。 */
+private fun Paint.worth(a: AccountView) = if (a.moneyMood == Mood.OK || a.faded) text2 else of(a.moneyMood, false)
 
 @Composable
 private fun Fate(a: AccountView, q: QuotaView, p: Paint) = Say(if (a.faded) q.resets else q.fate, 13, if (q.mood == Mood.OK || a.faded) p.text2 else p.of(q.mood, false))

@@ -15,15 +15,14 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import app.yuanque.data.Snapshot
 import app.yuanque.ui.Add
-import app.yuanque.ui.Bring
 import app.yuanque.ui.Deeds
 import app.yuanque.ui.Endpoint
 import app.yuanque.ui.FillKey
 import app.yuanque.ui.Home
 import app.yuanque.ui.Linking
-import app.yuanque.ui.Manual
 import app.yuanque.ui.OneAccount
 import app.yuanque.ui.Scan
+import app.yuanque.ui.ToOfficial
 import app.yuanque.ui.Scene
 import app.yuanque.ui.Shell
 import app.yuanque.ui.YuanqueTheme
@@ -63,7 +62,7 @@ class PreviewActivity : ComponentActivity() {
 }
 
 object Previews {
-    val names = listOf("home", "account", "usage", "add", "settings", "first", "bring", "copilot", "solo", "soloUsage", "soloMoney", "onlyMoney", "switched", "offline", "out", "many", "money", "balance", "manual", "link", "key", "endpoint")
+    val names = listOf("home", "account", "usage", "add", "settings", "first", "claude", "codexOfficial", "copilot", "solo", "soloUsage", "soloMoney", "onlyMoney", "switched", "offline", "out", "many", "money", "balance", "manual", "link", "key", "endpoint")
 
     /** 页面名换成：看哪份数据、停在哪个标签、走到哪一页。 */
     fun of(page: String): Triple<Snapshot, Int, List<NavKey>> {
@@ -78,12 +77,12 @@ object Previews {
             "settings" -> Triple(Fakes.home, 2, emptyList())
             "add" -> at(Add)
             "scan" -> at(Scan)
-            "manual" -> at(Manual)
             "link" -> at(Linking("K7QMR2XW9D", "书房电脑", listOf("http://192.168.1.5:8787", "http://DESKTOP-ABC.local:8787"), true))
             "key" -> at(FillKey("MINIMAX"))
             "key2" -> at(FillKey("DEEPSEEK"))
             "copilot" -> Triple(Fakes.fresh, 0, listOf(FillKey("COPILOT")))
-            "bring" -> Triple(Fakes.fresh, 0, listOf(Bring))
+            "claude" -> Triple(Fakes.fresh, 0, listOf(ToOfficial("CLAUDE_CODE")))
+            "codexOfficial" -> at(ToOfficial("CODEX"))
             "solo" -> Triple(Fakes.solo, 0, emptyList())
             "soloUsage" -> Triple(Fakes.solo, 1, emptyList())
             "soloMoney" -> Triple(Fakes.solo, 0, listOf(OneAccount("OPENROUTER/")))

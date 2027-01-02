@@ -1,10 +1,10 @@
 package app.yuanque.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,6 +64,7 @@ import app.yuanque.view.AccountDetail
 import app.yuanque.view.Board
 import app.yuanque.view.Look
 import app.yuanque.view.Maker
+import app.yuanque.view.Official
 import app.yuanque.view.Range
 import app.yuanque.view.Service
 import app.yuanque.view.SettingsView
@@ -73,17 +74,16 @@ import app.yuanque.words.A
 import app.yuanque.words.Tongue
 import app.yuanque.words.say
 import app.yuliang.words.W
+import kotlin.time.Instant
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import kotlin.time.Instant
 
 @Serializable data object Home : NavKey
 @Serializable data class OneAccount(val id: String) : NavKey
 @Serializable data object Add : NavKey
-@Serializable data object Bring : NavKey
+@Serializable data class ToOfficial(val service: String) : NavKey
 @Serializable data object Scan : NavKey
-@Serializable data object Manual : NavKey
-@Serializable data class Linking(val code: String, val name: String?, val at: List<String>, val ask: Boolean) : NavKey
+@Serializable data class Linking(val code: String, val name: String?, val at: List<String>, val ask: Boolean, val print: String? = null) : NavKey
 @Serializable data class FillKey(val service: String, val account: String? = null) : NavKey
 @Serializable data class Endpoint(val id: String) : NavKey
 
@@ -94,7 +94,7 @@ class Scene(val shot: Snapshot, private val maker: Maker, private val now: Insta
     val board: Board by lazy { maker.board(shot, now) }
     val settings: SettingsView by lazy { maker.settings(shot, now, version, blocked).copy(language = tongue) }
     val services: List<Service> by lazy { maker.services(shot) }
-    val brought: String by lazy { maker.brought() }
+    val official: List<Official> by lazy { maker.official() }
     /** 换 Key 时，原来选的国内版还是国际版、哪一档套餐。 */
     fun choice(account: String?): Int = account?.let { maker.choice(shot, it) } ?: 0
     /** 同一家已经用掉的名字。 */
@@ -121,7 +121,6 @@ interface Deeds {
     fun language(tongue: Tongue) {}
     fun unblock() {}
     fun about() {}
-    fun check(address: String): String? = null
     suspend fun connect(link: PairLink): String? = null
     /** 打开一个网页。 */
     fun open(page: String) {}
@@ -154,11 +153,10 @@ fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNav
                 }
                 if (sure) Sure(say(W.ACCOUNT_REMOVE_TITLE, "name" to account?.title.orEmpty()), say(W.ACCOUNT_REMOVE_KEY), say(W.BUTTON_REMOVE), { sure = false }) { sure = false; back(); deeds.remove(key.id) }
             }
-            entry<Add> { Sub(say(W.PAGE_ADD_ACCOUNT), back) { AddPage(source.services, source.brought, it, { s -> go(FillKey(s)) }, { go(Bring) }) } }
-            entry<Bring> { Sub(say(A.ADD_BRING), back) { BringPage(it, { go(Scan) }, { go(Manual) }) } }
-            entry<Scan> { Sub(say(A.SCAN), back) { ScanPage(it, { link -> swap(Linking(link.code, link.name, link.at, false)) }, { swap(Manual) }) } }
-            entry<Manual> { Sub(say(W.SYNC_TYPE_INSTEAD), back) { ManualPage(it, deeds::check) { link -> go(Linking(link.code, link.name, link.at, false)) } } }
-            entry<Linking> { key -> Sub(say(A.ADD_COMPUTER), back) { LinkPage(PairLink(key.code, key.name, key.at), key.ask, it, deeds::connect, { home() }, { swap(Scan) }) } }
+            entry<Add> { Sub(say(W.PAGE_ADD_ACCOUNT), back) { AddPage(source.services, source.official, it, { s -> go(FillKey(s)) }, { s -> go(ToOfficial(s)) }) } }
+            entry<ToOfficial> { key -> source.official.find { it.id == key.service }?.let { o -> Sub(o.name, back) { OfficialPage(o, source.settings.endpoints, it, deeds::open, { go(Scan) }, { id -> go(Endpoint(id)) }) } } }
+            entry<Scan> { Sub(say(A.SCAN), back) { ScanPage(it) { link -> swap(Linking(link.code, link.name, link.at, false, link.print)) } } }
+            entry<Linking> { key -> Sub(say(A.ADD_COMPUTER), back) { LinkPage(PairLink(key.code, key.name, key.at, key.print), key.ask, it, deeds::connect, { home() }, { swap(Scan) }) } }
             entry<FillKey> { key ->
                 val service = source.services.firstOrNull { it.id == key.service }
                 Sub(service?.name ?: say(W.BUTTON_ADD_KEY), back) { insets ->
@@ -181,7 +179,7 @@ fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNav
 @Composable
 private fun Front(source: Scene, deeds: Deeds, start: Int, go: (NavKey) -> Unit) {
     if (source.fresh) {
-        FirstPage(source.services, source.brought, WindowInsets.safeDrawing.asPaddingValues(), { go(FillKey(it)) }, { go(Bring) }, { deeds.sample(true) })
+        FirstPage(source.services, source.official, WindowInsets.safeDrawing.asPaddingValues(), { go(FillKey(it)) }, { go(ToOfficial(it)) }, { deeds.sample(true) })
         return
     }
     var tab by rememberSaveable { mutableStateOf(start) }

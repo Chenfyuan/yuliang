@@ -70,9 +70,9 @@ import app.yuanque.words.say
 import app.yuliang.words.W
 import kotlinx.coroutines.launch
 
-/** 扫电脑上的二维码。没有相机、没给权限都能改成手填。 */
+/** 扫电脑上的二维码。 */
 @Composable
-fun ScanPage(insets: PaddingValues, onLink: (PairLink) -> Unit, onManual: () -> Unit) = Page(insets) {
+fun ScanPage(insets: PaddingValues, onLink: (PairLink) -> Unit) = Page(insets) {
     val context = LocalContext.current
     fun allowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     val able = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
@@ -105,7 +105,6 @@ fun ScanPage(insets: PaddingValues, onLink: (PairLink) -> Unit, onManual: () -> 
         say(if (wrong) A.SCAN_WRONG else A.SCAN_AIM),
         15.sp, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 18.dp), if (wrong) tones.caution else tones.text2, align = TextAlign.Center, line = 1.5f,
     )
-    Act(say(W.SYNC_TYPE_INSTEAD), onManual, main = false, wide = true)
     GroupNote(say(A.SCAN_WIFI))
 }
 
@@ -166,26 +165,6 @@ fun LinkPage(link: PairLink, ask: Boolean, insets: PaddingValues, onConnect: sus
 
 fun Context.openSettings() = startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 
-@Composable
-fun ManualPage(insets: PaddingValues, check: (String) -> String?, onLink: (PairLink) -> Unit) = Page(insets) {
-    var address by rememberSaveable { mutableStateOf("") }
-    var code by rememberSaveable { mutableStateOf("") }
-    var problem by remember { mutableStateOf<String?>(null) }
-    T(say(A.MANUAL_NOTE), 15.sp, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 18.dp), tones.text2, line = 1.5f)
-    Field(say(W.SYNC_ADDRESS), address, { address = it; problem = null }, say(A.ADDRESS_HINT), KeyboardType.Uri)
-    Spacer(Modifier.height(14.dp))
-    Field(say(W.SYNC_CODE), code, { code = it; problem = null }, say(A.MANUAL_CODE_HINT), KeyboardType.Ascii, caps = true)
-    if (problem != null) T(problem!!, 14.sp, Modifier.padding(start = 4.dp, top = 12.dp), tones.critical)
-    Spacer(Modifier.height(24.dp))
-    val badCode = say(A.MANUAL_CODE_WRONG)
-    Act(say(A.LINK_GO), {
-        val at = PairLink.address(address)
-        val clean = PairLink.code(code)
-        problem = check(at) ?: if (clean == null) badCode else null
-        if (problem == null) onLink(PairLink(clean!!, null, listOf(at)))
-    }, wide = true, enabled = address.isNotBlank() && code.isNotBlank())
-}
-
 /** 填 Key，分两步：去它的网页拿，回来粘贴。先查一次，查得到才存。[used] 是同一家已经有的名字，[picked] 是换 Key 时原来选的。 */
 @Composable
 fun KeyPage(s: Service, named: Boolean, used: List<String>, picked: Int, insets: PaddingValues, onOpen: (String) -> Unit, onSave: suspend (choice: Int, name: String, key: String) -> String?, onDone: () -> Unit) = Page(insets) {
@@ -223,9 +202,9 @@ fun KeyPage(s: Service, named: Boolean, used: List<String>, picked: Int, insets:
         { Entry(say(A.KEY_BACK), lead = { Number(2) }) },
     ))
     Spacer(Modifier.height(16.dp))
-    if (page != null) Act(say(A.KEY_OPEN, "name" to s.name), { onOpen(page) }, main = key.isEmpty() && problem == null && !busy, wide = true)
+    if (page != null) Act(say(A.KEY_OPEN, "name" to s.site), { onOpen(page) }, main = key.isEmpty() && problem == null && !busy, wide = true)
     Spacer(Modifier.height(18.dp))
-    Field("Key", key, { key = it; problem = null }, say(W.ACCOUNT_KEY_PASTE), KeyboardType.Password, secret = true)
+    Field(s.secret, key, { key = it; problem = null }, s.paste, KeyboardType.Password, secret = true)
     if (problem != null) T(problem!!, 14.sp, Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, tones.critical)
     Spacer(Modifier.height(16.dp))
     Act(say(if (busy) A.KEY_CHECKING else if (key.isBlank()) A.KEY_PASTE_CHECK else A.KEY_CHECK), {

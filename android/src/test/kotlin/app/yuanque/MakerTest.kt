@@ -96,14 +96,30 @@ class MakerTest {
         assertEquals(7, u.bars.size)
         assertTrue(u.bars.maxOf { it.parts.sum() } <= u.top && u.bars.last().now)
         assertEquals("1 次" to "都是 Claude Code 的 5 小时额度", u.ranOut to u.ranOutNote)
-        assertEquals("电脑还没有报用量", zh.usage(Fakes.money, Range.WEEK, Fakes.now).totalTitle)
+        assertEquals("还没有用量", zh.usage(Fakes.onlyMoney, Range.WEEK, Fakes.now).totalTitle)
+    }
+
+    /** 只有手机、没有电脑时，首页、账户页和用量页都用手机自己查到的数。 */
+    @Test fun phoneAlone() {
+        val board = zh.board(Fakes.solo)
+        assertEquals(listOf("72%", "39%"), board.quotas.map { it.main!!.percent })
+        assertEquals(listOf("约 17 小时", "约 18 天"), board.money.map { it.moneyFate })
+        assertTrue(board.accounts.all { it.from.startsWith("这台手机") })
+        val u = zh.usage(Fakes.solo, Range.WEEK, Fakes.now)
+        assertEquals(null to listOf("OpenRouter" to "$26.90", "DeepSeek" to "¥14.40"), u.total to u.spent)
+        assertEquals("照最近 7 天的花法，还能用约 17 小时。", zh.detail(Fakes.solo, "OPENROUTER/", Fakes.now).account.moneyStory)
+        // 刚加上，还算不出来
+        val head = zh.board(Fakes.onlyMoney, Fakes.now).head
+        assertEquals(Triple("OpenRouter", "余额 $3.10", "再用一天，就能算出还能用多久。"), Triple(head.first, head.second, head.detail))
+        // 每一家都要有打开网页的按钮
+        assertTrue(zh.services(Fakes.fresh).all { s -> s.pages.isNotEmpty() && s.pages.all { it.startsWith("https://") } })
     }
 
     /** 英文界面里不能漏出一个汉字。用户自己起的名字除外。 */
     @Test fun englishIsEnglish() {
         val own = listOf("书房电脑", "公司笔记本", "公司", "开源项目维护用的")
-        for (s in listOf(Fakes.home, Fakes.switched, Fakes.offline, Fakes.out, Fakes.many, Fakes.money, Fakes.example, Fakes.watching, Fakes.fresh)) {
-            val all = listOf(en.board(s), en.services(s), en.settings(s, Fakes.now, "2.0.0", false).endpoints, Range.entries.map { en.usage(s, it, Fakes.now) }, s.ledger.lines.map { en.detail(s, "${it.account.provider}/${it.account.name.orEmpty()}", Fakes.now) })
+        for (s in listOf(Fakes.home, Fakes.switched, Fakes.offline, Fakes.out, Fakes.many, Fakes.money, Fakes.example, Fakes.watching, Fakes.fresh, Fakes.solo, Fakes.onlyMoney)) {
+            val all = listOf(en.board(s), en.services(s), en.official(), en.settings(s, Fakes.now, "2.0.0", false).endpoints, Range.entries.map { en.usage(s, it, Fakes.now) }, s.ledger.lines.map { en.detail(s, "${it.account.provider}/${it.account.name.orEmpty()}", Fakes.now) })
             val text = own.fold(all.toString()) { t, name -> t.replace(name, "") }
             assertEquals("", Regex("""\p{IsHan}[^,)]*""").findAll(text).joinToString { it.value })
         }

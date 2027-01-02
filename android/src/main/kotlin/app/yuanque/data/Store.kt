@@ -9,12 +9,13 @@ import app.yuliang.model.Tracked
 import app.yuliang.model.WindowKind
 import app.yuliang.net.wireJson
 import app.yuliang.parse.Region
-import kotlinx.serialization.KSerializer
-import kotlinx.serialization.Serializable
 import java.io.File
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
 
 /** 手机自己拿 Key 查的一个账户。Key 在 [Store.key] 里加密存着。 */
 @Serializable
@@ -27,8 +28,8 @@ data class KeyAccount(
     val askedAt: Instant? = null,
     val failures: Int = 0,
 ) {
-    /** 每 5 分钟问一次，连着失败拉长到 30 分钟。 */
-    fun due(now: Instant): Boolean = askedAt == null || now - askedAt >= minOf(5.minutes * (1 shl failures.coerceAtMost(4)), 30.minutes) - 20.seconds
+    /** 隔多久问一次：打开着 5 分钟，没打开 15 分钟。连着失败就成倍拉长，最多一个小时。 */
+    fun due(now: Instant, every: Duration = 5.minutes): Boolean = askedAt == null || now - askedAt >= minOf(every * (1 shl failures.coerceAtMost(4)), 60.minutes) - 20.seconds
 }
 
 /** 正在盯着的那个额度：从 [since] 盯到 [reset]。[account] 是 [key]。 */
@@ -95,8 +96,8 @@ class Store(private val dir: File, private val vault: Vault) {
         /** 手机能直接查的几家，顺序同功能清单。 */
         val KEYED = listOf(Provider.COPILOT, Provider.MINIMAX, Provider.MOONSHOT, Provider.SILICONFLOW, Provider.OPENROUTER, Provider.DEEPSEEK)
 
-        /** 手机没有官方办法查的几家，只能从电脑带过来。 */
-        val BROUGHT = listOf(Provider.CLAUDE_CODE, Provider.CODEX, Provider.GROK, Provider.KIRO)
+        /** 手机没有官方办法查的两家，和它们自己的用量页。网址见 support.claude.com/en/articles/9797557 和 developers.openai.com/cookbook/articles/sign-in-with-chatgpt。 */
+        val OFFICIAL = mapOf(Provider.CLAUDE_CODE to "https://claude.ai/settings/usage", Provider.CODEX to "https://chatgpt.com/settings/usage")
 
         /** 国内版和国际版账号不通的几家，要让用户自己选。 */
         val REGIONAL = setOf(Provider.MINIMAX, Provider.MOONSHOT, Provider.SILICONFLOW)

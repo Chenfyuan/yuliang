@@ -7,27 +7,28 @@ import app.yuanque.data.KeystoreVault
 import app.yuanque.data.Phone
 import app.yuanque.data.Snapshot
 import app.yuanque.data.Store
+import app.yuanque.data.named
 import app.yuanque.live.Bells
 import app.yuanque.live.Notices
-import app.yuanque.live.SyncWorker
 import app.yuanque.live.QuotaTile
+import app.yuanque.live.SyncWorker
 import app.yuanque.view.Maker
 import app.yuanque.widget.Widget
 import app.yuanque.words.wordingOf
 import app.yuliang.forecast.Alert
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
+import java.io.File
+import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import java.io.File
-import kotlin.time.Clock
 
 open class App : Application() {
     /** 页面关掉以后，点过的开关、正在存的 Key 也要做完。 */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val hub: Hub by lazy { Hub(Store(File(filesDir, "data"), KeystoreVault), HttpClient(OkHttp), Phone.Real(this)).also { it.onChange = ::spread } }
+    val hub: Hub by lazy { Hub(Store(File(filesDir, "data"), KeystoreVault), HttpClient(OkHttp) { named() }, Phone.Real(this)).also { it.onChange = ::spread } }
 
     override fun onCreate() {
         super.onCreate()

@@ -3,8 +3,8 @@ package app.yuanque.pair
 import java.net.URI
 import java.net.URLDecoder
 
-/** 电脑二维码里的内容：地址可能有几个，配对码只能用一次。格式见 docs/同步.md。 */
-data class PairLink(val code: String, val name: String?, val at: List<String>) {
+/** 电脑二维码里的内容：地址可能有几个，配对码只能用一次。[print] 是电脑自己那张证书的指纹，有了就只走加密的地址。格式见 docs/同步.md。 */
+data class PairLink(val code: String, val name: String?, val at: List<String>, val print: String? = null) {
     companion object {
         private const val LETTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 
@@ -17,19 +17,14 @@ data class PairLink(val code: String, val name: String?, val at: List<String>) {
             fun all(name: String) = query.filter { it.first == name }.map { it.second.trim() }.filter { it.isNotEmpty() }
             val code = code(all("code").firstOrNull().orEmpty()) ?: return null
             val at = all("at").map { it.trimEnd('/') }.distinct().take(8)
-            return if (at.isEmpty()) null else PairLink(code, all("name").firstOrNull()?.take(40), at)
+            val name = all("name").firstOrNull()?.take(40)
+            val print = all("fp").firstOrNull() ?: return if (at.isEmpty()) null else PairLink(code, name, at)
+            // 带了指纹就不许再走没加密的地址；指纹写坏了当成认不出，不悄悄退回去
+            val safe = at.filter { it.startsWith("https://", true) }
+            return if (safe.isEmpty() || !Regex("[A-Za-z0-9_-]{43}").matches(print)) null else PairLink(code, name, safe, print)
         }
 
-        /** 手填时容易带空格、横线和小写。 */
+        /** 配对码 10 位，不含容易看错的 0、1、I、O。 */
         fun code(text: String): String? = text.uppercase().filter { it.isLetterOrDigit() }.takeIf { it.length == 10 && it.all(LETTERS::contains) }
-
-        /** 手填的地址可以不写 http：局域网地址补 http，别的补 https。 */
-        fun address(text: String): String {
-            val plain = text.trim().trimEnd('/')
-            if (plain.isEmpty() || "://" in plain) return plain
-            val host = plain.substringBefore('/').substringBefore(':')
-            val near = host == "localhost" || host.endsWith(".local") || host.endsWith(".ts.net") || Regex("""\d+(\.\d+){3}""").matches(host)
-            return (if (near) "http://" else "https://") + plain
-        }
     }
 }

@@ -28,6 +28,7 @@ android {
         versionCode = rootProject.extra["versionCode"] as Int
         versionName = project.version.toString()
     }
+    buildFeatures.buildConfig = true
     signingConfigs {
         if (secret("STORE_FILE") != null) create("release") {
             storeFile = file(secret("STORE_FILE")!!)

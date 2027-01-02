@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
@@ -30,7 +34,9 @@ import app.yuanque.R
 import app.yuanque.view.AccountDetail
 import app.yuanque.view.AccountView
 import app.yuanque.view.Board
+import app.yuanque.view.EndpointView
 import app.yuanque.view.Mood
+import app.yuanque.view.Official
 import app.yuanque.view.Range
 import app.yuanque.view.Service
 import app.yuanque.view.SettingsView
@@ -207,28 +213,36 @@ fun UsagePage(u: UsageView, insets: PaddingValues, onRange: (Range) -> Unit) = P
 // ---- 添加账户 ----
 
 @Composable
-fun AddPage(services: List<Service>, brought: String, insets: PaddingValues, onKey: (String) -> Unit, onBring: () -> Unit) = Page(insets) { ServiceList(services, brought, onKey, onBring) }
+fun AddPage(services: List<Service>, official: List<Official>, insets: PaddingValues, onKey: (String) -> Unit, onOfficial: (String) -> Unit) = Page(insets) { ServiceList(services, official, onKey, onOfficial) }
 
-/** 手机能直接查的排成一组，点一家就去填；查不到的那几家在最下面占一行。 */
+/** 手机能直接查的排成一组，点一家就去填；只能去官方用量页看的两家在下面。 */
 @Composable
-private fun ServiceList(services: List<Service>, brought: String, onKey: (String) -> Unit, onBring: () -> Unit) {
+private fun ServiceList(services: List<Service>, official: List<Official>, onKey: (String) -> Unit, onOfficial: (String) -> Unit) {
     Group(services.map { s -> @Composable { Entry(s.name, s.note, lead = Lead(s.glyph), onClick = { onKey(s.id) }) { if (s.added > 0) Added() else Next() } } })
     GroupNote(say(A.ADD_DIRECT_NOTE))
     Spacer(Modifier.height(22.dp))
-    Group(listOf { Entry(brought, say(A.ADD_BRING_NOTE), lead = Lead(R.drawable.g_laptop), onClick = onBring) { Next() } })
+    Group(official.map { o -> @Composable { Entry(o.name, say(A.OFFICIAL_ENTRY), lead = Lead(o.glyph), onClick = { onOfficial(o.id) }) { Next() } } })
 }
 
 @Composable
 private fun Added() = Glyph(R.drawable.g_check, tones.accent, 17.dp)
 
-/** 手机没有官方办法查的几家：说清为什么，再连电脑。 */
+/** 手机没有官方办法查的服务：说清为什么，去官方用量页看。从电脑直传默认关着，打开了才说怎么连。 */
 @Composable
-fun BringPage(insets: PaddingValues, onScan: () -> Unit, onManual: () -> Unit) = Page(insets) {
-    T(say(A.BRING_WHY), 15.sp, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 20.dp), tones.text2, line = 1.5f)
-    Steps()
-    Spacer(Modifier.height(24.dp))
-    Act(say(A.SCAN), onScan, wide = true, glyph = R.drawable.g_qr)
-    Box(Modifier.fillMaxWidth().padding(top = 6.dp), Alignment.Center) { TextAct(say(W.SYNC_TYPE_INSTEAD), onManual) }
+fun OfficialPage(o: Official, ends: List<EndpointView>, insets: PaddingValues, onOpen: (String) -> Unit, onScan: () -> Unit, onEnd: (String) -> Unit) = Page(insets) {
+    var direct by rememberSaveable { mutableStateOf(false) }
+    T(o.why, 16.sp, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 20.dp), tones.text2, line = 1.5f)
+    Act(say(A.OFFICIAL_OPEN), { onOpen(o.page) }, wide = true)
+    Spacer(Modifier.height(28.dp))
+    if (ends.isNotEmpty()) Group(ends.map { e -> @Composable { Entry(say(A.DIRECT), say(A.DIRECT_ON, "computer" to e.name), lead = Lead(R.drawable.g_laptop), onClick = { onEnd(e.id) }) { Next() } } })
+    else Group(listOf { SwitchEntry(say(A.DIRECT), direct, { direct = it }, say(A.DIRECT_NOTE), lead = Lead(R.drawable.g_laptop)) })
+    if (direct || ends.isNotEmpty()) GroupNote(say(A.DIRECT_WARN))
+    if (direct && ends.isEmpty()) {
+        Spacer(Modifier.height(18.dp))
+        Steps()
+        Spacer(Modifier.height(20.dp))
+        Act(say(A.SCAN), onScan, main = false, wide = true, glyph = R.drawable.g_qr)
+    }
 }
 
 // ---- 设置 ----
@@ -266,12 +280,12 @@ fun SettingsPage(
 // ---- 第一次打开 ----
 
 @Composable
-fun FirstPage(services: List<Service>, brought: String, insets: PaddingValues, onKey: (String) -> Unit, onBring: () -> Unit, onSample: () -> Unit) = Page(insets) {
+fun FirstPage(services: List<Service>, official: List<Official>, insets: PaddingValues, onKey: (String) -> Unit, onOfficial: (String) -> Unit, onSample: () -> Unit) = Page(insets) {
     Spacer(Modifier.height(28.dp))
     Box(Modifier.padding(horizontal = 4.dp)) { Logo(56.dp, dark = !tones.dark) }
     Spacer(Modifier.height(20.dp))
     Hero(say(A.FIRST_TITLE_A), say(A.FIRST_TITLE_B), say(A.FIRST_DETAIL))
-    ServiceList(services, brought, onKey, onBring)
+    ServiceList(services, official, onKey, onOfficial)
     Box(Modifier.fillMaxWidth().padding(top = 14.dp), Alignment.Center) { TextAct(say(W.BUTTON_TRY_SAMPLE), onSample) }
 }
 

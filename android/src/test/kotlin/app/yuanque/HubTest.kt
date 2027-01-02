@@ -8,7 +8,10 @@ import app.yuanque.data.Phone
 import app.yuanque.data.Snapshot
 import app.yuanque.data.Store
 import app.yuanque.data.Vault
+import app.yuanque.data.Burn
+import app.yuanque.data.Tier
 import app.yuanque.data.key
+import app.yuanque.data.named
 import app.yuanque.pair.PairLink
 import app.yuliang.forecast.Alert
 import app.yuliang.forecast.AlertEngine
@@ -69,6 +72,8 @@ class HubTest {
     private var state: () -> Pair<Int, String> = { 200 to example }
     private var claim = 200
     private val servers = mutableListOf<EmbeddedServer<*, *>>()
+    private val requests = mutableListOf<okhttp3.Request>()
+    private var github: (String) -> Pair<Int, String> = { 404 to "" }
     private var keys: () -> Pair<Int, String> = { 200 to """{"is_available":true,"balance_infos":[{"currency":"CNY","total_balance":"36.80","granted_balance":"0.00","topped_up_balance":"36.80"}]}""" }
 
     /** 不写在 runBlocking 里面：那样会变成它的孩子，测试一直等不到结束。 */
@@ -98,10 +103,12 @@ class HubTest {
 
     /** 各家服务的网址换成假的回答，端照常走网络。 */
     private fun hub() = Hub(Store(dir, Plain), HttpClient(OkHttp) {
+        named()
         engine {
             addInterceptor { chain ->
                 if (chain.request().url.host == "127.0.0.1") return@addInterceptor chain.proceed(chain.request())
-                val (code, text) = keys()
+                requests += chain.request()
+                val (code, text) = if (chain.request().url.host == "api.github.com") github(chain.request().url.encodedPath) else keys()
                 if (code == 0) throw java.io.IOException("没网")
                 Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("").body(text.toResponseBody()).build()
             }
@@ -236,11 +243,11 @@ class HubTest {
     @Test fun keysOnThePhone(): Unit = runBlocking {
         val hub = hub()
         val deep = Account(Provider.DEEPSEEK)
-        assertEquals(KeyResult.Saved, hub.saveKey(Provider.DEEPSEEK, Region.CHINA, null, "sk-1"))
+        assertEquals(KeyResult.Saved, hub.saveKey(Provider.DEEPSEEK, Region.CHINA, null, null, "sk-1"))
         assertEquals(36.8, hub.state.value!!.overview(now).balances.single().amount, .001)
         assertTrue("sk-1" !in File(dir, "settings.json").readText())
         keys = { 401 to "" }
-        assertEquals(KeyResult.Refused(Trouble.BAD_KEY), hub.saveKey(Provider.DEEPSEEK, Region.CHINA, "公司", "sk-2"))
+        assertEquals(KeyResult.Refused(Trouble.BAD_KEY), hub.saveKey(Provider.DEEPSEEK, Region.CHINA, null, "公司", "sk-2"))
         assertEquals(1, hub.state.value!!.settings.keys.size)
 
         // 每 5 分钟才问一次；断网不算 Key 坏了，只是问得慢一点
@@ -250,6 +257,9 @@ class HubTest {
         now += 3.minutes; hub.sync(); assertEquals(1, times)
         now += 5.minutes; hub.sync(); assertEquals(1, times)
         now += 5.minutes; hub.sync(); assertEquals(2, times)
+        // 没打开时最快 15 分钟一次，连着失败更慢
+        now += 21.minutes; hub.sync(every = 15.minutes); assertEquals(2, times)
+        hub.sync(); assertEquals(3, times)
         assertNull(hub.state.value!!.line(Provider.DEEPSEEK)!!.trouble)
         assertEquals(0, hub.state.value!!.overview(now).unreadable.size)
         keys = { 401 to "" }
@@ -276,5 +286,69 @@ class HubTest {
         now = Instant.parse("2027-01-01T10:03:10Z")
         hub.tick()
         assertEquals(Alert(Provider.CLAUDE_CODE, WindowKind.FIVE_HOUR, AlertEngine.BACK, null), alerts.last())
+    }
+
+    private fun bill(vararg used: Double, unit: String = "ai-credits") = """{"usageItems":[${used.joinToString { """{"product":"Copilot","unitType":"$unit","grossQuantity":$it,"netQuantity":0}""" }},{"product":"Actions","unitType":"minutes","grossQuantity":99}]}"""
+
+    /** 没有电脑：手机加一个 GitHub Copilot，查到这个月用了多少，换套餐，移除以后什么都不留。 */
+    @Test fun copilotOnThePhone(): Unit = runBlocking {
+        val hub = hub()
+        var credits = bill(300.0, 75.0)
+        var legacy = 404 to ""
+        github = { path ->
+            when (path) {
+                "/user" -> 200 to """{"login":"some-one","id":1}"""
+                "/users/some-one/settings/billing/ai_credit/usage" -> if (credits.isEmpty()) 403 to "" else 200 to credits
+                "/users/some-one/settings/billing/premium_request/usage" -> legacy
+                else -> 404 to ""
+            }
+        }
+        assertEquals(KeyResult.Saved, hub.saveKey(Provider.COPILOT, Region.CHINA, Tier.PRO, null, "github_pat_1"))
+        val w = hub.state.value!!.overview(now).tools.single().windows.single()
+        assertEquals(25.0, w.usedPercent, .01)
+        assertEquals(Instant.parse("2027-02-01T00:00:00Z"), w.resetsAt)
+        assertEquals("Pro", hub.state.value!!.line(Provider.COPILOT)!!.plan)
+        val bill = requests.last { it.url.encodedPath.endsWith("usage") }
+        assertEquals("2027" to "1", bill.url.queryParameter("year") to bill.url.queryParameter("month"))
+        // 只发给 GitHub，如实写自己是谁，令牌和登录名都不写进没加密的文件
+        assertTrue(requests.all { it.url.host == "api.github.com" && it.header("User-Agent")!!.startsWith("Yuanque/") && it.header("Authorization") == "Bearer github_pat_1" })
+        dir.walk().filter { it.isFile && !it.name.startsWith("key-") }.forEach { f -> assertTrue(f.name, "github_pat_1" !in f.readText() && "some-one" !in f.readText()) }
+
+        // 同一个账户换一档套餐
+        assertEquals(KeyResult.Saved, hub.saveKey(Provider.COPILOT, Region.CHINA, Tier.PRO_PLUS, null, "github_pat_2", Account(Provider.COPILOT)))
+        assertEquals(1, hub.state.value!!.settings.keys.size)
+        assertEquals(375.0 / 70, hub.state.value!!.overview(now).tools.single().windows.single().usedPercent, .01)
+
+        // 还在按次数算的旧年付套餐：点数没有记录，次数有
+        credits = """{"usageItems":[]}"""; legacy = 200 to bill(150.0, unit = "requests")
+        now += 6.minutes; hub.sync()
+        assertEquals(10.0, hub.state.value!!.overview(now).tools.single().windows.single { it.unit == "requests" }.usedPercent, .01)
+        // 没给 Plan 权限
+        credits = ""
+        assertEquals(KeyResult.Refused(Trouble.BAD_KEY), hub.saveKey(Provider.COPILOT, Region.CHINA, Tier.MAX, "公司", "github_pat_3"))
+
+        hub.removeKey(Account(Provider.COPILOT))
+        assertTrue(hub.state.value!!.fresh)
+        dir.walk().filter { it.isFile }.forEach { f -> assertTrue(f.name, "github_pat" !in f.readText()) }
+    }
+
+    /** 余额每天少一点：手机自己记花了多少，充值不算，第二天就能说还能用多久。 */
+    @Test fun spending(): Unit = runBlocking {
+        val hub = hub()
+        var left = 40.0
+        keys = { 200 to """{"is_available":true,"balance_infos":[{"currency":"CNY","total_balance":"$left","granted_balance":"0.00","topped_up_balance":"$left"}]}""" }
+        hub.saveKey(Provider.DEEPSEEK, Region.CHINA, null, null, "sk-1")
+        val account = Account(Provider.DEEPSEEK)
+        fun burn() = hub.state.value!!.let { s -> Burn.of(s.ledger.line(account)!!.balances(), now) }
+        repeat(5) { now += 2.hours; left -= 1; hub.sync() }
+        assertNull(burn())
+        repeat(7) { now += 2.hours; left -= 1; hub.sync() }
+        // 一天花了 12，还剩 28
+        assertEquals(56.0, burn()!!.lasts!!.inWholeMinutes / 60.0, .1)
+        now += 2.hours; left += 100; hub.sync()
+        assertEquals(12.0, burn()!!.spent, .001)
+        assertEquals(12.0, hub.state.value!!.spent(account, "CNY").values.sum(), .001)
+        hub.removeKey(account)
+        assertTrue(File(dir, "purse.json").readText().let { "CNY" !in it })
     }
 }

@@ -63,7 +63,6 @@ class Model(private val page: MainActivity, private val say: Wording) : Deeds {
     override fun about() = open(SOURCE)
     override fun open(page: String) { runCatching { this.page.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page))) } }
 
-    override fun check(address: String): String? = YuliangApi.check(address)?.let(say::addressProblem)
     override suspend fun connect(link: PairLink): String? = hub.connect(link)?.let {
         // 局域网里扫了码还连不上，多半是这三件事之一
         if (it == Fault.UNREACHABLE && link.at.any(Lan::near)) say[A.LINK_CHECKS] else app.maker().fault(it, link.name ?: say[A.LINK_THIS_COMPUTER])

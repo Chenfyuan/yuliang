@@ -2,6 +2,7 @@ package app.yuanque
 
 import app.yuanque.data.EndClient
 import app.yuanque.data.Lan
+import app.yuanque.data.printOf
 import app.yuanque.pair.Codes
 import app.yuanque.pair.PairLink
 import com.google.zxing.BarcodeFormat
@@ -26,16 +27,24 @@ class PairLinkTest {
         assertNull(PairLink.parse("随便写的"))
     }
 
-    /** 手填时带空格、小写、少写 http 都认。 */
-    @Test fun byHand() {
+    @Test fun code() {
         assertEquals("K7QMR2XW9D", PairLink.code(" k7qmr-2xw9d "))
         assertNull(PairLink.code("K7QMR2XW90"))
-        assertEquals("http://192.168.1.5:8787", PairLink.address("192.168.1.5:8787/"))
-        assertEquals("https://home.example.com", PairLink.address("home.example.com"))
+    }
+
+    /** 带了指纹的，没加密的地址一个都不留；指纹写坏了就当认不出，不退回没加密的。 */
+    @Test fun print() {
+        val print = printOf(byteArrayOf(1, 2, 3))
+        assertEquals(43, print.length)
+        val both = "yuanque://pair?code=K7QMR2XW9D&at=http%3A%2F%2F192.168.1.5%3A8787&at=https%3A%2F%2F192.168.1.5%3A8788&fp="
+        assertEquals(PairLink("K7QMR2XW9D", null, listOf("https://192.168.1.5:8788"), print), PairLink.parse(both + print))
+        assertNull(PairLink.parse(both + "abc"))
+        assertNull(PairLink.parse(both))
+        assertNull(PairLink.parse("$text&fp=$print"))
     }
 
     /** 真的画一张二维码出来再认，正色反色都要认得出。 */
-    @Test fun code() {
+    @Test fun draw() {
         val size = 400
         val bits = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size, mapOf(EncodeHintType.CHARACTER_SET to "UTF-8"))
         for ((ink, paper) in listOf(0xFF16181B.toInt() to -1, -1 to 0xFF16181B.toInt())) {

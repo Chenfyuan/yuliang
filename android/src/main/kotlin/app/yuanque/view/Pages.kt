@@ -71,7 +71,15 @@ data class Service(
     val choices: List<String> = emptyList(), val choiceTitle: String = "",
     /** 新建 Key 的网页，和 [choices] 一一对应；不用选的只有一个。 */
     val pages: List<String> = emptyList(),
+    /** “打开 GitHub”里的名字，多数就是服务的名字。 */
+    val site: String = name,
+    /** 要填的东西叫什么，和空着时写什么。 */
+    val secret: String = "Key", val paste: String,
 )
+
+/** 手机没有官方办法查的服务：说清为什么，给官方用量页的网址。 */
+@Immutable
+data class Official(val id: String, val name: String, @DrawableRes val glyph: Int, val why: String, val page: String)
 
 /** 连着的一台电脑或者后端。 */
 @Immutable

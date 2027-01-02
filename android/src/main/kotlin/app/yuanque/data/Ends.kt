@@ -16,6 +16,7 @@ import io.ktor.http.Url
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Instant
 
 /** 连不上、拿不到的原因。怎么说给人听在界面那边。 */
@@ -58,21 +59,26 @@ data class End(
 }
 
 @Serializable
-data class Secret(val token: String, val at: List<String>)
+data class Secret(val token: String, val at: List<String>, /** 电脑证书的指纹，见 [PairLink.print]。 */ val print: String? = null)
 
 /** 和端说话：配对、拿数据。一个端可能有几个地址，挨个试，第一个通的就用它。 */
 class EndClient(base: HttpClient, private val allows: (String) -> Boolean = { true }) {
-    private val http = yuliangHttp(base).config { install(HttpTimeout) { connectTimeoutMillis = 4_000; requestTimeoutMillis = 25_000; socketTimeoutMillis = 15_000 } }
+    private fun near(base: HttpClient) = yuliangHttp(base).config { install(HttpTimeout) { connectTimeoutMillis = 4_000; requestTimeoutMillis = 25_000; socketTimeoutMillis = 15_000 } }
+    private val open = near(base)
+    private val pinned = ConcurrentHashMap<String, HttpClient>()
+    private fun http(print: String?) = if (print == null) open else pinned.getOrPut(print) { near(only(print)) }
 
     /** 用配对码换令牌。返回令牌，和真正通了的那个地址。 */
     suspend fun claim(link: PairLink, phone: String): Pair<String, String> {
         // 先问一句在不在，免得把只能用一次的配对码发给别的设备
+        val http = http(link.print)
         val at = usable(link.at).firstOrNull { at -> quietly { http.get("$at/healthz").let { it.status.isSuccess() && it.bodyAsText().trim() == "ok" } } == true } ?: throw FaultException(Fault.UNREACHABLE)
         return told { SyncApi.claim(http, at, ClaimRequest(link.code, phone, "android")) }.token to at
     }
 
     /** 拿一份数据，返回数据和这次通了的地址，下次先试它。 */
     suspend fun state(secret: Secret, cursor: String?): Pair<StateReply, String> {
+        val http = http(secret.print)
         for (at in usable(secret.at)) {
             try { return told { SyncApi(http, at, secret.token).state(cursor) } to at } catch (e: FaultException) { if (e.fault != Fault.UNREACHABLE) throw e }
         }
