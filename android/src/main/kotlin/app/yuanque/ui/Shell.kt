@@ -158,10 +158,12 @@ fun Shell(source: Scene, deeds: Deeds, stack: NavBackStack<NavKey> = rememberNav
             entry<Scan> { Sub(say(A.SCAN), back) { ScanPage(it) { link -> swap(Linking(link.code, link.name, link.at, false, link.print)) } } }
             entry<Linking> { key -> Sub(say(A.ADD_COMPUTER), back) { LinkPage(PairLink(key.code, key.name, key.at, key.print), key.ask, it, deeds::connect, { home() }, { swap(Scan) }) } }
             entry<FillKey> { key ->
-                val service = source.services.firstOrNull { it.id == key.service }
+                // 进来时是什么样就一直是什么样：存好的那一刻账户多了一个，页面不该跟着变
+                val service = remember { source.services.firstOrNull { it.id == key.service } }
+                val names = remember { source.names(key.service) }
                 Sub(service?.name ?: say(W.BUTTON_ADD_KEY), back) { insets ->
                     // 第二个账户才要起名字，好和第一个分开
-                    if (service != null) KeyPage(service, key.account == null && service.added > 0, source.names(key.service), source.choice(key.account), insets, deeds::open, { choice, name, text -> deeds.saveKey(key.service, key.account, choice, name, text) }, { if (key.account == null) home() else back() })
+                    if (service != null) KeyPage(service, key.account == null && service.added > 0, names, source.choice(key.account), insets, deeds::open, { choice, name, text -> deeds.saveKey(key.service, key.account, choice, name, text) }, { if (key.account == null) home() else back() })
                 }
             }
             entry<Endpoint> { key ->
