@@ -345,20 +345,22 @@ private fun Cell(g: Glimpse, a: AccountView, width: Float, height: Float, modifi
     val ink = if (a.faded || a.dead) p.text2 else p.text
     val foot = if (day != null) g.say[A.TODAY_SHORT] else a.foot
     val color = if (a.mood == Mood.OK || day != null) p.text2 else p.of(a.mood, false)
-    val tall = height >= 122
+    // 竖着放要 118：圆环、大数字、名字、小字。有富余时圆环和数字再大一圈
+    val tall = height >= 120
+    val ample = height >= 140
     val room = width - 24 - if (tall) 0 else 42
     val name = if (wide(a.title, 13) > room) a.label ?: a.short ?: a.title else a.title
-    if (tall) Column(modifier.plate(p.ground(a.mood), 18).opens(a.id).padding(12.dp)) {
+    if (tall) Column(modifier.plate(p.ground(a.mood), 18).opens(a.id).padding(horizontal = 12.dp, vertical = if (ample) 12.dp else 10.dp)) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Round(a, 40, 3.6f, p)
+            if (ample) Round(a, 40, 3.6f, p) else Round(a, 32, 3f, p)
             val title = if (day == null) a.main?.title.orEmpty() else ""
             Spacer(GlanceModifier.width(6.dp))
             if (title.isNotEmpty() && wide(title, 11) <= width - 24 - 46) Box(GlanceModifier.defaultWeight(), Alignment.CenterEnd) { Say(title, 11, p.text2) }
         }
         Spacer(GlanceModifier.defaultWeight())
-        if (big != null) Say(big, fit(big, 25, room, 14), ink, FontWeight.Medium)
+        if (big != null) Say(big, fit(big, if (ample) 25 else 21, room, 14), ink, FontWeight.Medium)
         Say(name, 13, ink, FontWeight.Medium)
-        if (foot.isNotEmpty()) Say(foot, 12, color, lines = if (height >= 150 && wide(foot, 12) > room) 2 else 1)
+        if (foot.isNotEmpty()) Say(foot, 12, color, lines = if (height >= 160 && wide(foot, 12) > room) 2 else 1)
     } else Row(modifier.plate(p.ground(a.mood), 18).opens(a.id).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Round(a, 34, 3f, p)
         Spacer(GlanceModifier.width(8.dp))
