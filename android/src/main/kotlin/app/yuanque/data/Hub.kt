@@ -396,7 +396,7 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
     }
 }
 
-/** 从备份里加回来几个，[kept] 是这台手机上本来就有、没动的。[vault] 是假的：手机的安全存储坏了，一个也没加。 */
+/** 从备份里加回来几个，[kept] 是这台手机上已经有同一家、同名的，没动。[vault] 是假的：手机的安全存储坏了，一个也没加。 */
 data class Restored(val added: Int, val kept: Int, val vault: Boolean = true)
 
 sealed interface KeyResult {

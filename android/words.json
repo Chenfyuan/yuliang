@@ -444,7 +444,7 @@
   "restore.busy": {"zh": "正在解密", "en": "Decrypting"},
   "restore.done": {"zh": "加回来 {n} 个账户", "en": {"one": "{n} account restored", "other": "{n} accounts restored"}},
   "restore.none": {"zh": "没有要加的账户", "en": "Nothing to add"},
-  "restore.kept": {"zh": "有 {n} 个这台手机上已经有了，没动。", "en": {"one": "{n} was already on this phone and wasn't changed.", "other": "{n} were already on this phone and weren't changed."}},
+  "restore.kept": {"zh": "有 {n} 个和这台手机上的同名，没动。", "en": {"one": "{n} has the same name as one on this phone, so it was left out.", "other": "{n} have the same names as ones on this phone, so they were left out."}},
   "restore.clean": {"zh": "备份文件用不着了，可以删掉。", "en": "You can delete the backup file now."},
   "restore.strange": {"zh": "这不是圆缺的备份，换一个文件。", "en": "This isn't a Yuanque backup. Choose another file."},
   "restore.newer": {"zh": "这个备份是更新的圆缺做的，先把这台手机上的圆缺更新了。", "en": "A newer Yuanque made this backup. Update the app on this phone first."},
