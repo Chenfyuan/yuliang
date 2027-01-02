@@ -11,6 +11,7 @@ import app.yuliang.net.wireJson
 import app.yuliang.parse.Region
 import java.io.File
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -27,9 +28,14 @@ data class KeyAccount(
     /** 上次问的时间和连着失败的次数，失败多了就问得慢一点。 */
     val askedAt: Instant? = null,
     val failures: Int = 0,
+    /** 对方连着几次说 Key 不对。 */
+    val refused: Int = 0,
 ) {
-    /** 隔多久问一次：打开着 5 分钟，没打开 15 分钟。连着失败就成倍拉长，最多一个小时。 */
-    fun due(now: Instant, every: Duration = 5.minutes): Boolean = askedAt == null || now - askedAt >= minOf(every * (1 shl failures.coerceAtMost(4)), 60.minutes) - 20.seconds
+    /** 连着两次说 Key 不对，就当它真的不能用了，不是偶尔一次。 */
+    val dead: Boolean get() = refused >= 2
+
+    /** 隔多久问一次：打开着 5 分钟，没打开 15 分钟。连着失败就成倍拉长，最多一个小时；Key 不能用了就不老去问，六个小时看一眼。 */
+    fun due(now: Instant, every: Duration = 5.minutes): Boolean = askedAt == null || now - askedAt >= (if (dead) 6.hours else minOf(every * (1 shl failures.coerceAtMost(4)), 60.minutes)) - 20.seconds
 }
 
 /** 正在盯着的那个额度：从 [since] 盯到 [reset]。[account] 是 [key]。 */
@@ -49,6 +55,8 @@ data class Settings(
     val ends: List<End> = emptyList(),
     val keys: List<KeyAccount> = emptyList(),
     val watching: Watching? = null,
+    /** 已经问过要不要允许后台刷新。答应没答应都不再问，设置里还能改。 */
+    val askedBackground: Boolean = false,
     val memory: AlertMemory = AlertMemory(),
 )
 
@@ -94,7 +102,10 @@ class Store(private val dir: File, private val vault: Vault) {
 
     companion object {
         /** 手机能直接查的几家，顺序同功能清单。 */
-        val KEYED = listOf(Provider.COPILOT, Provider.MINIMAX, Provider.MOONSHOT, Provider.SILICONFLOW, Provider.OPENROUTER, Provider.DEEPSEEK)
+        val KEYED = listOf(Provider.COPILOT, Provider.MINIMAX, Provider.GLM, Provider.KIMI_CODE, Provider.MIMO, Provider.MOONSHOT, Provider.SILICONFLOW, Provider.OPENROUTER, Provider.DEEPSEEK)
+
+        /** 官方没有公开说明接口的，填 Key 的页面上要写明。 */
+        val UNPUBLISHED = setOf(Provider.GLM, Provider.KIMI_CODE)
 
         /** 手机没有官方办法查的两家，和它们自己的用量页。网址见 support.claude.com/en/articles/9797557 和 developers.openai.com/cookbook/articles/sign-in-with-chatgpt。 */
         val OFFICIAL = mapOf(Provider.CLAUDE_CODE to "https://claude.ai/settings/usage", Provider.CODEX to "https://chatgpt.com/settings/usage")
@@ -103,6 +114,6 @@ class Store(private val dir: File, private val vault: Vault) {
          * 能选哪几版。国内版和国际版账号不通的，要让用户自己选；只有一个的不用选。
          * 硅基流动国内版的余额接口 2026-08-14 停了（docs.siliconflow.cn/docs/release-notes/overview），国际版的说明里还在。
          */
-        fun regions(p: Provider): List<Region> = when (p) { Provider.MINIMAX, Provider.MOONSHOT -> Region.entries; Provider.SILICONFLOW -> listOf(Region.GLOBAL); else -> listOf(Region.CHINA) }
+        fun regions(p: Provider): List<Region> = when (p) { Provider.MINIMAX, Provider.GLM, Provider.KIMI_CODE, Provider.MOONSHOT -> Region.entries; Provider.SILICONFLOW -> listOf(Region.GLOBAL); else -> listOf(Region.CHINA) }
     }
 }

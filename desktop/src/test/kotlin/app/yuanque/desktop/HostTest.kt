@@ -13,6 +13,7 @@ import app.yuanque.desktop.host.FixKind
 import app.yuanque.desktop.host.GrokCollector
 import app.yuanque.desktop.host.Home
 import app.yuanque.desktop.host.KiroCollector
+import app.yuanque.desktop.host.LISTED
 import app.yuanque.desktop.host.LocalAccount
 import app.yuanque.desktop.host.Shade
 import app.yuanque.desktop.host.OfflineKind
@@ -21,6 +22,7 @@ import app.yuanque.desktop.host.Secrets
 import app.yuanque.desktop.host.Terminal
 import app.yuanque.desktop.host.Tongue
 import app.yuanque.desktop.host.UsageLog
+import app.yuanque.desktop.host.keyed
 import app.yuliang.model.Account
 import app.yuliang.model.Provider
 import app.yuliang.model.Trouble
@@ -125,6 +127,15 @@ class HostTest {
         val again = engine()
         assertEquals(config, again.state.value.config)
         assertEquals(engine.state.value.ledger.readings, again.state.value.ledger.readings)
+    }
+
+    /** 手机先有的三家，电脑版一处也不能冒出来：不自动加、不列出来，问也不会去问。 */
+    @Test fun phoneOnlyServicesStayOut() {
+        val before = listOf("CLAUDE_CODE", "CODEX", "GROK", "COPILOT", "KIRO", "MINIMAX", "MOONSHOT", "SILICONFLOW", "OPENROUTER", "DEEPSEEK")
+        assertEquals(before, LISTED.map { it.name })
+        assertEquals(before.take(5), Config.FOUND_BY_ITSELF.map { it.name })
+        assertEquals(before.drop(5), LISTED.filter { it.keyed }.map { it.name })
+        assertEquals(before.take(5), engine().state.value.config.accounts.map { it.provider.name })
     }
 
     @Test fun removedToolsDoNotComeBack() = runBlocking {

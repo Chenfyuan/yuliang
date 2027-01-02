@@ -79,6 +79,8 @@ data class Service(
     val secret: String = "Key", val paste: String,
     /** Key 只发给谁，写出域名，和 [choices] 一一对应。 */
     val hosts: List<String>,
+    /** 接口不是官方公开的，要先说清楚。 */
+    val caution: String? = null,
 )
 
 /** 手机没有官方办法查的服务：说清为什么，给官方用量页的网址。 */
@@ -119,4 +121,6 @@ data class SettingsView(
     val version: String = "",
     /** 系统里把圆缺的通知关了。 */
     val blocked: Boolean = false,
+    /** 系统会为了省电推迟后台刷新。 */
+    val napping: Boolean = false,
 )

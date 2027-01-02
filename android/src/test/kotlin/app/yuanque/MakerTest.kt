@@ -118,10 +118,23 @@ class MakerTest {
         assertEquals(listOf("api.siliconflow.com") to emptyList<String>(), zh.services(Fakes.fresh).single { it.id == "SILICONFLOW" }.let { it.hosts to it.choices })
     }
 
+    /** 手机先有的三家：MiMo 的一期可能是一年，不说“本月”；Key 不能用了要说怎么办；接口不是官方公开的要写明。 */
+    @Test fun plans() {
+        val board = zh.board(Fakes.plans)
+        assertEquals(listOf("智谱 GLM 53%", "Kimi Code 50%", "小米 MiMo 85%"), board.quotas.map { "${it.title} ${it.main!!.percent}" }.sorted().let { some -> listOf("智谱 GLM", "Kimi Code", "小米 MiMo").map { n -> some.single { it.startsWith(n) } } })
+        val mimo = board.account("MIMO/")!!
+        assertEquals("套餐额度", mimo.main!!.title)
+        assertTrue("本月" !in mimo.toString() + zh.detail(Fakes.plans, "MIMO/", Fakes.now))
+        assertEquals("DeepSeek 的 Key 不能用了" to "换一个新的就能接着查，以前的记录都还在。", board.account("DEEPSEEK/")!!.trouble!!.let { it.title to it.body })
+        assertEquals("打开智谱 GLM 的网页，新建一个 Key", zh.services(Fakes.fresh).single { it.id == "GLM" }.step)
+        assertEquals(listOf("GLM", "KIMI_CODE"), zh.services(Fakes.fresh).filter { it.caution != null }.map { it.id })
+        assertEquals(listOf(true, false, false, false), listOf(zh.nap(Fakes.plans, true), zh.nap(Fakes.plans, false), zh.nap(Fakes.fresh, true), zh.nap(Fakes.example, true)))
+    }
+
     /** 英文界面里不能漏出一个汉字。用户自己起的名字除外。 */
     @Test fun englishIsEnglish() {
         val own = listOf("书房电脑", "公司笔记本", "公司", "开源项目维护用的")
-        for (s in listOf(Fakes.home, Fakes.switched, Fakes.offline, Fakes.out, Fakes.many, Fakes.money, Fakes.example, Fakes.watching, Fakes.fresh, Fakes.solo, Fakes.onlyMoney)) {
+        for (s in listOf(Fakes.home, Fakes.switched, Fakes.offline, Fakes.out, Fakes.many, Fakes.money, Fakes.example, Fakes.watching, Fakes.fresh, Fakes.solo, Fakes.onlyMoney, Fakes.plans)) {
             val all = listOf(en.board(s), en.services(s), en.official(), en.settings(s, Fakes.now, "2.0.0", false).endpoints, Range.entries.map { en.usage(s, it, Fakes.now) }, s.ledger.lines.map { en.detail(s, "${it.account.provider}/${it.account.name.orEmpty()}", Fakes.now) })
             val text = own.fold(all.toString()) { t, name -> t.replace(name, "") }
             assertEquals("", Regex("""\p{IsHan}[^,)]*""").findAll(text).joinToString { it.value })

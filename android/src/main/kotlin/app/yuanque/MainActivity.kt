@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -52,6 +53,8 @@ import kotlin.time.Duration.Companion.seconds
 class MainActivity : ComponentActivity() {
     private val asked = mutableStateOf<NavKey?>(null)
     private val blocked = mutableStateOf(false)
+    /** 系统会为了省电推迟后台的事。 */
+    private val napping = mutableStateOf(false)
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { look() }
 
     override fun attachBaseContext(base: Context) {
@@ -85,21 +88,21 @@ class MainActivity : ComponentActivity() {
                     // 从二维码、通知或小组件点进来的，一打开就在那一页，不先闪一下首页
                     val first = remember { asked.value.also { asked.value = null } }
                     val stack = rememberNavBackStack(*listOfNotNull(Home, first.takeIf { it != Home }).toTypedArray())
-                    Shell(remember(s, now, blocked.value) { Scene(s, maker, now, version, blocked.value, tongue) }, model, stack)
+                    Shell(remember(s, now, blocked.value, napping.value) { Scene(s, maker, now, version, blocked.value, tongue, napping.value) }, model, stack)
                     LaunchedEffect(asked.value) {
                         val key = asked.value ?: return@LaunchedEffect
                         asked.value = null
                         while (stack.size > 1) stack.removeAt(stack.lastIndex)
                         if (key != Home) stack.add(key)
                     }
-                    // 连上以后才问要不要通知，这时候用户知道通知是干什么的
+                    // 加了账户以后才问要不要通知，这时候用户知道通知是干什么的
                     LaunchedEffect(worth(s)) { if (worth(s)) askNotifications() }
                 }
             }
         }
     }
 
-    private fun worth(s: Snapshot) = s.settings.ends.isNotEmpty() && s.settings.alerts
+    private fun worth(s: Snapshot) = s.working && s.settings.alerts
 
     /** “还能用多久”是一直在变的，开着时每半分钟重算一遍。 */
     @Composable
@@ -109,7 +112,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() { super.onResume(); look() }
 
-    private fun look() { blocked.value = !NotificationManagerCompat.from(this).areNotificationsEnabled() }
+    private fun look() {
+        blocked.value = !NotificationManagerCompat.from(this).areNotificationsEnabled()
+        napping.value = !getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+    }
 
     /** 只自动问一次，拒绝了就在设置页留一行说明。 */
     fun askNotifications() {

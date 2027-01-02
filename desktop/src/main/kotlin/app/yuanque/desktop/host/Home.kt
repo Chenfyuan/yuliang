@@ -25,6 +25,9 @@ enum class Shade { SYSTEM, LIGHT, DARK }
 /** 界面用哪种语言。 */
 enum class Tongue { SYSTEM, ZH, EN }
 
+/** 电脑版能加的服务。别的先只有手机有，等手机定稿再加过来，这里先不列出来。 */
+val LISTED: List<Provider> = Provider.entries - setOf(Provider.GLM, Provider.KIMI_CODE, Provider.MIMO)
+
 /** 填 Key 就能查的，别的靠官方程序。 */
 val Provider.keyed: Boolean get() = !metered || this == Provider.MINIMAX
 
@@ -93,7 +96,7 @@ data class Config(
 
     companion object {
         /** 装了就能读、不用用户填东西的，第一次打开时都先加上，没装的不显示。 */
-        val FOUND_BY_ITSELF = Provider.entries.filter { it.metered && it != Provider.MINIMAX }
+        val FOUND_BY_ITSELF = LISTED.filter { it.metered && it != Provider.MINIMAX }
     }
 }
 

@@ -67,6 +67,7 @@ import app.yuanque.view.Notice
 import app.yuanque.view.Service
 import app.yuanque.words.A
 import app.yuanque.words.say
+import app.yuanque.words.tight
 import app.yuliang.words.W
 import kotlinx.coroutines.launch
 
@@ -202,7 +203,7 @@ fun KeyPage(s: Service, named: Boolean, used: List<String>, picked: Int, insets:
         { Entry(say(A.KEY_BACK), lead = { Number(2) }) },
     ))
     Spacer(Modifier.height(16.dp))
-    if (page != null) Act(say(A.KEY_OPEN, "name" to s.site), { onOpen(page) }, main = key.isEmpty() && problem == null && !busy, wide = true)
+    if (page != null) Act(say(A.KEY_OPEN, "name" to s.site).tight(), { onOpen(page) }, main = key.isEmpty() && problem == null && !busy, wide = true)
     Spacer(Modifier.height(18.dp))
     Field(s.secret, key, { key = it; problem = null }, s.paste, KeyboardType.Password, secret = true)
     if (problem != null) T(problem!!, 14.sp, Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, tones.critical)
@@ -215,6 +216,7 @@ fun KeyPage(s: Service, named: Boolean, used: List<String>, picked: Int, insets:
         }
     }, main = key.isNotEmpty() || problem != null || busy, wide = true, enabled = !busy)
     s.help?.let { GroupNote(it) }
+    s.caution?.let { GroupNote(it) }
     GroupNote(say(A.KEY_ONLY, "host" to (s.hosts.getOrNull(choice) ?: s.hosts.first())))
 }
 

@@ -120,6 +120,40 @@ class ParserTest {
         assertEquals(Trouble.FAILED, Balances.troubleOfMiniMax("<html>"))
     }
 
+    /** 字段照官方自己的查询插件和几个开源工具里真账号的回答写的，没用真账号试过。 */
+    @Test fun glm() {
+        fun body(rows: String, code: Int = 200) = """{"code":$code,"msg":"操作成功","data":{"limits":[$rows],"level":"pro"},"success":true}"""
+        val now = body("""{"type":"CREDIT_LIMIT","unit":3,"number":5,"usage":12000,"currentValue":5640,"remaining":6360,"percentage":47,"nextResetTime":1798797600000},
+            {"type":"CREDIT_LIMIT","unit":6,"number":1,"usage":60000,"currentValue":18600,"remaining":41400,"percentage":31,"nextResetTime":1799229600000},
+            {"type":"TIME_LIMIT","unit":5,"number":1,"usage":100,"currentValue":90,"remaining":10,"percentage":90,"nextResetTime":1799229600000}""")
+        assertEquals(listOf(Triple(FIVE_HOUR, 47.0, Instant.parse("2027-01-01T10:00:00Z")), Triple(WEEK, 31.0, Instant.parse("2027-01-06T10:00:00Z"))), Balances.parseGlm(now, NOW).map { Triple(it.window, it.usedPercent, it.resetsAt) })
+        // 旧套餐：类型名不同，没开始用时没有重置时间
+        assertEquals(listOf(Triple(FIVE_HOUR, 0.0, null)), Balances.parseGlm(body("""{"type":"TOKENS_LIMIT","unit":3,"number":5,"percentage":0}"""), NOW).map { Triple(it.window, it.usedPercent, it.resetsAt) })
+        assertTrue(Balances.parseGlm(body("""{"type":"CREDIT_LIMIT","unit":9,"percentage":5},{"type":"CREDIT_LIMIT","unit":3}"""), NOW).isEmpty())
+        assertEquals(listOf(null, Trouble.NO_PLAN, Trouble.BAD_KEY, Trouble.FAILED, Trouble.FAILED), listOf(now, body(""), body("", 1001), body("", 500), "<html>").map(Balances::troubleOfGlm))
+    }
+
+    /** 第一份是开源工具里贴出来的真回答，第二份是官方程序认的旧写法。 */
+    @Test fun kimiCode() {
+        fun read(text: String) = Balances.parseKimiCode(text, NOW).map { Triple(it.window, it.usedPercent, it.resetsAt) }
+        val now = """{"limits":[{"window":{"duration":300,"timeUnit":"TIME_UNIT_MINUTE"},"detail":{"limit":"100","used":"100","resetTime":"2026-09-22T12:22:15.593402Z"}}],
+            "usages":{"limit_5h":{"used_ratio":0,"reset_time":"2026-09-22T12:22:15Z"},"limit_month_total":{"used_ratio":0.0795,"reset_time":"2026-10-22T00:00:00Z"},"limit_month_code":{"used_ratio":0,"reset_time":"2026-10-22T00:00:00Z"}}}"""
+        assertEquals(listOf(Triple(FIVE_HOUR, 100.0, Instant.parse("2026-09-22T12:22:15.593402Z")), Triple(WindowKind.MONTH, 7.95, Instant.parse("2026-10-22T00:00:00Z"))), read(now))
+        // 说的不是同一个窗口，信新写法
+        assertEquals(0.0, read(now.replace("12:22:15.593402", "07:00:00")).first().second)
+        val old = """{"usage":{"limit":"2048","remaining":"1536","resetTime":"2027-01-06T10:00:00Z"},"limits":[{"window":{"duration":300,"timeUnit":"TIME_UNIT_MINUTE"},"detail":{"limit":"200","used":"50","remaining":"150","resetTime":"2027-01-01T10:00:00Z"}}]}"""
+        assertEquals(listOf(Triple(FIVE_HOUR, 25.0, Instant.parse("2027-01-01T10:00:00Z")), Triple(WEEK, 25.0, Instant.parse("2027-01-06T10:00:00Z"))), read(old))
+        for (bad in listOf("", "<html>", "{}", """{"usage":{"limit":"0"},"limits":[{"window":{"duration":60,"timeUnit":"TIME_UNIT_DAY"},"detail":{"limit":"9","used":"1"}}]}""")) assertTrue(read(bad).isEmpty())
+    }
+
+    /** 样例抄自官方说明，没用真账号试过。 */
+    @Test fun mimo() {
+        val plan = """{"object":"token_plan","plan_code":"pro","period":{"start_at":"2026-09-21 23:59:59","end_at":"2027-09-21 23:59:59"},"quota":{"total_credits":10000000,"used_credits":1500000,"remaining_credits":8500000},"auto_renew":false,"claw_enabled":false}"""
+        val got = Balances.parseMimo(plan, NOW).single()
+        assertEquals(listOf(WindowKind.MONTH, 15.0, Instant.parse("2027-09-21T23:59:59Z")), listOf(got.window, got.usedShare, got.resetsAt))
+        assertTrue(Balances.parseMimo("""{"quota":{}}""", NOW).isEmpty())
+    }
+
     @Test fun claudeUsageReport() {
         fun out(report: String) = """{"type":"system","claude_code_version":"2.1.358"}
             |{"type":"assistant","message":{"content":[]},"usage_report":$report}""".trimMargin()

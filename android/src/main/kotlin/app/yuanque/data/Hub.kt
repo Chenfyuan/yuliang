@@ -66,6 +66,9 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
     /** 数据变了以后要做的事：刷新小组件、通知、快捷设置。由 App 接上。 */
     var onChange: suspend (Snapshot, List<Alert>) -> Unit = { _, _ -> }
 
+    /** 一个 Key 刚刚不能用了，只说这一次。由 App 接上。 */
+    var onDead: (Snapshot, Account) -> Unit = { _, _ -> }
+
     suspend fun ready(): Snapshot = flow.value ?: change { }
 
     /** 读盘只在第一次。之后每次改动都在这里排队，存好盘再发出去。 */
@@ -124,7 +127,9 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
             val ends = before.settings.ends.filter { it.fault != Fault.REVOKED }.map { end -> async(Dispatchers.IO) { pull(end) } }
             val keys = before.settings.keys.filter { all || it.due(now, every) }.map { key -> async(Dispatchers.IO) { ask(key) } }
             val done = (ends + keys).awaitAll()
-            change { done.forEach { it() } }
+            val dead = before.settings.keys.filter { it.dead }.map { it.tracked.id }
+            val after = change { done.forEach { it() } }
+            after.settings.keys.filter { it.dead && it.tracked.id !in dead }.map { it.tracked.account }.filter { after.settings.alerts && it.key !in after.settings.muted && it.key !in after.settings.hidden }.forEach { onDead(after, it) }
         }
         Unit
     }
@@ -160,7 +165,10 @@ class Hub(private val store: Store, http: HttpClient, private val phone: Phone, 
             val book = books.getValue(Snapshot.PHONE)
             // 网络一时不通不改“读不到的原因”，只是问得慢一点
             val trouble = if (answer == null) book[key.tracked.id]?.trouble else answer.trouble
-            settings = settings.copy(keys = settings.keys.map { if (it.tracked.id == key.tracked.id) it.copy(askedAt = now, failures = if (answer == null || answer.trouble != null) it.failures + 1 else 0) else it })
+            settings = settings.copy(keys = settings.keys.map { if (it.tracked.id == key.tracked.id) it.copy(
+                askedAt = now, failures = if (answer == null || answer.trouble != null) it.failures + 1 else 0,
+                refused = when (answer?.trouble) { Trouble.BAD_KEY -> it.refused + 1; null -> if (answer == null) it.refused else 0; else -> it.refused },
+            ) else it })
             settings.keys.firstOrNull { it.tracked.id == key.tracked.id }?.let { kept ->
                 book.put(kept.tracked.copy(trouble = trouble))
                 if (answer != null) {

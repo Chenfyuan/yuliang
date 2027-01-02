@@ -89,12 +89,13 @@ import kotlinx.serialization.Serializable
 
 /** 界面要看的那一刻的数据。同一份数据不重复算。 */
 @Stable
-class Scene(val shot: Snapshot, private val maker: Maker, private val now: Instant, private val version: String, private val blocked: Boolean, val tongue: Tongue) {
+class Scene(val shot: Snapshot, private val maker: Maker, private val now: Instant, private val version: String, private val blocked: Boolean, val tongue: Tongue, private val napping: Boolean = false) {
     val fresh: Boolean get() = shot.fresh
     val board: Board by lazy { maker.board(shot, now) }
-    val settings: SettingsView by lazy { maker.settings(shot, now, version, blocked).copy(language = tongue) }
+    val settings: SettingsView by lazy { maker.settings(shot, now, version, blocked, napping).copy(language = tongue) }
     val services: List<Service> by lazy { maker.services(shot) }
     val official: List<Official> by lazy { maker.official() }
+    val nap: Boolean by lazy { maker.nap(shot, napping) }
     /** 换 Key 时，原来选的国内版还是国际版、哪一档套餐。 */
     fun choice(account: String?): Int = account?.let { maker.choice(shot, it) } ?: 0
     /** 同一家已经用掉的名字。 */
@@ -120,6 +121,9 @@ interface Deeds {
     fun face(face: WidgetFace) {}
     fun language(tongue: Tongue) {}
     fun unblock() {}
+    /** 请系统允许在后台刷新。 */
+    fun background() {}
+    fun noBackground() {}
     fun about() {}
     suspend fun connect(link: PairLink): String? = null
     /** 打开一个网页。 */
@@ -192,10 +196,10 @@ private fun Front(source: Scene, deeds: Deeds, start: Int, go: (NavKey) -> Unit)
     val body: @Composable (PaddingValues) -> Unit = { insets ->
         AnimatedContent(tab, transitionSpec = { fadeIn(tween(180, 60)) togetherWith fadeOut(tween(60)) }, label = "tab") { at ->
             when (at) {
-                0 -> PullToRefreshBox(busy, { scope.launch { busy = true; deeds.refresh(); busy = false } }) { OverviewPage(source.board, insets, { go(OneAccount(it)) }, { go(Add) }, { deeds.sample(false) }) }
+                0 -> PullToRefreshBox(busy, { scope.launch { busy = true; deeds.refresh(); busy = false } }) { OverviewPage(source.board, insets, { go(OneAccount(it)) }, { go(Add) }, { deeds.sample(false) }, if (source.nap) deeds::background else null, deeds::noBackground) }
                 1 -> UsagePage(source.usage(range), insets) { range = it }
                 else -> SettingsPage(
-                    source.settings, insets, deeds::alerts, deeds::back, deeds::unblock, { choosing = "look" }, deeds::wallpaper, { choosing = "face" }, { choosing = "language" },
+                    source.settings, insets, deeds::alerts, deeds::back, deeds::unblock, deeds::background, { choosing = "look" }, deeds::wallpaper, { choosing = "face" }, { choosing = "language" },
                     { go(Endpoint(it)) }, { go(Scan) }, deeds::about,
                 )
             }

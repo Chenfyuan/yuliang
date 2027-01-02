@@ -28,6 +28,9 @@ class Snapshot(
     /** 什么都还没连过。 */
     val fresh: Boolean get() = !sample && settings.ends.isEmpty() && settings.keys.isEmpty()
 
+    /** 连了电脑或者加了 Key，后台有事要做。 */
+    val working: Boolean get() = settings.ends.isNotEmpty() || settings.keys.isNotEmpty()
+
     /** 每台电脑最近一次有动静的时间：连得上、推过数据，或者有读数。 */
     private val alive: Map<String, Instant> = buildMap {
         fun seen(name: String, at: Instant?) { if (at != null && at > (get(name) ?: Instant.DISTANT_PAST)) put(name, at) }

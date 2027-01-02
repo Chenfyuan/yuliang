@@ -41,6 +41,7 @@
   "add.computer.more": {"zh": "再连一台电脑", "en": "Connect another computer"},
   "add.computer.note": {"zh": "扫电脑上圆缺里的二维码", "en": "Scan the code shown in Yuanque on it"},
   "service.plan": {"zh": "5 小时和每周额度", "en": "5-hour and weekly limits"},
+  "service.member": {"zh": "会员额度：5 小时和每月", "en": "Membership: 5-hour and monthly limits"},
   "service.balance": {"zh": "余额", "en": "Balance"},
   "service.api.balance": {"zh": "API 余额", "en": "API balance"},
   "service.added": {"zh": "{what}，已添加 {n} 个", "en": "{what}, {n} added"},
@@ -111,7 +112,7 @@
   "end.drop.note": {"zh": "从它那里拿来的数字会从这台手机上删掉。电脑上的不受影响，想再连要重新扫码。", "en": "Its numbers will be removed from this phone. The computer isn't affected. To connect again, scan a new code."},
   "end.allow": {"zh": "允许", "en": "Allow"},
   "channel.alerts": {"zh": "额度提醒", "en": "Quota alerts"},
-  "channel.alerts.note": {"zh": "快用完、用完了、额度回来时", "en": "When you're running low, run out, or quota is back"},
+  "channel.alerts.note": {"zh": "快用完、用完了、额度回来时，还有 Key 不能用了时", "en": "When you're running low, run out, quota is back, or a key stops working"},
   "channel.watch": {"zh": "盯到重置", "en": "Watch until reset"},
   "channel.watch.note": {"zh": "你点了“盯到重置”以后的倒计时", "en": "The countdown you start with Watch until reset"},
   "live.runs.out": {"zh": "{name} {out}", "en": "{name}: {out}"},
@@ -174,5 +175,21 @@
   "key.goes": {"zh": "Key 只发给", "en": "Key only goes to"},
   "token.goes": {"zh": "令牌只发给", "en": "Token only goes to"},
   "service.global": {"zh": "国际版余额", "en": "International balance"},
-  "key.siliconflow": {"zh": "只支持国际版（siliconflow.com）。国内版的余额接口，官方在 2026 年 8 月 14 日停了，还没有新的。", "en": "Only for siliconflow.com accounts. The China site shut down its balance API on August 14, 2026, and hasn't replaced it yet."}
+  "key.siliconflow": {"zh": "只支持国际版（siliconflow.com）。国内版的余额接口，官方在 2026 年 8 月 14 日停了，还没有新的。", "en": "Only for siliconflow.com accounts. The China site shut down its balance API on August 14, 2026, and hasn't replaced it yet."},
+  "key.glm": {"zh": "要填套餐页面里新建的 Key。团队版套餐现在查不到额度。", "en": "Use a key created on your plan's page. Team plans can't be read right now."},
+  "key.glm.none": {"zh": "没有查到套餐额度。看看 Key 是不是在套餐页面里新建的，团队版现在查不到。", "en": "No plan limits found. Check that the key was created on your plan's page. Team plans can't be read right now."},
+  "key.kimiCode": {"zh": "查的是 Kimi 会员里写代码用的额度。开放平台的余额请选 Kimi API。", "en": "This is the coding quota in your Kimi membership. For your API platform balance, pick Kimi API."},
+  "key.mimo": {"zh": "要填套餐专用的 Key，开头是 tp-。按量付费的 Key 查不到。", "en": "Use your plan's own key, which starts with tp-. A pay-as-you-go key won't work."},
+  "key.unpublished": {"zh": "官方没有公开这个接口，可能会变；套餐规定以官方为准。", "en": "The provider hasn't published this API, so it may change. Your plan's own rules apply."},
+
+  "dead.key": {"zh": "{name} 的 Key 不能用了", "en": "Your {name} key stopped working"},
+  "dead.token": {"zh": "{name} 的令牌不能用了", "en": "Your {name} token stopped working"},
+  "dead.text": {"zh": "点开换一个新的，就能接着查。", "en": "Tap to replace it and keep checking."},
+  "dead.note": {"zh": "换一个新的就能接着查，以前的记录都还在。", "en": "Replace it to keep checking. Your history stays."},
+
+  "nap.title": {"zh": "允许后台刷新", "en": "Allow background refresh"},
+  "nap.note": {"zh": "不允许也能用。允许以后，手机省电时也会照常查，提醒更及时。", "en": "It works either way. If you allow it, checks keep running when your phone saves battery, so alerts come sooner."},
+  "nap.entry": {"zh": "现在手机省电时会查得慢，提醒可能晚到", "en": "Battery saving can slow checks and delay alerts"},
+  "nap.allow": {"zh": "允许", "en": "Allow"},
+  "nap.skip": {"zh": "不用", "en": "No thanks"}
 }

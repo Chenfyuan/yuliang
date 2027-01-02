@@ -16,6 +16,7 @@ import app.yuanque.data.named
 import app.yuanque.pair.PairLink
 import app.yuliang.forecast.Alert
 import app.yuliang.forecast.AlertEngine
+import app.yuliang.forecast.Outlook
 import app.yuliang.model.Account
 import app.yuliang.model.Provider
 import app.yuliang.model.Source
@@ -56,6 +57,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -338,12 +340,60 @@ class HubTest {
         val hub = hub()
         github = { 200 to """{"login":"some-one"}""" }
         keys = { 401 to "" }
+        assertEquals(Provider.entries.filter { it !in Store.OFFICIAL && it != Provider.GROK && it != Provider.KIRO }, Store.KEYED)
         for (p in Store.KEYED) for (region in Store.regions(p)) {
             requests.clear()
             hub.saveKey(p, region, null, null, "k")
             assertEquals("$p $region", setOf(Portal.host(p, region)), requests.map { it.url.host }.toSet())
             assertTrue(requests.all { it.url.isHttps })
         }
+    }
+
+    /** 照各家的回答记成窗口。请求里如实写自己是圆缺，智谱的 Key 前面没有 Bearer。 */
+    @Test fun plansOnThePhone(): Unit = runBlocking {
+        val hub = hub()
+        fun left(p: Provider) = hub.state.value!!.overview(now).tool(Account(p))!!.windows.map { it.kind to it.leftPercent }
+        keys = { 200 to """{"code":200,"msg":"操作成功","data":{"limits":[{"type":"CREDIT_LIMIT","unit":3,"number":5,"percentage":47,"nextResetTime":1798797600000},{"type":"CREDIT_LIMIT","unit":6,"number":1,"percentage":31,"nextResetTime":1799229600000}],"level":"pro"},"success":true}""" }
+        assertEquals(KeyResult.Saved, hub.saveKey(Provider.GLM, Region.GLOBAL, null, null, "id.secret"))
+        assertEquals(listOf(WindowKind.FIVE_HOUR to 53.0, WindowKind.WEEK to 69.0), left(Provider.GLM))
+        assertEquals("id.secret", requests.last().header("Authorization"))
+        keys = { 200 to """{"limits":[],"usages":{"limit_5h":{"used_ratio":0.25,"reset_time":"2027-01-01T10:00:00Z"},"limit_month_total":{"used_ratio":0.5,"reset_time":"2027-01-22T00:00:00Z"}}}""" }
+        assertEquals(KeyResult.Saved, hub.saveKey(Provider.KIMI_CODE, Region.CHINA, null, null, "sk-kimi-1"))
+        assertEquals(listOf(WindowKind.FIVE_HOUR to 75.0, WindowKind.MONTH to 50.0), left(Provider.KIMI_CODE))
+        keys = { 200 to """{"object":"token_plan","plan_code":"pro","period":{"start_at":"2026-02-01 00:00:00","end_at":"2027-01-21 00:00:00"},"quota":{"total_credits":10000000,"used_credits":8500000,"remaining_credits":1500000}}""" }
+        assertEquals(KeyResult.Saved, hub.saveKey(Provider.MIMO, Region.CHINA, null, null, "tp-1"))
+        assertEquals(listOf(WindowKind.MONTH to 15.0), left(Provider.MIMO))
+        // 一期一年的，只看第一次的数说不准会不会提前用完，不吓人
+        assertEquals(Outlook.UNKNOWN, hub.state.value!!.overview(now).tool(Account(Provider.MIMO))!!.tightest!!.forecast.outlook)
+        assertTrue(requests.all { it.header("User-Agent")!!.startsWith("Yuanque/") })
+        assertEquals(listOf("Bearer sk-kimi-1", "Bearer tp-1"), requests.takeLast(2).map { it.header("Authorization") })
+        // 团队版和没有订阅的，回的是空名单
+        keys = { 200 to """{"code":200,"msg":"操作成功","data":{"limits":[],"level":"pro"},"success":true}""" }
+        assertEquals(KeyResult.Refused(Trouble.NO_PLAN), hub.saveKey(Provider.GLM, Region.CHINA, null, "公司", "id.secret"))
+    }
+
+    /** Key 不能用了：连着两次才算，只说一次，之后六个小时才看一眼；换了新的就恢复。 */
+    @Test fun deadKey(): Unit = runBlocking {
+        val told = mutableListOf<Account>()
+        val hub = hub().also { it.onDead = { _, a -> told += a } }
+        val account = Account(Provider.DEEPSEEK)
+        val good = keys
+        hub.saveKey(Provider.DEEPSEEK, Region.CHINA, null, null, "sk-1")
+        suspend fun sync(gap: Duration): Int { now += gap; val before = requests.size; hub.sync(every = 15.minutes); return requests.size - before }
+        keys = { 401 to "" }
+        assertEquals(1, sync(15.minutes)); assertEquals(emptyList<Account>(), told)
+        // 中间断网不算数，也不清掉
+        keys = { 0 to "" }; assertEquals(1, sync(1.hours))
+        keys = { 401 to "" }; assertEquals(1, sync(1.hours)); assertEquals(listOf(account), told)
+        assertEquals(0, sync(1.hours)); assertEquals(0, sync(4.hours)); assertEquals(1, sync(2.hours))
+        assertEquals(listOf(account), told)
+        keys = good
+        assertEquals(KeyResult.Saved, hub.saveKey(Provider.DEEPSEEK, Region.CHINA, null, null, "sk-2", account))
+        assertEquals(1, sync(15.minutes)); assertEquals(0, hub.state.value!!.settings.keys.single().refused)
+        // 关了提醒的不说
+        hub.edit { it.copy(muted = setOf(account.key)) }
+        keys = { 401 to "" }; sync(1.hours); sync(1.hours)
+        assertEquals(1, told.size)
     }
 
     /** 余额每天少一点：手机自己记花了多少，充值不算，第二天就能说还能用多久。 */

@@ -14,6 +14,7 @@ import app.yuanque.ui.Bar
 import app.yuanque.ui.TrendLine
 import app.yuanque.words.A
 import app.yuanque.words.down
+import app.yuanque.words.tight
 import app.yuanque.words.up
 import app.yuliang.words.Language
 import app.yuliang.words.W
@@ -57,6 +58,9 @@ fun glyphOf(provider: Provider): Int = when (provider) {
     Provider.COPILOT -> R.drawable.g_branch
     Provider.KIRO -> R.drawable.g_spec
     Provider.MINIMAX -> R.drawable.g_layers
+    Provider.GLM -> R.drawable.g_nodes
+    Provider.KIMI_CODE -> R.drawable.g_moon
+    Provider.MIMO -> R.drawable.g_wave
     Provider.MOONSHOT -> R.drawable.g_chat
     Provider.SILICONFLOW -> R.drawable.g_chip
     Provider.OPENROUTER -> R.drawable.g_route
@@ -208,8 +212,10 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
 
     private fun trouble(trouble: Trouble, line: Line, a: Account, seenAt: Instant?, now: Instant): Notice {
         // 手机自己查的没有电脑名
-        val title = line.troubleAt?.let { say.troubleThere(trouble, a, it) } ?: say.troubleHere(trouble, a)
-        return Notice(title, if (trouble == Trouble.OTHER_PROVIDER) say[W.TROUBLE_SWITCHED_DETAIL] else seenAt?.let { say[W.TROUBLE_STALE_THERE, "past" to say.past(it, now, zone)] }.orEmpty())
+        val title = line.troubleAt?.let { say.troubleThere(trouble, a, it) }
+            // 以前查得到、现在说不对，就是不能用了
+            ?: (if (trouble == Trouble.BAD_KEY && seenAt != null) say[if (a.provider == Provider.COPILOT) A.DEAD_TOKEN else A.DEAD_KEY, "name" to say.title(a)] else say.troubleHere(trouble, a))
+        return Notice(title, if (trouble == Trouble.OTHER_PROVIDER) say[W.TROUBLE_SWITCHED_DETAIL] else if (trouble == Trouble.BAD_KEY && line.troubleAt == null) say[A.DEAD_NOTE] else seenAt?.let { say[W.TROUBLE_STALE_THERE, "past" to say.past(it, now, zone)] }.orEmpty())
     }
 
     /** 名字下面那行，补充右边大数字没说的。 */
@@ -217,9 +223,9 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         val main = tool.tightest ?: return ""
         val rest = tool.windows.filter { it !== main && it.leftPercent != null }
         return when {
-            rest.isNotEmpty() -> rest.first().let { say.windowsLeft(listOf(it)) }
+            rest.isNotEmpty() -> rest.first().let { say.windowsLeft(listOf(it), tool.owner.provider) }
             main.used != null && main.limit != null -> say.amount(main)
-            else -> say.quota(main.kind)
+            else -> say.quota(main.kind, tool.owner.provider)
         }
     }
 
@@ -236,7 +242,7 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         val out = !faded && (state.forecast.outlook == Outlook.EXHAUSTED || left == 0)
         val low = !faded && !out && (state.forecast.outlook == Outlook.RUNS_OUT || (left != null && left <= 5))
         val resets = if (past) say[A.WAS_LEFT] else state.resetsAt?.let { say.resets(it, now, zone) }.orEmpty()
-        val title = say.quota(state.kind)
+        val title = say.quota(state.kind, tool.owner.provider)
         val (lead, hero, tail) = hero(tool, state, all, faded, left, resets, now)
         return QuotaView(
             title = title, left = left, percent = left?.let { "$it%" } ?: say[W.QUOTA_UNKNOWN],
@@ -249,7 +255,7 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
 
     /** 小组件的三行字。后台一刻钟才更新一次，所以大字写个约数，准的时刻写在下面。 */
     private fun hero(tool: ToolState, q: WindowState, all: Overview, faded: Boolean, left: Int?, resets: String, now: Instant): Triple<String, String, String> {
-        val title = say.quota(q.kind)
+        val title = say.quota(q.kind, tool.owner.provider)
         val percent = left?.let { "$it%" } ?: say[W.QUOTA_UNKNOWN]
         val next = all.advice.takeIf { it.current == tool.owner }?.next?.let(say::shortTitle)
         val f = q.forecast
@@ -306,7 +312,7 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         val short = kind == WindowKind.FIVE_HOUR
         val from = now - if (short) 12.hours else 7.days
         val points = if (kind == null) emptyList() else Trend.of(s.ledger.readings(line.account, kind), from, now)
-        val title = if (kind == null) "" else say[if (short) W.TREND_LAST12 else W.TREND_LAST7, "quota" to say.quota(kind)]
+        val title = if (kind == null) "" else say[if (short) W.TREND_LAST12 else W.TREND_LAST7, "quota" to say.quota(kind, line.account.provider)]
         return AccountDetail(
             trendTitle = title,
             trend = if (points.size > 2) TrendLine(say.title(line.account), points.map { it.x.toFloat() to it.left.toFloat() }, 0) else null,
@@ -405,7 +411,7 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
             ranOutNote = when {
                 times.isEmpty() && since > from + 1.days -> sinceWhen(since, now)
                 times.isEmpty() -> say[W.USAGE_NEVER_OUT]
-                times.map { it.owner to it.window }.distinct().size == 1 -> say[W.USAGE_ALL_ONE, "name" to say.title(times[0].owner), "quota" to say.quota(times[0].window).down()]
+                times.map { it.owner to it.window }.distinct().size == 1 -> say[W.USAGE_ALL_ONE, "name" to say.title(times[0].owner), "quota" to say.quota(times[0].window, times[0].provider).down()]
                 else -> who.joinToString(comma) { (a, some) -> say[W.USAGE_EACH, "name" to say.title(a), "times" to say.count(W.USAGE_TIMES, some.size)] }
             },
         )
@@ -431,20 +437,20 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
 
     fun services(s: Snapshot): List<Service> = Store.KEYED.map { p ->
         val added = s.settings.keys.count { it.tracked.provider == p }
-        val what = say[when (p) { Provider.COPILOT -> A.SERVICE_MONTH; Provider.MINIMAX -> A.SERVICE_PLAN; Provider.MOONSHOT -> A.SERVICE_API_BALANCE; Provider.SILICONFLOW -> A.SERVICE_GLOBAL; else -> A.SERVICE_BALANCE }]
+        val what = if (p == Provider.MIMO) say.quota(WindowKind.MONTH, p) else say[when (p) { Provider.COPILOT -> A.SERVICE_MONTH; Provider.MINIMAX, Provider.GLM -> A.SERVICE_PLAN; Provider.KIMI_CODE -> A.SERVICE_MEMBER; Provider.MOONSHOT -> A.SERVICE_API_BALANCE; Provider.SILICONFLOW -> A.SERVICE_GLOBAL; else -> A.SERVICE_BALANCE }]
         val copilot = p == Provider.COPILOT
         val regions = Store.regions(p)
         Service(
             p.name, say.name(p), if (added > 0) say[A.SERVICE_ADDED, "what" to what, "n" to added] else what, glyphOf(p), added,
-            step = if (copilot) say[A.KEY_STEP_COPILOT] else say[if (p == Provider.MINIMAX) A.KEY_STEP_PLAN else A.KEY_STEP, "name" to say.name(p)],
-            stepNote = say[when (p) { Provider.COPILOT -> A.KEY_STEP_COPILOT_NOTE; Provider.MINIMAX -> A.KEY_STEP_PLAN_NOTE; else -> A.KEY_STEP_NOTE }],
-            help = when (p) { Provider.COPILOT -> say[A.KEY_COPILOT_OWN]; Provider.MINIMAX -> say[W.ACCOUNT_KEY_MINIMAX]; Provider.MOONSHOT -> say[W.ACCOUNT_KEY_MOONSHOT]; Provider.OPENROUTER -> say[A.KEY_OPENROUTER]; Provider.SILICONFLOW -> say[A.KEY_SILICONFLOW]; else -> null },
+            step = if (copilot) say[A.KEY_STEP_COPILOT] else say[if (p == Provider.MINIMAX || p == Provider.MIMO) A.KEY_STEP_PLAN else A.KEY_STEP, "name" to say.name(p)].tight(),
+            stepNote = say[when (p) { Provider.COPILOT -> A.KEY_STEP_COPILOT_NOTE; Provider.MINIMAX, Provider.MIMO -> A.KEY_STEP_PLAN_NOTE; else -> A.KEY_STEP_NOTE }],
+            help = when (p) { Provider.COPILOT -> say[A.KEY_COPILOT_OWN]; Provider.MINIMAX -> say[W.ACCOUNT_KEY_MINIMAX]; Provider.GLM -> say[A.KEY_GLM]; Provider.KIMI_CODE -> say[A.KEY_KIMI_CODE]; Provider.MIMO -> say[A.KEY_MIMO]; Provider.MOONSHOT -> say[W.ACCOUNT_KEY_MOONSHOT]; Provider.OPENROUTER -> say[A.KEY_OPENROUTER]; Provider.SILICONFLOW -> say[A.KEY_SILICONFLOW]; else -> null },
             choices = if (copilot) Tier.entries.map { it.label } else if (regions.size > 1) regions.map(say::region) else emptyList(),
             choiceTitle = if (copilot) say[A.KEY_TIER] else if (regions.size > 1) say[W.ACCOUNT_KEY_REGION] else "",
             pages = regions.mapNotNull { Portal.page(p, it) },
             site = if (copilot) "GitHub" else say.name(p),
             secret = if (copilot) say[A.KEY_TOKEN] else "Key", paste = if (copilot) say[A.KEY_TOKEN_PASTE] else say[W.ACCOUNT_KEY_PASTE],
-            hosts = regions.map { Portal.host(p, it) },
+            hosts = regions.map { Portal.host(p, it) }, caution = if (p in Store.UNPUBLISHED) say[A.KEY_UNPUBLISHED] else null,
         )
     }
 
@@ -456,9 +462,9 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
 
     // ---- 设置 ----
 
-    fun settings(s: Snapshot, now: Instant, version: String, blocked: Boolean) = SettingsView(
+    fun settings(s: Snapshot, now: Instant, version: String, blocked: Boolean, napping: Boolean = false) = SettingsView(
         alerts = s.settings.alerts, back = s.settings.back, look = s.settings.look, wallpaper = s.settings.wallpaper, face = s.settings.face,
-        version = version, blocked = blocked,
+        version = version, blocked = blocked, napping = napping && s.working,
         endpoints = s.settings.ends.map { e ->
             val what = if (e.server) say[A.END_YOURS] else system(e.os)
             EndpointView(
@@ -468,6 +474,9 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
             )
         },
     )
+
+    /** 该不该在概览里问一句要不要允许后台刷新：手机自己有东西要查，系统还没允许，也没问过。 */
+    fun nap(s: Snapshot, napping: Boolean): Boolean = napping && s.working && !s.sample && !s.settings.askedBackground
 
     private fun system(os: String) = when (os) { "windows" -> "Windows"; "mac" -> "Mac"; "linux" -> "Linux"; else -> os }
 

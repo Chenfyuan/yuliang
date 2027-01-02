@@ -17,8 +17,9 @@ Versions up to 2.0.0 are trial builds from before the first public release, so t
 - **Your own server:** connect with its address and a 10-character pairing code instead of copying a long token. Several accounts, token usage and the reasons a quota can't be read now sync too.
 - **Linux:** a complete redesign in the style of GNOME, with the same overview, usage page, account pages and first-launch guide as on Windows. Claude Code no longer needs a status line change to be read, and the app can tell when you've switched provider with a tool like CC Switch.
 - **Linux:** the package now supports Ubuntu 22.04, Debian 12 and later. Notifications, the tray icon and light or dark mode follow your desktop.
-- **Android:** a complete redesign that doesn't need a computer. It opens on a list of services: pick one, get a key from its website, paste it, and the phone checks it on its own. Works with GitHub Copilot, MiniMax, the Kimi API, SiliconFlow (international), OpenRouter and DeepSeek, and shows the exact address each key is sent to.
+- **Android:** a complete redesign that doesn't need a computer. It opens on a list of services: pick one, get a key from its website, paste it, and the phone checks it on its own. Works with GitHub Copilot, MiniMax, GLM, Kimi Code, Xiaomi MiMo, the Kimi API, SiliconFlow (international), OpenRouter and DeepSeek, and shows the exact address each key is sent to.
 - **Android:** for prepaid balances, see how long they'll last at the pace of the last 7 days, and how much you've spent.
+- **Android:** you get one alert when a key stops working. You can also allow background refresh with one tap, so checks keep running when your phone saves battery. It's optional.
 - **Android:** Claude Code and Codex don't let other apps check limits from a phone. Their pages explain why and open the official usage page.
 - **Android:** three new home screen widgets: one account, the next 6 hours, and all accounts. There's a Quick Settings tile too.
 - **Android:** when you're running low, tap Watch until reset and the countdown stays in your notifications. On Android 16 and later it's also on the lock screen and in the status bar.

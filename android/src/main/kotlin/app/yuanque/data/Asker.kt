@@ -36,7 +36,7 @@ import kotlin.time.Instant
 @Serializable
 enum class Tier(val label: String, val credits: Double, val requests: Double?) { PRO("Pro", 1500.0, 300.0), PRO_PLUS("Pro+", 7000.0, 1500.0), MAX("Max", 20000.0, null) }
 
-/** 手机自己去问各家。填 Key 的五家用 shared 里各平台共用的办法，GitHub Copilot 在电脑上是问官方程序的，手机只能问官方接口，写在这里。 */
+/** 手机自己去问各家。填 Key 的几家用 shared 里各平台共用的办法，GitHub Copilot 在电脑上是问官方程序的，手机只能问官方接口，写在这里。 */
 class Asker(http: HttpClient) {
     private val http = yuliangHttp(http)
     private val keys = BalanceApi(this.http)
@@ -94,6 +94,9 @@ object Portal {
         return when (provider) {
             Provider.COPILOT -> "api.github.com"
             Provider.MINIMAX -> if (china) "api.minimax.cn" else "api.minimax.io"
+            Provider.GLM -> if (china) "open.bigmodel.cn" else "api.z.ai"
+            Provider.KIMI_CODE -> if (china) "api.kimi.com" else "api.kimi.ai"
+            Provider.MIMO -> "token-plan-cn.xiaomimimo.com"
             Provider.MOONSHOT -> if (china) "api.moonshot.cn" else "api.moonshot.ai"
             Provider.SILICONFLOW -> if (china) "api.siliconflow.cn" else "api.siliconflow.com"
             Provider.OPENROUTER -> "openrouter.ai"
@@ -108,6 +111,9 @@ object Portal {
             // 官方说的预先填好的写法：docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
             Provider.COPILOT -> "https://github.com/settings/personal-access-tokens/new?name=Yuanque&description=Read-only%20Copilot%20usage&expires_in=366&plan=read"
             Provider.MINIMAX -> "https://platform.minimax.${if (china) "cn" else "io"}/console/plan"
+            Provider.GLM -> if (china) "https://bigmodel.cn/apikey/coding-plan-per" else "https://z.ai/manage-apikey/apikey-list"
+            Provider.KIMI_CODE -> "https://www.kimi.${if (china) "com" else "ai"}/code/console"
+            Provider.MIMO -> "https://mimo.mi.com/platform/console/plan-manage"
             Provider.MOONSHOT -> if (china) "https://platform.kimi.com/console/api-keys" else "https://platform.kimi.ai/console/api-keys"
             Provider.SILICONFLOW -> if (china) "https://cloud.siliconflow.cn/account/ak" else "https://cloud.siliconflow.com/account/ak"
             Provider.OPENROUTER -> "https://openrouter.ai/keys"

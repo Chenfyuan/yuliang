@@ -95,6 +95,19 @@ object Fakes {
     /** 只加了查余额的，还没记够一天。 */
     val onlyMoney: Snapshot = Snapshot.of(Settings(keys = solo.settings.keys.filter { !it.tracked.provider.metered }), mapOf(Snapshot.PHONE to Book(app.yuliang.model.BookData(solo.settings.keys.map { it.tracked }.filter { !it.provider.metered }, listOf(Provider.DEEPSEEK to 36.8, Provider.OPENROUTER to 3.1).map { (p, left) -> app.yuliang.model.TrackedReading("solo$p", WindowKind.BALANCE, now - 1.minutes, Source.OFFICIAL_API, balance = left, unit = if (p == Provider.DEEPSEEK) "CNY" else "USD") }))))
 
+    /** 手机先有的三家套餐，加一个 Key 不能用了的。 */
+    val plans: Snapshot = run {
+        val book = Book()
+        fun add(p: Provider, vararg readings: Reading, trouble: Trouble? = null) = Tracked("plan$p", p, trouble = trouble).also { book.put(it); book.record(it.id, readings.toList()) }
+        val mine = listOf(
+            KeyAccount(add(Provider.GLM, *listOf(4.0 to 140, 15.0 to 95, 30.0 to 50, 47.0 to 1).map { (used, ago) -> one(Provider.GLM, WindowKind.FIVE_HOUR, used, 150.minutes, ago.minutes) }.toTypedArray(), one(Provider.GLM, WindowKind.WEEK, 31.0, 90.hours))),
+            KeyAccount(add(Provider.KIMI_CODE, one(Provider.KIMI_CODE, WindowKind.FIVE_HOUR, 25.0, 190.minutes), one(Provider.KIMI_CODE, WindowKind.MONTH, 50.0, 20.days))),
+            KeyAccount(add(Provider.MIMO, *listOf(13.0 to 140, 13.6 to 90, 14.5 to 40, 15.0 to 0).map { (used, ago) -> one(Provider.MIMO, WindowKind.MONTH, 0.0, 263.days, ago.hours + 1.minutes).copy(usedPercent = null, used = used * 1e5, limit = 1e7, unit = "credits") }.toTypedArray())),
+            KeyAccount(add(Provider.DEEPSEEK, Reading(Provider.DEEPSEEK, WindowKind.BALANCE, now - 5.hours, Source.OFFICIAL_API, balance = 36.8, unit = "CNY"), trouble = Trouble.BAD_KEY), refused = 2),
+        )
+        Snapshot.of(Settings(keys = mine), mapOf(Snapshot.PHONE to book))
+    }
+
     val many = shot(listOf(
         claude,
         Draft(Provider.CLAUDE_CODE, "公司", "Team", readings = listOf(one(Provider.CLAUDE_CODE, WindowKind.FIVE_HOUR, 12.5, 202.minutes), one(Provider.CLAUDE_CODE, WindowKind.WEEK, 20.0, 90.hours))),

@@ -11,6 +11,7 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -18,6 +19,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.call.body
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.Url
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -83,7 +85,7 @@ class SyncApi(private val http: HttpClient, address: String, private val token: 
 /** 用 Key 问来的结果。[trouble] 不为空就是没问到；没问到的原因里不带对方返回的原文。 */
 data class KeyAnswer(val readings: List<Reading>, val trouble: Trouble? = null)
 
-/** 用 Key 查的几家官方接口。Key 只发给它自己的服务商。 */
+/** 用 Key 查的几家接口。Key 只发给它自己的服务商。 */
 class BalanceApi(private val http: HttpClient) {
     /** 问一次。网络不通时照样抛异常，由调用的人决定多久再试。 */
     suspend fun ask(provider: Provider, key: String, now: Instant, region: Region = Region.CHINA): KeyAnswer {
@@ -94,15 +96,23 @@ class BalanceApi(private val http: HttpClient) {
             Provider.MOONSHOT -> "https://api.moonshot.${if (china) "cn" else "ai"}/v1/users/me/balance"
             Provider.SILICONFLOW -> "https://api.siliconflow.${if (china) "cn" else "com"}/v1/user/info"
             Provider.MINIMAX -> "https://api.minimax.${if (china) "cn" else "io"}/backend/account/token_plan/remains_percent"
+            Provider.GLM -> "https://${if (china) "open.bigmodel.cn" else "api.z.ai"}/api/monitor/usage/quota/limit"
+            Provider.KIMI_CODE -> "https://api.kimi.${if (china) "com" else "ai"}/coding/v1/usages"
+            // 官方说明里只有这一个地址
+            Provider.MIMO -> "https://token-plan-cn.xiaomimimo.com/v1/platform/token_plan"
             else -> error("$provider 不用 Key")
         }
-        val text = try { fetch(url, key) } catch (e: ApiException) { return KeyAnswer(emptyList(), if (e.status == 401) Trouble.BAD_KEY else Trouble.FAILED) }
+        val text = try { fetch(url, key, bare = provider == Provider.GLM) } catch (e: ApiException) { return KeyAnswer(emptyList(), if (e.status == 401) Trouble.BAD_KEY else Trouble.FAILED) }
         if (provider == Provider.MINIMAX) Balances.troubleOfMiniMax(text)?.let { return KeyAnswer(emptyList(), it) }
+        if (provider == Provider.GLM) Balances.troubleOfGlm(text)?.let { return KeyAnswer(emptyList(), it) }
         val readings = when (provider) {
             Provider.OPENROUTER -> Balances.parseOpenRouter(text, now)
             Provider.DEEPSEEK -> Balances.parseDeepSeek(text, now)
             Provider.MOONSHOT -> Balances.parseMoonshot(text, region, now)
             Provider.SILICONFLOW -> Balances.parseSiliconFlow(text, region, now)
+            Provider.GLM -> Balances.parseGlm(text, now)
+            Provider.KIMI_CODE -> Balances.parseKimiCode(text, now)
+            Provider.MIMO -> Balances.parseMimo(text, now)
             else -> Balances.parseMiniMax(text, now)
         }
         // OpenRouter 的 Key 没设上限时本来就没有余额可显示，MiniMax 两个窗口都不限量时也是，都不算出错
@@ -116,8 +126,9 @@ class BalanceApi(private val http: HttpClient) {
     suspend fun deepSeek(key: String, now: Instant): List<Reading> =
         Balances.parseDeepSeek(fetch("https://api.deepseek.com/user/balance", key), now)
 
-    private suspend fun fetch(url: String, key: String): String {
-        val response = http.get(url) { bearerAuth(key) }
+    /** [bare] 是智谱的写法：Key 直接放在 Authorization 里，前面没有 Bearer。 */
+    private suspend fun fetch(url: String, key: String, bare: Boolean = false): String {
+        val response = http.get(url) { if (bare) header(HttpHeaders.Authorization, key) else bearerAuth(key) }
         return response.orFail().bodyAsText()
     }
 }

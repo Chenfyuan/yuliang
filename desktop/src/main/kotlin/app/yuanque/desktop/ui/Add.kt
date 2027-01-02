@@ -20,6 +20,7 @@ import app.yuanque.desktop.D
 import app.yuanque.desktop.host.AppState
 import app.yuanque.desktop.host.Fix
 import app.yuanque.desktop.host.FixKind
+import app.yuanque.desktop.host.LISTED
 import app.yuanque.desktop.host.Problem
 import app.yuanque.desktop.host.keyed
 import app.yuanque.desktop.host.single
@@ -40,7 +41,7 @@ fun AddPage(ui: Ui, state: AppState) {
         null -> {}
     }
     Head(w[D.ADD_HERE], top = 4.dp)
-    Group(Provider.entries.filter { !it.keyed }.flatMap { p ->
+    Group(LISTED.filter { !it.keyed }.flatMap { p ->
         listOfNotNull<@Composable () -> Unit>({ Program(ui, state, p) }, if (!p.single && state.config.of(p).any { state.links[it.id].let { l -> l != null && l.problem != Problem.MISSING } }) ({
             Line(Glyph.PLUS, w[W.ACCOUNT_SIGN_IN_ANOTHER, "provider" to w.name(p)], w[W.ACCOUNT_SIGN_IN_ANOTHER_NOTE]) {
                 Push(w[W.BUTTON_SIGN_IN], enabled = ui.joining !is Joining.Waiting, says = w[W.ACCOUNT_SIGN_IN_ANOTHER, "provider" to w.name(p)]) { ui.sheet = Sheet.Join(p) }
@@ -48,7 +49,7 @@ fun AddPage(ui: Ui, state: AppState) {
         }) else null)
     })
     Head(w[D.ADD_KEYS])
-    Group(Provider.entries.filter { it.keyed }.map { p -> { Keyed(ui, state, p) } })
+    Group(LISTED.filter { it.keyed }.map { p -> { Keyed(ui, state, p) } })
     T(w[if (ui.engine.secrets.encrypted) W.ACCOUNT_KEY_STORED else D.ADD_STORED_FILE], 12.sp, look.text2, m = Modifier.padding(top = 10.dp))
 }
 
@@ -102,7 +103,7 @@ fun WelcomePage(ui: Ui, state: AppState, board: Board) {
     val w = words
     val found = board.accounts.filter { !it.provider.keyed || it.hasData }
     val programs = found.count { !it.provider.keyed }
-    val looking = Provider.entries.any { p -> !p.keyed && state.config.of(p).any { it.dir == null && it.id !in state.links } }
+    val looking = LISTED.any { p -> !p.keyed && state.config.of(p).any { it.dir == null && it.id !in state.links } }
     Spacer(Modifier.height(20.dp))
     T(w[W.APP_TAGLINE], 28.sp, weight = 600, line = 1.3f)
     val said = if (programs > 0) w.count(D.WELCOME_FOUND, programs) else w[if (looking) D.WELCOME_LOOKING else D.WELCOME_NONE]
@@ -119,7 +120,7 @@ fun WelcomePage(ui: Ui, state: AppState, board: Board) {
         }
     }
     T(w[W.PAGE_MORE], weight = 600, m = Modifier.padding(top = 20.dp, bottom = 10.dp))
-    val rest = Provider.entries.filter { p -> found.none { it.provider == p } }
+    val rest = LISTED.filter { p -> found.none { it.provider == p } }
     BoxWithConstraints {
         val columns = if (maxWidth < 560.dp) 2 else 3
         // 格子放得下就全列出来，最后一格总是“全部服务”

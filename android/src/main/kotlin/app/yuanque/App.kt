@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
 open class App : Application() {
     /** 页面关掉以后，点过的开关、正在存的 Key 也要做完。 */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val hub: Hub by lazy { Hub(Store(File(filesDir, "data"), KeystoreVault), http(), Phone.Real(this)).also { it.onChange = ::spread } }
+    val hub: Hub by lazy { Hub(Store(File(filesDir, "data"), KeystoreVault), http(), Phone.Real(this)).also { it.onChange = ::spread; it.onDead = { _, a -> Notices.dead(this, a) } } }
 
     /** 调试包里可以换成假的回答，见 DebugApp。 */
     protected open fun http(): HttpClient = HttpClient(OkHttp) { named() }

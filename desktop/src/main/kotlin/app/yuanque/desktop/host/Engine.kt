@@ -193,7 +193,7 @@ class Engine(
     /** 用户正在另一个窗口里安装或登录，接下来几分钟盯紧一点。 */
     fun expect() {
         expectUntil = Clock.System.now() + 10.minutes
-        Provider.entries.forEach { wake(it.name) }
+        LISTED.forEach { wake(it.name) }
     }
 
     /** 马上全部再查一次。 */

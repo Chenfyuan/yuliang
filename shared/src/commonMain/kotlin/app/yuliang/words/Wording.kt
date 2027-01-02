@@ -73,7 +73,12 @@ class Wording private constructor(val language: Language) {
     fun sentences(vararg parts: String?): String = parts.filterNot { it.isNullOrEmpty() }.joinToString(if (zh) "" else " ")
 
     // ---- 名字 ----
-    fun name(provider: Provider): String = if (provider == Provider.SILICONFLOW) get(W.PROVIDER_SILICONFLOW) else provider.displayName
+    fun name(provider: Provider): String = when (provider) {
+        Provider.SILICONFLOW -> get(W.PROVIDER_SILICONFLOW)
+        Provider.GLM -> get(W.PROVIDER_GLM)
+        Provider.MIMO -> get(W.PROVIDER_MIMO)
+        else -> provider.displayName
+    }
     fun shortName(provider: Provider): String = if (provider == Provider.SILICONFLOW) name(provider) else provider.shortName
 
     /** Claude Code，起了名字的是 Claude Code · 公司。 */
@@ -92,17 +97,17 @@ class Wording private constructor(val language: Language) {
     /** 5 小时、每周、本月、余额。 */
     fun window(kind: WindowKind): String = start(windowWord(kind))
 
-    /** 5 小时额度、每周额度。 */
-    fun quota(kind: WindowKind): String = start(quotaWord(kind))
+    /** 5 小时额度、每周额度。小米 MiMo 的一期可能是一年，不能说“本月”，所以给得出服务的要给 [of]。 */
+    fun quota(kind: WindowKind, of: Provider? = null): String = start(quotaWord(kind, of))
 
-    private fun windowWord(kind: WindowKind) = mid(when (kind) {
+    private fun windowWord(kind: WindowKind, of: Provider? = null) = mid(if (of == Provider.MIMO) W.WINDOW_PLAN_QUOTA else when (kind) {
         WindowKind.FIVE_HOUR -> W.WINDOW_FIVE_HOUR
         WindowKind.WEEK -> W.WINDOW_WEEK
         WindowKind.MONTH -> W.WINDOW_MONTH
         WindowKind.BALANCE -> W.QUOTA_BALANCE
     })
 
-    private fun quotaWord(kind: WindowKind) = mid(when (kind) {
+    private fun quotaWord(kind: WindowKind, of: Provider? = null) = mid(if (of == Provider.MIMO) W.WINDOW_PLAN_QUOTA else when (kind) {
         WindowKind.FIVE_HOUR -> W.WINDOW_FIVE_HOUR_QUOTA
         WindowKind.WEEK -> W.WINDOW_WEEK_QUOTA
         WindowKind.MONTH -> W.WINDOW_MONTH_QUOTA
@@ -208,7 +213,7 @@ class Wording private constructor(val language: Language) {
         val name = "name" to v.about?.let(::title).orEmpty()
         val names = "names" to names(v.lost)
         val known = v.window != null && v.left != null
-        val facts = arrayOf(name, "quota" to v.window?.let(::quotaWord).orEmpty(), "left" to (v.left ?: 0))
+        val facts = arrayOf(name, "quota" to v.window?.let { quotaWord(it, v.about?.provider) }.orEmpty(), "left" to (v.left ?: 0))
         fun say(title: String, detail: String, value: String = "") = Headline(title, value, detail, v.about)
         return when (v.kind) {
             VerdictKind.EMPTY -> say(get(W.HEADLINE_EMPTY_TITLE), get(W.HEADLINE_EMPTY_DETAIL))
@@ -242,7 +247,7 @@ class Wording private constructor(val language: Language) {
 
     fun alert(alert: Alert, overview: Overview, now: Instant, zone: TimeZone = TimeZone.currentSystemDefault()): Notice {
         val name = "name" to title(alert.owner)
-        val quota = "quota" to quotaWord(alert.window)
+        val quota = "quota" to quotaWord(alert.window, alert.provider)
         val window = overview.tool(alert.owner)?.windows?.firstOrNull { it.kind == alert.window }
         val resets = alert.resetsAt?.takeIf { it > now }?.let { midResets(it, now, zone) }.orEmpty()
         val other = overview.advice.next?.takeIf { it != alert.owner }?.let { "name" to title(it) }
@@ -268,8 +273,8 @@ class Wording private constructor(val language: Language) {
     fun left(percent: Int): String = get(W.QUOTA_LEFT, "left" to percent)
 
     /** 每周剩 63%，一行里挨着写几个窗口时用。 */
-    fun windowsLeft(windows: List<WindowState>): String =
-        start(clauses(*windows.map { mid(W.QUOTA_WINDOW_LEFT, "window" to windowWord(it.kind), "left" to Format.percent(it.leftPercent ?: 0.0)) }.toTypedArray()))
+    fun windowsLeft(windows: List<WindowState>, of: Provider? = null): String =
+        start(clauses(*windows.map { mid(W.QUOTA_WINDOW_LEFT, "window" to windowWord(it.kind, of), "left" to Format.percent(it.leftPercent ?: 0.0)) }.toTypedArray()))
 
     /** 剩 410，共 1,000。没有总数时是空的。 */
     fun amount(w: WindowState): String =

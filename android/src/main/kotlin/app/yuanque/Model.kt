@@ -11,6 +11,7 @@ import app.yuanque.data.Tier
 import app.yuanque.data.Watching
 import app.yuanque.data.accountOf
 import app.yuanque.data.key
+import app.yuanque.live.Notices
 import app.yuanque.pair.PairLink
 import app.yuanque.ui.Deeds
 import app.yuanque.view.Look
@@ -59,6 +60,15 @@ class Model(private val page: MainActivity, private val say: Wording) : Deeds {
         app.scope.launch { hub.tick() }
     }
 
+    /** 系统自己弹一个“允许一直在后台运行吗”，点一下就好。有的手机没有这一页，就打开应用信息。 */
+    override fun background() {
+        edit { it.copy(askedBackground = true) }
+        val here = Uri.parse("package:${page.packageName}")
+        runCatching { page.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, here)) }
+            .onFailure { runCatching { page.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, here)) } }
+    }
+
+    override fun noBackground() = edit { it.copy(askedBackground = true) }
     override fun unblock() = page.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, page.packageName))
     override fun about() = open(SOURCE)
     override fun open(page: String) { runCatching { this.page.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page))) } }
@@ -74,12 +84,12 @@ class Model(private val page: MainActivity, private val say: Wording) : Deeds {
         val region = regions.getOrElse(choice) { regions.first() }
         val tier = if (provider == Provider.COPILOT) Tier.entries[choice] else null
         return when (val result = hub.saveKey(provider, region, tier, Tracked.clean(name), key, account?.let(::accountOf))) {
-            KeyResult.Saved -> null
+            KeyResult.Saved -> { account?.let { Notices.revived(page, it) }; null }
             KeyResult.Offline -> say[A.KEY_OFFLINE, "name" to say.name(provider)]
             KeyResult.NoVault -> say[A.LINK_VAULT]
             is KeyResult.Refused -> say[when (result.why) {
                 Trouble.BAD_KEY -> if (provider == Provider.COPILOT) A.KEY_COPILOT_BAD else if (regions.size > 1) A.KEY_BAD else A.KEY_BAD_PLAIN
-                Trouble.NO_PLAN -> A.KEY_PLAN
+                Trouble.NO_PLAN -> if (provider == Provider.GLM) A.KEY_GLM_NONE else A.KEY_PLAN
                 else -> A.KEY_FAILED
             }]
         }

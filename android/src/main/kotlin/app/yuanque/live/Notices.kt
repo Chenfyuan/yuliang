@@ -26,7 +26,9 @@ import app.yuliang.forecast.Alert
 import app.yuliang.forecast.AlertEngine
 import app.yuliang.forecast.Outlook
 import app.yuliang.forecast.Overview
+import app.yuliang.model.Account
 import app.yuliang.model.Format
+import app.yuliang.model.Provider
 import app.yuliang.words.Language
 import app.yuliang.words.W
 import app.yuliang.words.Wording
@@ -59,6 +61,18 @@ object Notices {
         val overview = s.overview(now)
         // 同一个额度的新提醒盖掉旧的，不堆成一串
         for (a in alerts) NotificationManagerCompat.from(context).notify("${a.owner.key} ${a.window}", 0, note(context, s, a, overview, say, now))
+    }
+
+    /** Key 不能用了。点开就是那个账户，那里能换。 */
+    fun dead(context: Context, a: Account) { if (allowed(context)) NotificationManagerCompat.from(context).notify("${a.key} key", 0, dead(context, a, wordingOf(context))) }
+
+    /** 换好了，那条就收起来。 */
+    fun revived(context: Context, account: String) = NotificationManagerCompat.from(context).cancel("$account key", 0)
+
+    internal fun dead(context: Context, a: Account, say: Wording): Notification {
+        val title = say[if (a.provider == Provider.COPILOT) A.DEAD_TOKEN else A.DEAD_KEY, "name" to say.title(a)]
+        return NotificationCompat.Builder(context, ALERTS).setSmallIcon(R.drawable.notification).setColor(ACCENT)
+            .setContentTitle(title).setContentText(say[A.DEAD_TEXT]).setContentIntent(open(context, a.key)).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_ERROR).build()
     }
 
     internal fun note(context: Context, s: Snapshot, a: Alert, overview: Overview, say: Wording, now: Instant): Notification {
@@ -97,7 +111,7 @@ object Notices {
             out != null -> say[A.LIVE_RUNS_OUT, "name" to name, "out" to say.runsOut(out, now).down()]
             else -> say[A.LIVE_RUNS_OUT, "name" to name, "out" to resets.down()]
         }
-        val left = say[A.LIVE_LEFT, "quota" to say.quota(w.window), "left" to Format.percent(quota.leftPercent ?: 0.0)]
+        val left = say[A.LIVE_LEFT, "quota" to say.quota(w.window, account.provider), "left" to Format.percent(quota.leftPercent ?: 0.0)]
         val text = when {
             gone -> next?.let { say[W.HEADLINE_SWITCH_NOW, "name" to it] } ?: resets
             out != null -> say.sentences(listOf(left, resets.down()).joinToString(if (say.language == Language.ZH) "，" else ", ") + say[A.SENTENCE_END], next?.let { say[W.HEADLINE_SWITCH_BETWEEN, "name" to it] })

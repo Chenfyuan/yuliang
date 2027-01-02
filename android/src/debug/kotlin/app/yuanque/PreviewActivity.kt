@@ -62,7 +62,7 @@ class PreviewActivity : ComponentActivity() {
 }
 
 object Previews {
-    val names = listOf("home", "account", "usage", "add", "settings", "first", "claude", "codexOfficial", "copilot", "solo", "soloUsage", "soloMoney", "onlyMoney", "switched", "offline", "out", "many", "money", "balance", "manual", "link", "key", "endpoint")
+    val names = listOf("home", "account", "usage", "add", "settings", "first", "claude", "codexOfficial", "copilot", "solo", "soloUsage", "soloMoney", "onlyMoney", "plans", "plansSettings", "mimo", "dead", "glm", "kimi", "tp", "switched", "offline", "out", "many", "money", "balance", "manual", "link", "key", "endpoint")
 
     /** 页面名换成：看哪份数据、停在哪个标签、走到哪一页。 */
     fun of(page: String): Triple<Snapshot, Int, List<NavKey>> {
@@ -87,6 +87,13 @@ object Previews {
             "soloUsage" -> Triple(Fakes.solo, 1, emptyList())
             "soloMoney" -> Triple(Fakes.solo, 0, listOf(OneAccount("OPENROUTER/")))
             "onlyMoney" -> Triple(Fakes.onlyMoney, 0, emptyList())
+            "plans" -> Triple(Fakes.plans, 0, emptyList())
+            "plansSettings" -> Triple(Fakes.plans, 2, emptyList())
+            "mimo" -> Triple(Fakes.plans, 0, listOf(OneAccount("MIMO/")))
+            "dead" -> Triple(Fakes.plans, 0, listOf(OneAccount("DEEPSEEK/")))
+            "glm" -> Triple(Fakes.fresh, 0, listOf(FillKey("GLM")))
+            "kimi" -> Triple(Fakes.fresh, 0, listOf(FillKey("KIMI_CODE")))
+            "tp" -> Triple(Fakes.fresh, 0, listOf(FillKey("MIMO")))
             "endpoint" -> at(Endpoint("server"))
             "first" -> Triple(Fakes.fresh, 0, emptyList())
             "example" -> Triple(Fakes.example, 0, emptyList())
@@ -99,5 +106,5 @@ object Previews {
         }
     }
 
-    fun scene(shot: Snapshot, say: Wording, later: Int = 0) = Scene(shot, Maker(say, Fakes.zone), Fakes.now + later.minutes, "2.0.0", false, Tongue.SYSTEM)
+    fun scene(shot: Snapshot, say: Wording, later: Int = 0) = Scene(shot, Maker(say, Fakes.zone), Fakes.now + later.minutes, "2.0.0", false, Tongue.SYSTEM, napping = shot === Fakes.plans)
 }

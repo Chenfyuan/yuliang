@@ -21,3 +21,6 @@ fun String.up(): String = replaceFirstChar { it.uppercaseChar() }
 
 /** 接在半句后面时，英文的第一个字母小写；中文不变。 */
 fun String.down(): String = replaceFirstChar { it.lowercaseChar() }
+
+/** 句子里给英文名留的空格，碰上“智谱”“小米”这样的中文名就不要了：打开智谱 GLM。 */
+fun String.tight(): String = replace(Regex("(?<=\\p{IsHan}) (?=\\p{IsHan})"), "")

@@ -66,7 +66,7 @@ fun Page(insets: PaddingValues, modifier: Modifier = Modifier, content: @Composa
 // ---- 概览 ----
 
 @Composable
-fun OverviewPage(board: Board, insets: PaddingValues, onAccount: (String) -> Unit, onAdd: () -> Unit, onLeaveSample: () -> Unit) = Page(insets) {
+fun OverviewPage(board: Board, insets: PaddingValues, onAccount: (String) -> Unit, onAdd: () -> Unit, onLeaveSample: () -> Unit, onBackground: (() -> Unit)? = null, onNoBackground: () -> Unit = {}) = Page(insets) {
     Spacer(Modifier.height(14.dp))
     if (board.sample) SampleBar(onLeaveSample)
     Hero(board.head.first, board.head.second, board.head.detail)
@@ -82,6 +82,15 @@ fun OverviewPage(board: Board, insets: PaddingValues, onAccount: (String) -> Uni
         board.accounts.map { a -> @Composable { AccountRow(a) { onAccount(a.id) } } } +
             @Composable { Entry(say(W.PAGE_ADD_ACCOUNT), lead = { Glyph(R.drawable.g_plus, tones.accent, 20.dp) }, onClick = onAdd) },
     )
+    // 不急的事放在最下面，答应不答应都只问这一次
+    if (onBackground != null) {
+        Spacer(Modifier.height(12.dp))
+        Card {
+            T(say(A.NAP_TITLE), 16.sp, weight = 600)
+            T(say(A.NAP_NOTE), 14.sp, Modifier.padding(top = 4.dp), tones.text2)
+            Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Act(say(A.NAP_ALLOW), onBackground, main = false); TextAct(say(A.NAP_SKIP), onNoBackground, size = 15.sp, color = tones.text2) }
+        }
+    }
 }
 
 @Composable
@@ -263,13 +272,14 @@ fun OfficialPage(o: Official, ends: List<EndpointView>, insets: PaddingValues, o
 @Composable
 fun SettingsPage(
     s: SettingsView, insets: PaddingValues,
-    onAlerts: (Boolean) -> Unit, onBack: (Boolean) -> Unit, onUnblock: () -> Unit, onLook: () -> Unit, onWallpaper: (Boolean) -> Unit, onFace: () -> Unit, onLanguage: () -> Unit,
+    onAlerts: (Boolean) -> Unit, onBack: (Boolean) -> Unit, onUnblock: () -> Unit, onBackground: () -> Unit, onLook: () -> Unit, onWallpaper: (Boolean) -> Unit, onFace: () -> Unit, onLanguage: () -> Unit,
     onEndpoint: (String) -> Unit, onPair: () -> Unit, onAbout: () -> Unit,
 ) = Page(insets) {
     T(say(W.PAGE_SETTINGS), 32.sp, Modifier.padding(start = 4.dp, top = 12.dp).semantics { heading() }, weight = 500)
     GroupTitle(say(W.SETTINGS_ALERTS))
     Group(listOfNotNull(
         if (s.blocked) ({ Entry(say(A.BLOCKED_TITLE), say(A.BLOCKED_NOTE), lead = { Glyph(R.drawable.g_warn, tones.caution, 21.dp) }, onClick = onUnblock) { Next() } }) else null,
+        if (s.napping) ({ Entry(say(A.NAP_TITLE), say(A.NAP_ENTRY), lead = Lead(R.drawable.g_cloud), onClick = onBackground) { Next() } }) else null,
         { SwitchEntry(say(W.SETTINGS_ALERTS_SOON), s.alerts, onAlerts, say(W.SETTINGS_ALERTS_SOON_NOTE), lead = Lead(R.drawable.g_bell)) },
         { SwitchEntry(say(W.SETTINGS_ALERTS_BACK), s.back, onBack, say(W.SETTINGS_ALERTS_BACK_NOTE), lead = Lead(R.drawable.g_refresh)) },
     ))
