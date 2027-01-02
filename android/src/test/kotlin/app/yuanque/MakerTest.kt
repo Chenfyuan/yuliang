@@ -142,8 +142,10 @@ class MakerTest {
         assertEquals("16:37 读到", board.read)
         assertEquals(listOf(null, null, null, "Key 不能用了"), listOf("GLM/", "KIMI_CODE/", "MIMO/", "DEEPSEEK/").map { board.account(it)!!.why })
         assertEquals("在用其他供应商" to "16:12 读到", zh.board(Fakes.switched).account("CLAUDE_CODE/")!!.let { it.why to it.read })
-        // 全都旧了，写的是最后一次
-        assertEquals("电脑没有消息", zh.board(Fakes.offline).account("CODEX/")!!.why)
+        // 全都旧了，标题里已经写了是几点的
+        assertEquals("电脑没有消息" to "", zh.board(Fakes.offline).let { it.account("CODEX/")!!.why to it.read })
+        // 眼下用完了的，不说今天还能用多少
+        assertEquals("每周剩 64%", zh.board(Fakes.out).account("CLAUDE_CODE/")!!.note)
         assertEquals("Read 16:37", en.board(Fakes.solo).read)
         assertEquals(listOf("今天还能放开用", "每周剩 61%"), zh.board(Fakes.home).account("CLAUDE_CODE/")!!.today!!.let { listOf(it.title, it.tail) })
     }

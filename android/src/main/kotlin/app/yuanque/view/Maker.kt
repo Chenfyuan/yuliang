@@ -112,6 +112,8 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
     }
 
     private fun read(s: Snapshot, seen: Overview, now: Instant): String {
+        // 额度全是旧的，标题里已经写了是几点的，别再写一个不一样的
+        if (seen.tools.isNotEmpty() && seen.readable.isEmpty()) return ""
         val (old, fine) = s.ledger.lines.filter { it.account.key !in s.settings.hidden }.partition { s.lost(it, now) }
             .let { (a, b) -> a.mapNotNull { seen.readAt(it.account) } to b.mapNotNull { seen.readAt(it.account) } }
         return (fine.minOrNull() ?: old.maxOrNull())?.let { say[A.READ_AT, "past" to clock(it, now)] }.orEmpty()
@@ -273,7 +275,8 @@ class Maker(private val say: Wording, private val zone: TimeZone = TimeZone.curr
         val main = tool.tightest ?: return ""
         val rest = tool.windows.filter { it !== main && it.leftPercent != null }.firstOrNull()?.let { say.windowsLeft(listOf(it), tool.owner.provider) }
         return when {
-            today?.brief != null -> listOfNotNull(rest, if (rest == null) today.brief else if (zh) today.brief else today.brief.down()).joinToString(comma)
+            // 眼下已经用完、要等重置的，不说今天还能用多少
+            today?.brief != null && main.forecast.outlook != Outlook.EXHAUSTED -> listOfNotNull(rest, if (rest == null) today.brief else if (zh) today.brief else today.brief.down()).joinToString(comma)
             rest != null -> rest
             main.used != null && main.limit != null -> say.amount(main)
             else -> say.quota(main.kind, tool.owner.provider)

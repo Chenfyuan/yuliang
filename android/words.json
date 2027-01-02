@@ -194,6 +194,7 @@
   "nap.allow": {"zh": "允许", "en": "Allow"},
   "nap.skip": {"zh": "不用", "en": "No thanks"},
   "today.left": {"zh": "今天还能放开用", "en": "Free to use today"},
+  "today.short": {"zh": "今天可用", "en": "For today"},
   "today.share": {"zh": "今天的份额", "en": "Today's share"},
   "today.over": {"zh": "用完了", "en": "Used up"},
   "today.rest": {"zh": "周末不分", "en": "Day off"},

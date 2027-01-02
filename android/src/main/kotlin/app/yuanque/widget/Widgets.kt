@@ -58,6 +58,7 @@ import app.yuanque.view.Board
 import app.yuanque.view.Maker
 import app.yuanque.view.Mood
 import app.yuanque.view.QuotaView
+import app.yuanque.view.TodayView
 import app.yuanque.view.WidgetFace
 import app.yuanque.words.A
 import app.yuanque.words.Tongue
@@ -155,6 +156,9 @@ class OneWidget : Widget(DpSize(165.dp, 165.dp)) {
     @Composable override fun Example(g: Glimpse) = One(g, telling(g.board))
 }
 
+/** 选了先显示今天的份额，又分得出来的。眼下已经用完、要等重置的，还是说要等多久。 */
+private fun Glimpse.day(a: AccountView): TodayView? = a.today?.takeIf { face == WidgetFace.TODAY && a.main?.mood != Mood.OUT }
+
 /** 有数字的里面排最前的那个。 */
 private fun telling(board: Board): AccountView? = board.accounts.firstOrNull { it.main != null || it.money != null } ?: board.accounts.firstOrNull()
 
@@ -185,13 +189,14 @@ internal fun One(g: Glimpse, a: AccountView?) {
         Say(q.percent, if (low) 22 else 25, p.text2, FontWeight.Medium)
         Say(a.read, 13, p.text2)
     } else if (g.face == WidgetFace.LEFT) Column(box, Alignment.Vertical.CenterVertically, Alignment.Horizontal.CenterHorizontally) {
-        val ring = minOf(size.width.value - 48, size.height.value - 68).coerceIn(48f, 120f).toInt()
+        val read = size.height >= 160.dp
+        val ring = minOf(size.width.value - 48, size.height.value - if (read) 84 else 68).coerceIn(48f, 120f).toInt()
         Ring(q.left, ring, ring / 13f, p, p.of(q.mood, a.faded)) { Say(q.percent, ring / 4, p.text, FontWeight.Medium, center = true) }
         Spacer(GlanceModifier.height(9.dp))
         Say(a.title, 14, p.text, FontWeight.Medium, center = true)
-        if (size.height >= 165.dp) Read(a.read, p)
-    } else if (g.face == WidgetFace.TODAY && a.today != null) Column(box) {
-        val t = a.today
+        if (read) Read(a.read, p, center = true)
+    } else if (g.day(a) != null) Column(box) {
+        val t = g.day(a)!!
         Header(a, p, room)
         Spacer(GlanceModifier.defaultWeight())
         Say(t.title, 13, p.text2)
@@ -236,9 +241,9 @@ internal fun Ahead(g: Glimpse) {
     val about = g.board.accounts.firstOrNull { it.id == g.board.head.account } ?: g.board.quotas.firstOrNull()
     if (g.board.lanes.isEmpty() || about?.main == null) { Short(g); return }
     if (g.face == WidgetFace.LEFT) { Rings(g); return }
-    val day = if (g.face == WidgetFace.TODAY) (listOf(about) + g.board.quotas).firstOrNull { it.today != null } else null
+    val day = (listOf(about) + g.board.quotas).firstOrNull { g.day(it) != null }
     val q = about.main!!
-    val lead = if (day != null) g.say[A.WIDGET_LEAD, "name" to day.title, "lead" to day.today!!.title.down()] else g.say[A.WIDGET_LEAD, "name" to about.title, "lead" to q.lead.down()]
+    val lead = if (day != null) g.say[A.WIDGET_LEAD, "name" to day.title, "lead" to (if (size.width < 300.dp) g.say[A.TODAY_SHORT] else day.today!!.title).down()] else g.say[A.WIDGET_LEAD, "name" to about.title, "lead" to q.lead.down()]
     val hero = day?.today?.value ?: q.hero
     Column(GlanceModifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 15.dp)) {
         Top(lead, 13, p.text2, size.width.value - 36, g.board.read, p)
@@ -319,7 +324,7 @@ internal fun All(g: Glimpse) {
     val across = size.width.value - 36
     // 余额一行放得下几个就写几个，不写半个
     var left = across
-    val money = if (g.board.quotas.isEmpty()) emptyList() else g.board.money.take(3).filter { a -> left -= wide(a.label ?: a.name, 13) + wide(a.money!!, 13) + 24; left > -18 }
+    val money = if (g.board.quotas.isEmpty()) emptyList() else g.board.money.take(3).filter { a -> left -= wide(a.label ?: a.name, 13) + wide(a.why ?: a.money!!, 13) + 24; left > -18 }
     val two = wide(g.board.head.detail, 13) > across
     val room = size.height.value - 32 - (if (two) 68 else 50) - (if (money.isEmpty()) 0 else 24)
     val rows = (room / 50).toInt().coerceAtLeast(0)
@@ -335,22 +340,23 @@ internal fun All(g: Glimpse) {
         Spacer(GlanceModifier.defaultWeight())
         g.board.quotas.take(rows).forEach { a ->
             val q = a.main!!
-            val day = a.today?.takeIf { g.face == WidgetFace.TODAY }
+            val day = g.day(a)
+            val under = g.say[A.TODAY_SHORT]
             val big = day?.value ?: q.percent
-            val right = maxOf(wide(big, 19), if (narrow) 0f else if (day != null) wide(day.title, 13) else wide(if (a.faded) a.read else q.fate, 13))
+            val right = maxOf(wide(big, 19), if (narrow) 0f else if (day != null) wide(under, 13) else wide(if (a.faded) a.read else q.fate, 13))
             Row(GlanceModifier.fillMaxWidth().height(50.dp).opens(a.id), verticalAlignment = Alignment.CenterVertically) {
                 Ring(if (day != null) day.left else q.left, 32, 2.6f, p, p.of(day?.mood ?: q.mood, a.faded)) { Glyph(a.glyph, 14, if (a.faded) p.text3 else p.text) }
                 Spacer(GlanceModifier.width(13.dp))
                 Column(GlanceModifier.defaultWeight()) {
                     Say(if (wide(a.title, 15) > across - 32 - 13 - 8 - right) a.short ?: a.title else a.title, 15, if (a.faded) p.text2 else p.text, FontWeight.Medium)
                     if (a.why != null) Say(a.why, 13, p.caution)
-                    else if (day != null) Say(if (narrow) day.title else day.tail, 13, p.text2)
+                    else if (day != null) Say(if (narrow) under else day.tail, 13, p.text2)
                     else if (narrow) Fate(a, q, p) else Say(a.note, 13, p.text2)
                 }
                 Spacer(GlanceModifier.width(8.dp))
                 Column(horizontalAlignment = Alignment.End) {
                     Say(big, 19, if (a.faded) p.text2 else p.text, FontWeight.Medium)
-                    if (!narrow) { if (day != null) Say(day.title, 13, p.text2) else Fate(a, q, p) }
+                    if (!narrow) { if (day != null) Say(under, 13, p.text2) else Fate(a, q, p) }
                 }
             }
         }
@@ -377,7 +383,8 @@ internal fun All(g: Glimpse) {
                     if (i > 0) Spacer(GlanceModifier.width(18.dp))
                     Say(a.label ?: a.name, 13, p.text2)
                     Spacer(GlanceModifier.width(6.dp))
-                    Say(a.money!!, 13, if (a.moneyMood == Mood.OK) p.text else p.worth(a), FontWeight.Medium)
+                    if (a.why != null) Say(a.why, 13, p.caution)
+                    else Say(a.money!!, 13, if (a.moneyMood == Mood.OK) p.text else p.worth(a), FontWeight.Medium)
                 }
             }
         }
