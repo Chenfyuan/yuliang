@@ -1,6 +1,7 @@
 package app.yuanque.ui
 
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,12 +11,17 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -47,10 +53,15 @@ import app.yuliang.words.W
 
 /** 所有页面共用的版心：左右留 16，平板和横屏上不拉得太宽。 */
 @Composable
-fun Page(insets: PaddingValues, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(insets), horizontalAlignment = Alignment.CenterHorizontally) {
+fun Page(insets: PaddingValues, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Box(modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(insets), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp), content = content)
     }
+    // 往上滚的时候，字不和状态栏的时间、三个导航按钮叠在一起。手势导航没有按钮，不用挡
+    val bar = Modifier.fillMaxWidth().background(tones.page.copy(alpha = .94f))
+    if (insets.calculateTopPadding() > 0.dp) Spacer(bar.align(Alignment.TopCenter).windowInsetsTopHeight(WindowInsets.statusBars))
+    Spacer(bar.align(Alignment.BottomCenter).windowInsetsBottomHeight(WindowInsets.tappableElement))
+}
 
 // ---- 概览 ----
 
